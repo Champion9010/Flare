@@ -1,0 +1,3 @@
+"id","airport_ref","airport_ident","length_ft","width_ft","surface","lighted","closed","le_ident","le_latitude_deg","le_longitude_deg","le_elevation_ft","le_heading_degT","le_displaced_threshold_ft","he_ident","he_latitude_deg","he_longitude_deg","he_elevation_ft","he_heading_degT","he_displaced_threshold_ft"
+236460,123,"BIKF",10020,197,"ASP",1,0,"01",63.964487,-22.605428,135,14,,"19",63.99186,-22.605407,161,194,
+236461,123,"BIKF",10056,197,"ASP",1,0,"10",63.985026,-22.654977,109,104,,"28",63.985031,-22.592365,168,284,

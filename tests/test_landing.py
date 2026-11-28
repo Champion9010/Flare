@@ -246,3 +246,34 @@ def test_profile_is_dense_around_touchdown():
     i = p["t"].index(0.0)
     assert p["vs"][i] == pytest.approx(contact["vs"], abs=1)
     assert r["touchdown"]["vs_contact_fpm"] == pytest.approx(contact["vs"], abs=1)
+
+
+BIKF = RunwayDB.load(__import__("pathlib").Path(__file__).parent / "data" / "bikf_runways.csv")
+
+
+def test_real_bikf_touchdown_matches_runway_01():
+    # Values from a real MSFS landing (iniBuilds Global, BIKF rwy 01, tailwind)
+    m = BIKF.match(63.96817304468891, -22.605575515708566, 359.3)
+    assert m and (m.end.airport, m.end.ident) == ("BIKF", "01")
+    assert m.along_ft == pytest.approx(1346, abs=10)
+    assert m.cross_ft == pytest.approx(-24, abs=3)
+    # also with heading only (track unavailable)
+    assert BIKF.match(63.96817304468891, -22.605575515708566, 7.3).end.ident == "01"
+
+
+def test_fast_taxi_after_landing_ends_rollout_at_taxi_speed():
+    """After a real landing the pilot taxied at 31-38 kt for a minute: the rollout
+    must end once below taxi speed, not run to the 90 s timeout."""
+    samples = list(fly(end("27L"), Scenario(), rng=random.Random(3)))
+    k = next(i for i, s in enumerate(samples) if s.on_ground and s.gs_kt < 36)
+    last = samples[k]
+    taxi = [replace(last, t=last.t + j / 30, gs_kt=35.0, ias_kt=35.0) for j in range(1, 30 * 70)]
+    det = LandingDetector(runways=DB)
+    out = []
+    for s in samples[:k + 1] + taxi:
+        out += det.feed(s)
+    r = [rep for e, rep in out if e == "landing"][0]
+    ro = r["rollout"]
+    assert ro["reached_taxi_speed"] is True
+    assert ro["time_to_taxi_s"] < 40
+    assert ro["distance_to_taxi_ft"] < 5000

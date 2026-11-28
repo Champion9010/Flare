@@ -14,6 +14,7 @@ from .runways import RunwayDB, RunwayMatch
 log = logging.getLogger(__name__)
 
 GLIDEPATH_DEG = 3.0
+TAXI_SPEED_KT = 40.0      # rollout counts as finished below this ground speed
 AIM_POINT_FT = 1000.0
 KT_TO_FTS = 1.68781
 
@@ -205,7 +206,7 @@ def _rollout(samples: Sequence[Sample], td_idx: int, runways: Optional[RunwayDB]
     stop_idx = len(roll) - 1
     for i, (a, b) in enumerate(zip(roll, roll[1:])):
         dist += (b.t - a.t) * a.gs_kt * KT_TO_FTS
-        if b.gs_kt < 30:
+        if b.gs_kt < TAXI_SPEED_KT:
             stop_idx = i + 1
             break
     max_dec = 0.0
@@ -216,8 +217,10 @@ def _rollout(samples: Sequence[Sample], td_idx: int, runways: Optional[RunwayDB]
             max_dec = max(max_dec, (roll[i].gs_kt - roll[j].gs_kt) / dt)
     t_roll = roll[stop_idx].t - roll[0].t
     out = {
-        "distance_to_30kt_ft": round(dist),
-        "time_to_30kt_s": round(t_roll, 1),
+        "taxi_speed_kt": TAXI_SPEED_KT,
+        "reached_taxi_speed": roll[stop_idx].gs_kt < TAXI_SPEED_KT,
+        "distance_to_taxi_ft": round(dist),
+        "time_to_taxi_s": round(t_roll, 1),
         "max_decel_kt_s": round(max_dec, 1),
         "avg_decel_kt_s": round((roll[0].gs_kt - roll[stop_idx].gs_kt) / t_roll, 1) if t_roll > 0 else None,
         "max_centerline_dev_ft": None,

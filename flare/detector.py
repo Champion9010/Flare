@@ -5,7 +5,7 @@ import logging
 from collections import deque
 from typing import Optional
 
-from .analysis import analyze
+from .analysis import TAXI_SPEED_KT, analyze
 from .geo import haversine_ft
 from .models import Sample
 from .runways import RunwayDB
@@ -20,7 +20,7 @@ class LandingDetector:
 
     def __init__(self, runways: Optional[RunwayDB] = None, history_s: float = 240.0,
                  arm_agl_ft: float = 100.0, go_around_agl_ft: float = 150.0,
-                 stop_gs_kt: float = 30.0, max_rollout_s: float = 90.0,
+                 stop_gs_kt: float = TAXI_SPEED_KT, max_rollout_s: float = 90.0,
                  min_bounce_air_s: float = 0.15, prelim_delay_s: float = 1.0):
         self.runways = runways
         self.history_s = history_s

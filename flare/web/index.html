@@ -266,14 +266,14 @@ function renderReport(r) {
       <div><small>Touchdown from threshold</small><b style="color:${tdz < 0 ? css("--bad") : rw.in_tdz ? "inherit" : css("--warn")}">${fmt(tdz)} ft</b></div>
       <div><small>Centerline</small><b>${fmt(Math.abs(rw.centerline_offset_ft), 1)} ft ${rw.centerline_offset_ft > 0.5 ? "R" : rw.centerline_offset_ft < -0.5 ? "L" : ""}</b></div>
       <div><small>Threshold height</small><b>${fmt(rw.threshold_crossing_height_ft)} ft</b></div>
-      ${ro ? `<div><small>Rollout to 30 kt</small><b>${fmt(ro.distance_to_30kt_ft)} ft</b></div>
+      ${ro ? `<div><small>Rollout to ${fmt(ro.taxi_speed_kt ?? 30)} kt</small><b>${fmt(ro.distance_to_taxi_ft ?? ro.distance_to_30kt_ft)} ft</b></div>
       <div><small>Runway remaining</small><b>${fmt(ro.runway_remaining_ft)} ft</b></div>
       <div><small>Max decel</small><b>${fmt(ro.max_decel_kt_s, 1)} kt/s</b></div>` : ""}
     </div></div>`;
   } else if (ro) {
     h += `<div class="section"><h3>Rollout</h3><div class="grid" style="margin-top:0">
-      <div><small>Distance to 30 kt</small><b>${fmt(ro.distance_to_30kt_ft)} ft</b></div>
-      <div><small>Time</small><b>${fmt(ro.time_to_30kt_s, 1)} s</b></div>
+      <div><small>Distance to ${fmt(ro.taxi_speed_kt ?? 30)} kt</small><b>${fmt(ro.distance_to_taxi_ft ?? ro.distance_to_30kt_ft)} ft</b></div>
+      <div><small>Time</small><b>${fmt(ro.time_to_taxi_s ?? ro.time_to_30kt_s, 1)} s</b></div>
       <div><small>Max decel</small><b>${fmt(ro.max_decel_kt_s, 1)} kt/s</b></div></div></div>`;
   }
 
