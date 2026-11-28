@@ -33,7 +33,9 @@ Command-line options still work: `Flare.exe run --demo`, `--ui browser` (dashboa
 
 ## Releasing a new version
 
-Publish a GitHub release with a new tag (e.g. `v0.2.0`). CI stamps that version into the build and attaches `Flare.exe`. Every running copy then picks it up through auto-update.
+Releases are automatic. Bump `version` in `pyproject.toml` (and `__version__` in `flare/__init__.py`) and merge to `main`. When the Windows build passes, CI creates the `v<version>` tag and release, attaches `Flare.exe`, and every running copy auto-updates. Pushes that don't change the version build and test without releasing.
+
+You can still publish a release by hand with a new tag; CI builds and attaches the exe either way.
 
 ## Install & run from source (Windows, with MSFS)
 
