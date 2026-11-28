@@ -1,0 +1,80 @@
+name: Windows exe
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller==6.11.1 pytest SimConnect
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Locate SimConnect.dll to bundle
+        shell: pwsh
+        run: |
+          $dll = python -c "import SimConnect, os; print(os.path.join(os.path.dirname(SimConnect.__file__), 'SimConnect.dll'))"
+          if (Test-Path $dll) { "FLARE_SIMCONNECT_DLL=$dll" >> $env:GITHUB_ENV; "Bundling $dll" }
+          else { "SimConnect.dll not found in the SimConnect package; building without it" }
+
+      - name: Build Flare.exe
+        run: pyinstaller --noconfirm --clean --distpath dist --workpath build packaging/flare.spec
+
+      - name: Smoke test (demo mode + HTTP API)
+        shell: pwsh
+        run: |
+          $env:FLARE_HOME = "$env:RUNNER_TEMP\flarehome"
+          dist\Flare.exe --help
+          $p = Start-Process dist\Flare.exe -ArgumentList "run","--demo","--speed","20","--no-browser","--port","8799" -PassThru
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
+              Start-Sleep 2
+              try { $s = Invoke-RestMethod http://127.0.0.1:8799/api/status; $ok = $true } catch {}
+            }
+            if (-not $ok) { throw "Flare.exe did not start serving" }
+            "Status: $($s.status), runways: $($s.runways)"
+            $html = (Invoke-WebRequest http://127.0.0.1:8799/ -UseBasicParsing).Content
+            if ($html -notmatch "FL<span>A</span>RE") { throw "dashboard not served" }
+          } finally { Stop-Process -Id $p.Id -Force }
+
+      - name: Package zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pkg | Out-Null
+          Copy-Item dist\Flare.exe, README.md pkg\
+          Compress-Archive -Path pkg\* -DestinationPath Flare-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flare-windows
+          path: |
+            dist/Flare.exe
+            README.md
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Flare.exe
+            Flare-windows.zip
+          generate_release_notes: true

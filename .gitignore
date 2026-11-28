@@ -3,3 +3,7 @@ __pycache__/
 build/
 dist/
 *.db
+build/
+dist/
+pkg/
+*.zip

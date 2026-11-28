@@ -16,7 +16,20 @@ Flare watches your flight through SimConnect. At touchdown it pops up your landi
 
 You also get a live web dashboard with charts for the vertical profile vs the 3° path, sink rate, speed/G and a top-down runway diagram. The logbook can be sorted and exported to CSV, and there's a compact overlay page for a second screen, a VR desktop tool or an OBS browser source.
 
-## Install & run (Windows, with MSFS)
+## Download (Windows)
+
+Grab **Flare.exe** from the [Releases](https://github.com/Champion9010/Flare/releases) page. Every push also builds one, which you can download under *Actions → Windows exe → Artifacts*. You don't need Python, and `SimConnect.dll` is bundled.
+
+Double-click it to start. You can also run it from a terminal:
+- `Flare.exe run --demo`
+- `Flare.exe update-runways`
+- `Flare.exe export landings.csv`
+
+Windows SmartScreen may warn the first time you run it because the exe isn't code-signed. Choose *More info → Run anyway*.
+
+Your logbook and runway data are kept in `%USERPROFILE%\.flare`.
+
+## Install & run from source (Windows, with MSFS)
 
 Requires Python 3.10+. No third-party packages are needed.
 
@@ -47,6 +60,9 @@ flare run --demo --speed 4
 Demo mode flies endless synthetic approaches into EGLL and EGKK. These runway coordinates are approximate.
 
 ## Development
+
+To build the exe yourself on Windows: `pip install pyinstaller` and then `pyinstaller packaging/flare.spec`.
+The `Windows exe` workflow does this on every push, then tests the exe and uploads it. Pushing a `v*` tag also publishes a GitHub release.
 
 ```
 python -m pytest
