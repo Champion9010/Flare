@@ -73,7 +73,62 @@ class AppContext:
             "can_update_runways": self.runways_path is not None,
             "flight": self.flight,
             "simbrief_status": self.simbrief_status,
+            "msfs_panel": self.msfs_panel_info(),
         }
+
+    # ------------------------------------------------------------- in-sim panel
+    port = 8765
+    _community_override: Optional[list] = None   # tests
+
+    def _communities(self) -> list[dict]:
+        from . import msfs_panel
+        return self._community_override if self._community_override is not None \
+            else msfs_panel.find_community_folders()
+
+    def msfs_panel_info(self) -> dict:
+        from . import msfs_panel
+        sims = []
+        for c in self._communities():
+            v = msfs_panel.installed_version(Path(c["path"]))
+            sims.append({**c, "installed": v, "up_to_date": v == __version__})
+        return {"sims": sims, "version": __version__}
+
+    def _known_community(self, path: Optional[str]) -> Path:
+        for c in self._communities():
+            if path is None or Path(c["path"]) == Path(path):
+                return Path(c["path"])
+        raise ValueError("MSFS Community folder not found")
+
+    def install_msfs_panel(self, path: Optional[str] = None) -> None:
+        from . import msfs_panel
+        targets = [Path(c["path"]) for c in self._communities()] if path is None else [self._known_community(path)]
+        if not targets:
+            raise ValueError("No MSFS installation found (looked for UserCfg.opt of MSFS 2020 and 2024)")
+        for t in targets:
+            msfs_panel.install(t, __version__, self.port)
+            log.info("Installed in-sim panel into %s", t)
+        self.publish("app", self.info())
+
+    def uninstall_msfs_panel(self, path: Optional[str] = None) -> None:
+        from . import msfs_panel
+        msfs_panel.uninstall(self._known_community(path))
+        self.publish("app", self.info())
+
+    def refresh_installed_panels(self) -> None:
+        """After Flare updates (or the port changes), refresh panels that are already installed."""
+        from . import msfs_panel
+        for c in self._communities():
+            p = Path(c["path"])
+            try:
+                man = json.loads((p / msfs_panel.PACKAGE / "manifest.json").read_text())
+            except Exception:
+                continue
+            if man.get("package_version") != __version__ or man.get("flare_port") != self.port:
+                try:
+                    msfs_panel.install(p, __version__, self.port)
+                    log.info("Updated in-sim panel in %s to %s", p, __version__)
+                except OSError as e:
+                    log.warning("Couldn't update in-sim panel in %s: %s", p, e)
 
     def annotate(self, report: dict) -> None:
         """Attach the imported SimBrief flight to a landing report."""

@@ -197,6 +197,13 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
     <div id="sb-flight"></div>
   </section>
   <section>
+    <h3>In-sim panel</h3>
+    <div class="msg" style="margin:0 0 8px">Adds a Flare button to the MSFS toolbar, showing live data and your last landing inside the sim (works in VR).
+      Restart MSFS after installing.</div>
+    <div id="mp-list"></div>
+    <div class="msg err" id="mp-err"></div>
+  </section>
+  <section>
     <h3>Updates</h3>
     <div class="row"><span class="grow" id="up-text">—</span><button class="btn" id="up-check">Check now</button>
       <button class="btn primary" id="up-install" style="display:none">Restart to update</button></div>
@@ -550,6 +557,23 @@ function renderApp(info) {
     <div style="grid-column:1/-1"><small>Route</small><span style="word-break:break-word">${esc(f.route || "—")}</span></div>
   </div><div class="row" style="margin-top:8px"><button class="btn" id="sb-clear">Clear flight</button></div>` : "";
   if (f) $("sb-clear").onclick = async () => renderApp(await post("/api/simbrief/clear"));
+  // In-sim panel
+  const mp = info.msfs_panel || { sims: [] };
+  $("mp-list").innerHTML = mp.sims.length ? mp.sims.map((c, i) => `<div class="row" style="margin-bottom:6px">
+      <span class="grow"><b>${esc(c.sim)}</b><br><span class="msg" style="word-break:break-all">${
+        c.installed ? (c.up_to_date ? "Installed ✓" : `Installed (v${esc(c.installed)}) — update available`) : "Not installed"}</span></span>
+      <button class="btn ${c.installed && c.up_to_date ? "" : "primary"}" data-mp-install="${i}">${c.installed ? (c.up_to_date ? "Reinstall" : "Update") : "Install"}</button>
+      ${c.installed ? `<button class="btn" data-mp-remove="${i}">Remove</button>` : ""}
+    </div>`).join("")
+    : `<div class="msg">No MSFS installation found on this PC.</div>`;
+  $("mp-list").querySelectorAll("[data-mp-install],[data-mp-remove]").forEach((b) => {
+    b.onclick = async () => {
+      const c = mp.sims[+(b.dataset.mpInstall ?? b.dataset.mpRemove)];
+      const r = await post(b.dataset.mpInstall !== undefined ? "/api/msfs-panel/install" : "/api/msfs-panel/uninstall", { path: c.path });
+      $("mp-err").textContent = r.error || "";
+      renderApp(r.version ? r : appInfo);
+    };
+  });
   // Updates
   const u = info.update || {};
   const pct = Math.round((u.progress || 0) * 100);

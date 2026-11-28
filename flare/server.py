@@ -63,6 +63,7 @@ class Engine:
         self.period = 1.0 / telemetry_hz
         self.last_sample: Optional[Sample] = None
         self.last_touchdown: Optional[dict] = None
+        self.last_report: Optional[dict] = None   # newest touchdown/landing, for the in-sim panel
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
 
@@ -98,14 +99,57 @@ class Engine:
                 log.exception("annotate failed")
         if ev == "touchdown":
             self.last_touchdown = rep
+            self.last_report = rep
             self.hub.publish("touchdown", rep)
             log.info("Touchdown: %d fpm, %.2f G (%s)", rep["touchdown"]["vs_fpm"],
                      rep["touchdown"]["g_peak"], rep["touchdown"]["label"])
         elif ev == "landing":
             self.logbook.add(rep)
+            self.last_report = rep
             self.hub.publish("landing", rep)
             log.info("Landing #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
+
+
+def panel_summary(rep: Optional[dict]) -> Optional[dict]:
+    if not rep:
+        return None
+    t, rw, f = rep["touchdown"], rep.get("runway") or {}, rep.get("flight") or {}
+    plan = None
+    if f:
+        plan = f"<b>{f.get('flight') or f.get('callsign') or ''}</b> {f.get('origin', '')}→{f.get('destination', '')}"
+        if f.get("at_destination") and f.get("planned_runway_used") is False:
+            plan += f" · planned rwy {f.get('destination_rwy')}"
+        elif f.get("landed_at") and not f.get("at_destination"):
+            plan += f" · landed at {f.get('landed_at')}"
+    score = rep.get("score") or {}
+    return {
+        "id": rep.get("id") or rep.get("created_at"), "kind": rep["kind"],
+        "vs_fpm": t["vs_fpm"], "label": t["label"], "g_peak": t["g_peak"], "ias_kt": t["ias_kt"],
+        "pitch_deg": t["pitch_deg"], "headwind_kt": t["headwind_kt"], "crosswind_kt": t["crosswind_kt"],
+        "bounces": len(rep.get("bounces") or []),
+        "score": score.get("total") if rep["kind"] != "preliminary" else None, "grade": score.get("grade"),
+        "runway": f"{rw['airport']} {rw['ident']}" if rw else None,
+        "td_distance_ft": rw.get("touchdown_distance_ft"), "centerline_ft": rw.get("centerline_offset_ft"),
+        "in_tdz": rw.get("in_tdz"), "plan": plan,
+    }
+
+
+def panel_state(engine: "Engine", logbook: Logbook, app=None) -> dict:
+    s = engine.last_sample
+    rep = engine.last_report
+    if rep is None:
+        rows = logbook.list(1)
+        rep = engine.last_report = logbook.get(rows[0]["id"]) if rows else None
+    flight = (app.flight or {}) if app else {}
+    return {
+        "status": engine.status, "state": engine.detector.state,
+        "live": {"agl_ft": s.agl_ft, "vs_fpm": s.vs_fpm, "ias_kt": s.ias_kt, "g_force": s.g_force,
+                 "on_ground": s.on_ground} if s else None,
+        "flight": f"{flight.get('flight') or flight.get('callsign')} {flight.get('origin')}→{flight.get('destination')}"
+        if flight else None,
+        "last": panel_summary(rep),
+    }
 
 
 def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
@@ -132,6 +176,13 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 return self._send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if path == "/panel":
+                return self._send(200, (WEB / "panel.html").read_bytes(), "text/html; charset=utf-8")
+            if path == "/api/ping":
+                return self._send(200, b'{"ok":true}', "application/json", {"Access-Control-Allow-Origin": "*"})
+            if path == "/api/panel":
+                return self._send(200, json.dumps(panel_state(engine, logbook, app)).encode(),
+                                  "application/json", {"Access-Control-Allow-Origin": "*"})
             if path == "/overlay":
                 return self._send(200, (WEB / "overlay.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/status":
@@ -194,6 +245,19 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json(app.info())
             if path == "/api/runways/update":
                 app.update_runways()
+                return self._json(app.info())
+            if path in ("/api/msfs-panel/install", "/api/msfs-panel/uninstall"):
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                try:
+                    if path.endswith("install") and not path.endswith("uninstall"):
+                        app.install_msfs_panel(data.get("path"))
+                    else:
+                        app.uninstall_msfs_panel(data.get("path"))
+                except (ValueError, OSError) as e:
+                    return self._json({"error": str(e), **app.info()}, 400)
                 return self._json(app.info())
             if path == "/api/overlay":
                 if app.open_overlay:

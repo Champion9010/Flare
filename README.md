@@ -24,6 +24,7 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
 
 - **Auto-update:** Flare checks GitHub for new releases at start-up and every 6 hours. It downloads them in the background and verifies their SHA-256. New versions are installed when you restart Flare, or straight away if you click **Restart now**. It never restarts by itself mid-flight. You can turn this off in ⚙ Settings. Keep `Flare.exe` in a folder you can write to (e.g. Desktop or Documents, not Program Files) so it can replace itself.
 - **SimBrief:** enter your SimBrief username in ⚙ Settings and click **Import latest flight**. Each landing is then tagged with your flight number, route, aircraft and planned landing weight, and checked against the planned destination and runway (including diversions to the alternate). Re-import after generating a new OFP; Flare also re-imports automatically at start-up.
+- **In-sim panel:** open ⚙ Settings → **In-sim panel** → **Install**, then restart MSFS. A Flare button appears in the MSFS toolbar. It shows live AGL, V/S, IAS and G, plus your last landing (rate, grade, G, wind, runway, touchdown distance and centerline). It works in VR and on a single monitor. The panel shows whatever Flare serves, so it updates along with Flare. It supports MSFS 2020 and 2024 (Microsoft Store and Steam).
 - **Overlay:** the **Overlay** button opens a small always-on-top touchdown window.
 - **Runway database:** downloaded automatically on first start. You can refresh it from Settings.
 

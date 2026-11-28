@@ -80,6 +80,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     app = AppContext(HOME, updater, settings, detector=detector, runways_path=runways_path,
                      publish=hub.publish)
     engine.annotate = app.annotate
+    app.port = a.port
     try:
         srv = serve(engine, logbook, hub, a.host, a.port, app=app, retry_s=15)
     except OSError:
@@ -91,6 +92,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     if runways_path is not None and not len(runways):
         log.info("No runway database yet; downloading it in the background")
         app.update_runways()
+    if not a.demo:
+        app.refresh_installed_panels()
     if settings.get("simbrief_user") and not a.demo:
         app.fetch_simbrief()
     if not a.no_update:

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flare Panel</title>
+<style>
+/* Shown inside the MSFS toolbar panel (Coherent GT) and usable in any browser.
+   Kept to conservative CSS/JS: no CSS variables in calc, no optional chaining. */
+html, body { margin: 0; height: 100%; background: #0d1117; color: #e6edf3;
+  font-family: "Roboto", "Segoe UI", sans-serif; font-size: 14px; overflow: hidden; }
+#live { display: flex; justify-content: space-between; padding: 8px 10px; background: #161b22; border-bottom: 1px solid #2a333e; }
+#live div { text-align: center; flex: 1; }
+#live b { display: block; font-size: 17px; }
+#live small, .grid small, .k { color: #8b98a8; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+#state { padding: 4px 10px; font-size: 11px; color: #8b98a8; display: flex; justify-content: space-between; }
+#card { padding: 10px 12px; }
+#card.flash { animation: flash 1.2s ease-out 1; }
+@keyframes flash { 0% { background: #1f3b52; } 100% { background: #0d1117; } }
+.hero { display: flex; align-items: center; }
+.vs { font-size: 46px; font-weight: bold; line-height: 1; }
+.vs small { font-size: 14px; color: #8b98a8; font-weight: normal; }
+.label { font-size: 17px; font-weight: bold; margin-top: 3px; }
+.grade { margin-left: auto; text-align: center; border: 3px solid #d29922; border-radius: 50%; width: 62px; height: 62px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.grade b { font-size: 22px; line-height: 1; }
+.grade small { font-size: 10px; color: #8b98a8; }
+.grid { display: flex; flex-wrap: wrap; margin-top: 10px; background: #161b22; border-radius: 8px; }
+.grid div { width: 33.33%; box-sizing: border-box; padding: 6px 8px; }
+.grid b { font-size: 14px; }
+.flight { margin-top: 8px; font-size: 12px; color: #8b98a8; }
+.flight b { color: #4cc2ff; }
+.empty { padding: 30px 12px; text-align: center; color: #8b98a8; }
+.ok { color: #3fb950; } .warn { color: #e3873a; } .bad { color: #f85149; }
+</style>
+</head>
+<body>
+<div id="live">
+  <div><b id="agl">—</b><small>AGL</small></div>
+  <div><b id="vsl">—</b><small>V/S</small></div>
+  <div><b id="ias">—</b><small>IAS</small></div>
+  <div><b id="gl">—</b><small>G</small></div>
+</div>
+<div id="state"><span id="st">Connecting…</span><span id="fl"></span></div>
+<div id="card"><div class="empty">No landing yet — touch down and your analysis appears here.</div></div>
+<script>
+var lastKey = null;
+function $(id) { return document.getElementById(id); }
+function num(v, d) { return (v === null || v === undefined) ? "—" : Number(v).toFixed(d || 0); }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+  return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function vsColor(vs) { var a = Math.abs(vs);
+  return a <= 200 ? "#3fb950" : a <= 300 ? "#4cc2ff" : a <= 450 ? "#d29922" : a <= 600 ? "#e3873a" : "#f85149"; }
+function gradeColor(s) { return s >= 88 ? "#3fb950" : s >= 65 ? "#d29922" : "#f85149"; }
+function cell(k, v, cls) { return '<div><small>' + k + '</small><br><b class="' + (cls || "") + '">' + v + '</b></div>'; }
+
+function render(d) {
+  var s = d.live;
+  if (s) {
+    $("agl").textContent = s.on_ground ? "GND" : num(s.agl_ft);
+    $("vsl").textContent = num(s.vs_fpm); $("ias").textContent = num(s.ias_kt); $("gl").textContent = num(s.g_force, 2);
+  }
+  $("st").textContent = d.status || "";
+  $("fl").innerHTML = d.flight ? "<b>" + esc(d.flight) + "</b>" : "";
+  var L = d.last;
+  if (!L) return;
+  var key = L.id + ":" + L.kind;
+  if (key === lastKey) return;
+  var isNew = lastKey !== null;
+  lastKey = key;
+  var h = '<div class="hero"><div><div class="vs" style="color:' + vsColor(L.vs_fpm) + '">' + L.vs_fpm +
+    '<small> fpm</small></div><div class="label">' + esc(L.label) + '</div></div>';
+  if (L.score !== null && L.score !== undefined)
+    h += '<div class="grade" style="border-color:' + gradeColor(L.score) + '"><b>' + esc(L.grade) + '</b><small>' + L.score + '/100</small></div>';
+  h += '</div><div class="grid">' +
+    cell("G", num(L.g_peak, 2)) + cell("IAS", num(L.ias_kt)) +
+    cell("Bounces", L.bounces, L.bounces ? "bad" : "") +
+    cell("X-wind", num(Math.abs(L.crosswind_kt)) + " kt") +
+    cell(L.headwind_kt < 0 ? "Tailwind" : "Headwind", num(Math.abs(L.headwind_kt)) + " kt", L.headwind_kt < -3 ? "warn" : "") +
+    cell("Pitch", num(L.pitch_deg, 1) + "°");
+  if (L.runway) {
+    h += cell("Runway", esc(L.runway)) +
+      cell("From THR", num(L.td_distance_ft) + " ft", L.in_tdz ? "" : "warn") +
+      cell("C/L", num(Math.abs(L.centerline_ft)) + " ft");
+  }
+  h += '</div>';
+  if (L.plan) h += '<div class="flight">' + L.plan + '</div>';
+  if (L.kind === "preliminary") h += '<div class="flight">Rollout in progress…</div>';
+  $("card").innerHTML = h;
+  if (isNew) { $("card").className = ""; void $("card").offsetWidth; $("card").className = "flash"; }
+}
+
+function poll() {
+  var x = new XMLHttpRequest();
+  x.timeout = 2000;
+  x.onload = function () { if (x.status === 200) { try { render(JSON.parse(x.responseText)); } catch (e) {} } };
+  x.onerror = x.ontimeout = function () { $("st").textContent = "Flare not reachable"; };
+  x.open("GET", "/api/panel", true);
+  x.send();
+}
+poll();
+setInterval(poll, 400);
+</script>
+</body>
+</html>
