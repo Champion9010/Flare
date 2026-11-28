@@ -1,0 +1,143 @@
+"""Application-level state shared by the web server and the desktop window:
+settings, the updater, runway database management and window hooks."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Callable, Optional
+
+from . import __version__
+from .runways import RunwayDB
+from .updater import Updater
+
+log = logging.getLogger(__name__)
+
+DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": ""}
+
+
+class Settings:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.data = dict(DEFAULT_SETTINGS)
+        try:
+            self.data.update(json.loads(self.path.read_text()))
+        except Exception:
+            pass
+
+    def get(self, k):
+        return self.data.get(k, DEFAULT_SETTINGS.get(k))
+
+    def update(self, changes: dict) -> dict:
+        for k, v in changes.items():
+            if k in DEFAULT_SETTINGS and isinstance(v, type(DEFAULT_SETTINGS[k])):
+                self.data[k] = v
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.data, indent=2))
+        return dict(self.data)
+
+
+class AppContext:
+    def __init__(self, home: Path, updater: Updater, settings: Settings, detector=None,
+                 runways_path: Optional[Path] = None, publish: Optional[Callable[[str, dict], None]] = None):
+        self.home = home
+        self.updater = updater
+        self.settings = settings
+        self.detector = detector
+        self.runways_path = runways_path
+        self.publish = publish or (lambda ev, data: None)
+        self.runway_status = "idle"
+        self.simbrief_status = "idle"
+        self.flight: Optional[dict] = None
+        try:
+            self.flight = json.loads((home / "simbrief.json").read_text())
+        except Exception:
+            pass
+        self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
+        self.quit: Callable[[], None] = lambda: os._exit(0)
+        updater.listeners.append(lambda st: self.publish("app", self.info()))
+
+    def info(self) -> dict:
+        return {
+            "version": __version__,
+            "frozen": bool(getattr(sys, "frozen", False)),
+            "update": dict(self.updater.state),
+            "settings": dict(self.settings.data),
+            "runways": len(self.detector.runways or []) if self.detector else 0,
+            "runway_status": self.runway_status,
+            "can_overlay": self.open_overlay is not None,
+            "can_update_runways": self.runways_path is not None,
+            "flight": self.flight,
+            "simbrief_status": self.simbrief_status,
+        }
+
+    def annotate(self, report: dict) -> None:
+        """Attach the imported SimBrief flight to a landing report."""
+        from .simbrief import landing_context
+        ctx = landing_context(self.flight, report)
+        if ctx:
+            report["flight"] = ctx
+
+    # ------------------------------------------------------------- actions
+    def check_update(self) -> None:
+        threading.Thread(target=self.updater.check,
+                         kwargs={"auto_download": self.settings.get("auto_update")}, daemon=True).start()
+
+    def install_update(self) -> None:
+        def go():
+            time.sleep(0.5)                     # let the HTTP response reach the UI first
+            if self.updater.state["status"] == "available":
+                self.updater.download()
+            if self.updater.install_and_restart():
+                self.quit()
+        threading.Thread(target=go, daemon=True).start()
+
+    def fetch_simbrief(self, wait: bool = False) -> None:
+        from .simbrief import fetch_latest
+
+        def go():
+            self.simbrief_status = "fetching"
+            self.publish("app", self.info())
+            try:
+                self.flight = fetch_latest(self.settings.get("simbrief_user"))
+                (self.home / "simbrief.json").write_text(json.dumps(self.flight))
+                self.simbrief_status = "done"
+                log.info("SimBrief flight imported: %s %s-%s", self.flight["flight"],
+                         self.flight["origin"], self.flight["destination"])
+            except Exception as e:
+                log.warning("SimBrief import failed: %s", e)
+                self.simbrief_status = f"error: {e}"
+            self.publish("app", self.info())
+        if wait:
+            go()
+        else:
+            threading.Thread(target=go, daemon=True, name="flare-simbrief").start()
+
+    def clear_flight(self) -> None:
+        self.flight = None
+        (self.home / "simbrief.json").unlink(missing_ok=True)
+        self.simbrief_status = "idle"
+        self.publish("app", self.info())
+
+    def update_runways(self) -> None:
+        if not self.runways_path or self.runway_status == "downloading":
+            return
+
+        def go():
+            self.runway_status = "downloading"
+            self.publish("app", self.info())
+            try:
+                RunwayDB.download(self.runways_path)
+                db = RunwayDB.load(self.runways_path)
+                if self.detector is not None:
+                    self.detector.runways = db
+                self.runway_status = "done"
+            except Exception as e:
+                log.warning("Runway download failed: %s", e)
+                self.runway_status = f"error: {e}"
+            self.publish("app", self.info())
+        threading.Thread(target=go, daemon=True, name="flare-runways").start()

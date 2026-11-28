@@ -4,18 +4,27 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Iterable, Optional
 
+from . import __version__
 from .detector import LandingDetector
 from .models import Sample
 from .storage import Logbook
 
 log = logging.getLogger(__name__)
 WEB = Path(__file__).parent / "web"
+
+
+class _Server(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR lets a second process bind a port that is already in
+    # use, which would let two Flare instances silently share one port.
+    allow_reuse_address = sys.platform != "win32"
+    daemon_threads = True
 
 
 class Hub:
@@ -54,6 +63,7 @@ class Engine:
         self.period = 1.0 / telemetry_hz
         self.last_sample: Optional[Sample] = None
         self.last_touchdown: Optional[dict] = None
+        self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
 
     @property
@@ -81,6 +91,11 @@ class Engine:
                 time.sleep(5)
 
     def _on_event(self, ev: str, rep: dict) -> None:
+        if self.annotate:
+            try:
+                self.annotate(rep)
+            except Exception:
+                log.exception("annotate failed")
         if ev == "touchdown":
             self.last_touchdown = rep
             self.hub.publish("touchdown", rep)
@@ -93,7 +108,7 @@ class Engine:
                      rep["score"]["grade"])
 
 
-def make_handler(engine: Engine, logbook: Logbook, hub: Hub):
+def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -126,6 +141,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub):
                                    "runways": len(engine.detector.runways or [])})
             if path == "/api/landings":
                 return self._json(logbook.list())
+            if path == "/api/app":
+                return self._json(app.info() if app else {"version": __version__, "update": None})
             if path.startswith("/api/landings/"):
                 tail = path.rsplit("/", 1)[1]
                 if tail == "latest":
@@ -141,7 +158,53 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub):
                 return self._sse()
             self._json({"error": "not found"}, 404)
 
+        def _trusted(self) -> bool:
+            # Mutating calls only from this PC, and only with a custom header (which
+            # browsers won't send cross-site without a CORS preflight we never grant).
+            return self.client_address[0] in ("127.0.0.1", "::1") and self.headers.get("X-Flare") == "1"
+
+        def do_POST(self):
+            path = self.path.split("?", 1)[0]
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(length) if length else b""
+            if not self._trusted():
+                return self._json({"error": "forbidden"}, 403)
+            if app is None:
+                return self._json({"error": "not available"}, 404)
+            if path == "/api/settings":
+                try:
+                    changes = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                app.settings.update(changes)
+                return self._json(app.info())
+            if path == "/api/update/check":
+                app.check_update()
+                return self._json(app.info())
+            if path == "/api/update/install":
+                if not app.updater.state.get("can_install"):
+                    return self._json({"error": "Self-update only works in the Windows exe"}, 400)
+                app.install_update()
+                return self._json({"ok": True})
+            if path == "/api/simbrief/fetch":
+                app.fetch_simbrief()
+                return self._json(app.info())
+            if path == "/api/simbrief/clear":
+                app.clear_flight()
+                return self._json(app.info())
+            if path == "/api/runways/update":
+                app.update_runways()
+                return self._json(app.info())
+            if path == "/api/overlay":
+                if app.open_overlay:
+                    app.open_overlay()
+                    return self._json({"ok": True})
+                return self._json({"error": "no desktop window"}, 400)
+            self._json({"error": "not found"}, 404)
+
         def do_DELETE(self):
+            if not self._trusted():
+                return self._json({"error": "forbidden"}, 403)
             tail = self.path.rsplit("/", 1)[1]
             if self.path.startswith("/api/landings/") and tail.isdigit():
                 ok = logbook.delete(int(tail))
@@ -174,7 +237,18 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub):
     return Handler
 
 
-def serve(engine: Engine, logbook: Logbook, hub: Hub, host: str, port: int) -> ThreadingHTTPServer:
-    srv = ThreadingHTTPServer((host, port), make_handler(engine, logbook, hub))
+def serve(engine: Engine, logbook: Logbook, hub: Hub, host: str, port: int, app=None,
+          retry_s: float = 0.0) -> ThreadingHTTPServer:
+    """Bind the server, retrying for up to retry_s seconds (e.g. while a previous
+    instance that just installed an update is still shutting down)."""
+    deadline = time.monotonic() + retry_s
+    while True:
+        try:
+            srv = _Server((host, port), make_handler(engine, logbook, hub, app))
+            break
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.5)
     srv.daemon_threads = True
     return srv

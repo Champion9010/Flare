@@ -23,10 +23,19 @@ jobs:
       - name: Install build tools
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller==6.11.1 pytest SimConnect
+          pip install pyinstaller==6.11.1 pytest "pywebview>=5.3,<6" SimConnect
 
       - name: Run tests
         run: python -m pytest -q
+
+      - name: Stamp version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          (Get-Content flare/__init__.py) -replace '__version__ = ".*"', "__version__ = `"$v`"" | Set-Content flare/__init__.py
+          (Get-Content pyproject.toml) -replace '^version = ".*"', "version = `"$v`"" | Set-Content pyproject.toml
+          Get-Content flare/__init__.py
 
       - name: Locate SimConnect.dll to bundle
         shell: pwsh
@@ -38,20 +47,32 @@ jobs:
       - name: Build Flare.exe
         run: pyinstaller --noconfirm --clean --distpath dist --workpath build packaging/flare.spec
 
+      - name: Self-test bundled exe
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\Flare.exe -ArgumentList "selftest","--out","selftest.txt" -Wait -PassThru
+          Get-Content selftest.txt
+          if ($p.ExitCode -ne 0) { throw "selftest exited with $($p.ExitCode)" }
+          $t = Get-Content selftest.txt -Raw
+          foreach ($want in "webview=True", "web=True", "demo_runways=6") {
+            if ($t -notmatch [regex]::Escape($want)) { throw "selftest missing $want" }
+          }
+
       - name: Smoke test (demo mode + HTTP API)
         shell: pwsh
         run: |
           $env:FLARE_HOME = "$env:RUNNER_TEMP\flarehome"
-          dist\Flare.exe --help
-          $p = Start-Process dist\Flare.exe -ArgumentList "run","--demo","--speed","20","--no-browser","--port","8799" -PassThru
+          $p = Start-Process dist\Flare.exe -ArgumentList "run","--demo","--speed","20","--ui","none","--no-update","--port","8799" -PassThru
           try {
             $ok = $false
             for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
               Start-Sleep 2
               try { $s = Invoke-RestMethod http://127.0.0.1:8799/api/status; $ok = $true } catch {}
             }
-            if (-not $ok) { throw "Flare.exe did not start serving" }
+            if (-not $ok) { Get-Content "$env:FLARE_HOME\flare.log" -ErrorAction SilentlyContinue; throw "Flare.exe did not start serving" }
             "Status: $($s.status), runways: $($s.runways)"
+            $app = Invoke-RestMethod http://127.0.0.1:8799/api/app
+            "Version: $($app.version)"
             $html = (Invoke-WebRequest http://127.0.0.1:8799/ -UseBasicParsing).Content
             if ($html -notmatch "FL<span>A</span>RE") { throw "dashboard not served" }
           } finally { Stop-Process -Id $p.Id -Force }

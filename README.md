@@ -18,16 +18,22 @@ You also get a live web dashboard with charts for the vertical profile vs the 3�
 
 ## Download (Windows)
 
-Grab **Flare.exe** from the [Releases](https://github.com/Champion9010/Flare/releases) page. Every push also builds one, which you can download under *Actions → Windows exe → Artifacts*. You don't need Python, and `SimConnect.dll` is bundled.
-
-Double-click it to start. You can also run it from a terminal:
-- `Flare.exe run --demo`
-- `Flare.exe update-runways`
-- `Flare.exe export landings.csv`
+Grab **Flare.exe** from the [Releases](https://github.com/Champion9010/Flare/releases) page and double-click it. You don't need Python, and `SimConnect.dll` is bundled. Flare opens as its own desktop app using the Edge WebView2 engine that comes with Windows 10/11.
 
 Windows SmartScreen may warn the first time you run it because the exe isn't code-signed. Choose *More info → Run anyway*.
 
-Your logbook and runway data are kept in `%USERPROFILE%\.flare`.
+- **Auto-update:** Flare checks GitHub for new releases at start-up and every 6 hours. It downloads them in the background and verifies their SHA-256. New versions are installed when you restart Flare, or straight away if you click **Restart now**. It never restarts by itself mid-flight. You can turn this off in ⚙ Settings. Keep `Flare.exe` in a folder you can write to (e.g. Desktop or Documents, not Program Files) so it can replace itself.
+- **SimBrief:** enter your SimBrief username in ⚙ Settings and click **Import latest flight**. Each landing is then tagged with your flight number, route, aircraft and planned landing weight, and checked against the planned destination and runway (including diversions to the alternate). Re-import after generating a new OFP; Flare also re-imports automatically at start-up.
+- **Overlay:** the **Overlay** button opens a small always-on-top touchdown window.
+- **Runway database:** downloaded automatically on first start. You can refresh it from Settings.
+
+Your logbook, settings and log file (`flare.log`) are kept in `%USERPROFILE%\.flare`.
+
+Command-line options still work: `Flare.exe run --demo`, `--ui browser` (dashboard in your browser instead), and `--host 0.0.0.0` (view from a tablet).
+
+## Releasing a new version
+
+Publish a GitHub release with a new tag (e.g. `v0.2.0`). CI stamps that version into the build and attaches `Flare.exe`. Every running copy then picks it up through auto-update.
 
 ## Install & run from source (Windows, with MSFS)
 

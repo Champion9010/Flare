@@ -1,22 +1,62 @@
-"""Command line entry point: `flare run`, `flare update-runways`, `flare export`."""
+"""Command line / launcher entry point.
+
+`flare` (or double-clicking Flare.exe) opens the desktop app. Sub-commands:
+run, update-runways, export, selftest.
+"""
 from __future__ import annotations
 
 import argparse
 import logging
+import logging.handlers
 import os
 import sys
+import threading
 import webbrowser
 from pathlib import Path
 
+from . import __version__
 from .detector import LandingDetector
 from .runways import BUNDLED_DEMO, DEFAULT_PATH, RunwayDB
 from .server import Engine, Hub, serve
 from .storage import Logbook
 
 HOME = Path(os.environ.get("FLARE_HOME", Path.home() / ".flare"))
+FROZEN = bool(getattr(sys, "frozen", False))
+
+
+def _setup_logging(verbose: bool) -> None:
+    HOME.mkdir(parents=True, exist_ok=True)
+    handlers: list[logging.Handler] = [logging.handlers.RotatingFileHandler(
+        HOME / "flare.log", maxBytes=2_000_000, backupCount=2, encoding="utf-8")]
+    if sys.stderr is not None:
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO, handlers=handlers, force=True,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+def _error_box(msg: str) -> None:
+    """Show an error even when there's no console (windowed exe)."""
+    logging.getLogger("flare").error(msg)
+    if sys.platform == "win32" and FROZEN:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, msg, "Flare", 0x10)
+    else:
+        print(f"error: {msg}", file=sys.stderr)
 
 
 def cmd_run(a: argparse.Namespace) -> int:
+    from .app import AppContext, Settings
+    from .updater import Updater
+
+    log = logging.getLogger("flare")
+    log.info("Flare %s starting", __version__)
+    settings = Settings(HOME / "settings.json")
+    updater = Updater(__version__, HOME)
+    if not a.no_update and updater.apply_pending():
+        return 0                                   # new version launched; this one exits
+    updater.cleanup()
+
+    runways_path = None
     if a.demo:
         from .sources.demo import DemoSource
         runways = RunwayDB.load(a.runways or BUNDLED_DEMO)
@@ -24,34 +64,67 @@ def cmd_run(a: argparse.Namespace) -> int:
         db_path = a.db or HOME / "demo_logbook.db"
     else:
         from .sources.simconnect import SimConnectSource
-        runways = RunwayDB.load(a.runways or DEFAULT_PATH)
-        if not len(runways):
-            print("Tip: run `flare update-runways` once to enable runway / touchdown-zone analysis.")
+        runways_path = a.runways or DEFAULT_PATH
+        runways = RunwayDB.load(runways_path)
         try:
             source = SimConnectSource()
         except RuntimeError as e:
-            print(f"error: {e}", file=sys.stderr)
+            _error_box(str(e))
             return 2
         db_path = a.db or HOME / "logbook.db"
 
     logbook = Logbook(db_path)
     hub = Hub()
-    engine = Engine(source, LandingDetector(runways=runways), logbook, hub)
-    engine.start()
-    srv = serve(engine, logbook, hub, a.host, a.port)
-    url = f"http://{'localhost' if a.host in ('0.0.0.0', '127.0.0.1') else a.host}:{a.port}/"
-    print(f"Flare running — dashboard {url}  overlay {url}overlay  (Ctrl+C to quit)")
-    if not a.no_browser:
-        webbrowser.open(url)
+    detector = LandingDetector(runways=runways)
+    engine = Engine(source, detector, logbook, hub)
+    app = AppContext(HOME, updater, settings, detector=detector, runways_path=runways_path,
+                     publish=hub.publish)
+    engine.annotate = app.annotate
     try:
-        srv.serve_forever()
+        srv = serve(engine, logbook, hub, a.host, a.port, app=app, retry_s=15)
+    except OSError:
+        _error_box(f"Port {a.port} is in use — is Flare already running?")
+        return 3
+    engine.start()
+    threading.Thread(target=srv.serve_forever, daemon=True, name="flare-http").start()
+
+    if runways_path is not None and not len(runways):
+        log.info("No runway database yet; downloading it in the background")
+        app.update_runways()
+    if settings.get("simbrief_user") and not a.demo:
+        app.fetch_simbrief()
+    if not a.no_update:
+        updater.start_background(auto_download=lambda: bool(settings.get("auto_update")))
+
+    host = "localhost" if a.host in ("0.0.0.0", "127.0.0.1", "::") else a.host
+    url = f"http://{host}:{a.port}/"
+    ui = a.ui
+    if ui == "auto":
+        from . import gui
+        ui = "window" if gui.available() else "browser"
+    log.info("Dashboard at %s (ui=%s)", url, ui)
+
+    if ui == "window":
+        from . import gui
+        try:
+            gui.run_window(url, app, title=f"Flare {__version__}")
+            return 0
+        except Exception as e:  # e.g. WebView2 runtime missing
+            log.exception("Desktop window failed; falling back to the browser")
+            _error_box(f"Couldn't open the Flare window ({e}).\nOpening the dashboard in your browser instead.")
+            ui = "browser"
+    if ui == "browser":
+        webbrowser.open(url)
+    print(f"Flare {__version__} running at {url}  (Ctrl+C to quit)")
+    try:
+        threading.Event().wait()
     except KeyboardInterrupt:
         pass
     return 0
 
 
 def cmd_update_runways(a: argparse.Namespace) -> int:
-    print("Downloading OurAirports runway data…")
+    print("Downloading OurAirports runway data...")
     p = RunwayDB.download(a.runways or DEFAULT_PATH)
     print(f"Saved {len(RunwayDB.load(p))} runway ends to {p}")
     return 0
@@ -67,19 +140,39 @@ def cmd_export(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_selftest(a: argparse.Namespace) -> int:
+    """Used by CI on the built exe: verifies bundled modules and data load."""
+    from . import gui
+    from .sources import simconnect
+    lines = [f"version={__version__}", f"frozen={FROZEN}", f"webview={gui.available()}",
+             f"simconnect_dll={simconnect.find_dll()}", f"demo_runways={len(RunwayDB.load(BUNDLED_DEMO))}",
+             f"web={(Path(__file__).parent / 'web' / 'index.html').is_file()}"]
+    out = "\n".join(lines) + "\n"
+    if a.out:
+        Path(a.out).write_text(out)
+    else:
+        print(out, end="")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
     ap = argparse.ArgumentParser(prog="flare", description="Landing analysis for Microsoft Flight Simulator")
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--version", action="version", version=f"Flare {__version__}")
     sub = ap.add_subparsers(dest="cmd")
 
-    r = sub.add_parser("run", help="connect to MSFS and serve the dashboard")
+    r = sub.add_parser("run", help="connect to MSFS and open the app (default)")
     r.add_argument("--demo", action="store_true", help="synthetic flights, no simulator needed")
     r.add_argument("--speed", type=float, default=1.0, help="demo playback speed")
+    r.add_argument("--ui", choices=["auto", "window", "browser", "none"], default="auto",
+                   help="desktop window (default), browser tab, or no UI")
+    r.add_argument("--no-browser", dest="ui", action="store_const", const="none", help="same as --ui none")
+    r.add_argument("--no-update", action="store_true", help="don't check for updates")
     r.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to view from a tablet/phone")
     r.add_argument("--port", type=int, default=8765)
     r.add_argument("--db", type=Path)
     r.add_argument("--runways", type=Path)
-    r.add_argument("--no-browser", action="store_true")
     r.set_defaults(fn=cmd_run)
 
     u = sub.add_parser("update-runways", help="download the worldwide runway database")
@@ -91,11 +184,14 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--db", type=Path)
     e.set_defaults(fn=cmd_export)
 
+    t = sub.add_parser("selftest", help=argparse.SUPPRESS)
+    t.add_argument("--out")
+    t.set_defaults(fn=cmd_selftest)
+
+    if not any(x in sub.choices for x in argv) and not any(x in ("-h", "--help", "--version") for x in argv):
+        argv = ["run", *argv]
     a = ap.parse_args(argv)
-    logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    if not getattr(a, "fn", None):
-        a = ap.parse_args(["run", *(argv or sys.argv[1:])])
+    _setup_logging(a.verbose)
     return a.fn(a)
 
 

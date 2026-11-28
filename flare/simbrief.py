@@ -1,0 +1,102 @@
+"""Import the user's latest SimBrief flight plan (OFP)."""
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any, Optional
+
+FETCH_URL = "https://www.simbrief.com/api/xml.fetcher.php"
+
+
+def _s(d: Any, *path: str) -> str:
+    for p in path:
+        if not isinstance(d, dict):
+            return ""
+        d = d.get(p)
+    if d is None or isinstance(d, (dict, list)):
+        return ""
+    return str(d).strip()
+
+
+def _num(v: str) -> Optional[float]:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_ofp(ofp: dict) -> dict:
+    """Reduce SimBrief's large OFP JSON to the fields Flare uses."""
+    status = _s(ofp, "fetch", "status")
+    if status and status.lower() != "success":
+        raise ValueError(status)
+    airline = _s(ofp, "general", "icao_airline")
+    number = _s(ofp, "general", "flight_number")
+    units = _s(ofp, "params", "units") or "kgs"
+    ete = _num(_s(ofp, "times", "est_time_enroute"))
+    flight = {
+        "id": _s(ofp, "params", "request_id"),
+        "generated": _s(ofp, "params", "time_generated"),
+        "flight": f"{airline}{number}" if (airline or number) else "",
+        "callsign": _s(ofp, "atc", "callsign"),
+        "origin": _s(ofp, "origin", "icao_code"),
+        "origin_name": _s(ofp, "origin", "name"),
+        "origin_rwy": _s(ofp, "origin", "plan_rwy"),
+        "destination": _s(ofp, "destination", "icao_code"),
+        "destination_name": _s(ofp, "destination", "name"),
+        "destination_rwy": _s(ofp, "destination", "plan_rwy"),
+        "alternate": _s(ofp, "alternate", "icao_code"),
+        "aircraft": _s(ofp, "aircraft", "icaocode"),
+        "aircraft_name": _s(ofp, "aircraft", "name"),
+        "registration": _s(ofp, "aircraft", "reg"),
+        "route": _s(ofp, "general", "route"),
+        "cruise_alt": _s(ofp, "general", "initial_altitude"),
+        "units": units,
+        "planned_ldw": _num(_s(ofp, "weights", "est_ldw")),
+        "max_ldw": _num(_s(ofp, "weights", "max_ldw")),
+        "planned_tow": _num(_s(ofp, "weights", "est_tow")),
+        "ete_min": round(ete / 60) if ete else None,
+    }
+    if not flight["origin"] or not flight["destination"]:
+        raise ValueError("No flight plan found in the SimBrief response")
+    return flight
+
+
+def fetch_latest(username: str, timeout: float = 20) -> dict:
+    """Fetch the latest OFP for a SimBrief username (or numeric pilot ID)."""
+    username = (username or "").strip()
+    if not username:
+        raise ValueError("Enter your SimBrief username first")
+    key = "userid" if username.isdigit() else "username"
+    url = f"{FETCH_URL}?{urllib.parse.urlencode({key: username, 'json': 'v2'})}"
+    req = urllib.request.Request(url, headers={"User-Agent": "Flare-landing-analyzer"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError as e:
+        # SimBrief answers 400 with a JSON body explaining e.g. an unknown user
+        try:
+            data = json.load(e)
+        except Exception:
+            raise ValueError(f"SimBrief returned HTTP {e.code}") from None
+    return parse_ofp(data)
+
+
+def landing_context(flight: Optional[dict], report: dict) -> Optional[dict]:
+    """Summary of the planned flight to store with a landing, plus plan-vs-actual checks."""
+    if not flight:
+        return None
+    rwy = report.get("runway") or {}
+    airport = rwy.get("airport", "")
+    ctx = {k: flight.get(k) for k in ("flight", "callsign", "origin", "destination", "alternate",
+                                       "destination_rwy", "aircraft", "registration", "planned_ldw",
+                                       "max_ldw", "units", "id")}
+    ctx["landed_at"] = airport or None
+    ctx["at_destination"] = (airport == flight.get("destination")) if airport else None
+    ctx["at_alternate"] = bool(airport) and airport == flight.get("alternate")
+    planned = (flight.get("destination_rwy") or "").upper()
+    ctx["planned_runway_used"] = (rwy.get("ident", "").upper() == planned) if (airport and planned and
+                                                                              ctx["at_destination"]) else None
+    return ctx

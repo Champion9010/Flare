@@ -90,6 +90,32 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .toast .vs { font-size: 44px; }
 .flex { display: flex; align-items: center; gap: 10px; }
 .flex .grow { flex: 1; }
+.hbtn { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 4px 10px;
+  cursor: pointer; font: inherit; font-size: 12px; }
+.hbtn:hover { color: var(--text); border-color: var(--accent); }
+.flight-chip { font-size: 12px; color: var(--text); white-space: nowrap; }
+.flight-chip b { color: var(--accent); }
+.banner { display: none; align-items: center; gap: 12px; padding: 8px 16px; background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.banner.show { display: flex; }
+.banner .grow { flex: 1; min-width: 200px; }
+.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: flex-start; justify-content: center;
+  z-index: 30; padding: 60px 16px 16px; overflow-y: auto; }
+.modal.show { display: flex; }
+.sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; width: 100%; max-width: 560px; padding: 20px; }
+.sheet h2 { margin: 0 0 4px; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.sheet section { border-top: 1px solid var(--line); padding: 14px 0; }
+.sheet section:first-of-type { border-top: 0; }
+.sheet h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+.sheet input[type=text] { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px;
+  padding: 7px 10px; font: inherit; flex: 1; min-width: 0; }
+.sheet .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sheet .msg { color: var(--muted); font-size: 12px; margin-top: 6px; }
+.sheet .msg.err { color: var(--bad); }
+.fplan { margin-top: 10px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 16px; font-size: 13px; }
+.fplan small { color: var(--muted); display: block; font-size: 11px; }
+.plancheck { margin-top: 10px; padding: 8px 10px; background: var(--panel2); border-radius: 8px; font-size: 13px; }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
 </style>
 </head>
@@ -98,6 +124,9 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   <div class="brand">FL<span>A</span>RE</div>
   <span id="status" class="pill">Connecting…</span>
   <span id="phase" class="pill">—</span>
+  <span id="flight-chip" class="flight-chip"></span>
+  <button class="hbtn" id="btn-overlay" style="display:none" title="Open a small always-on-top touchdown window">Overlay</button>
+  <button class="hbtn" id="btn-settings" title="Settings, SimBrief and updates">⚙ Settings</button>
   <div class="live-tiles">
     <div class="lt"><b id="l-agl">—</b><small>AGL ft</small></div>
     <div class="lt"><b id="l-vs">—</b><small>V/S fpm</small></div>
@@ -107,6 +136,8 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
     <div class="lt"><b id="l-wind">—</b><small>Wind</small></div>
   </div>
 </header>
+<div class="banner" id="banner"><span class="grow" id="banner-text"></span>
+  <button class="btn primary" id="banner-btn"></button><button class="btn" id="banner-later">Later</button></div>
 
 <main>
   <section class="card" id="report">
@@ -145,7 +176,7 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
     <div class="stats" id="stats" style="margin-top:12px"></div>
     <div class="tbl"><table>
       <thead><tr>
-        <th data-k="id">#</th><th data-k="created_at">Date</th><th data-k="aircraft">Aircraft</th>
+        <th data-k="id">#</th><th data-k="created_at">Date</th><th data-k="flight">Flight</th><th data-k="aircraft">Aircraft</th>
         <th data-k="airport">Airport</th><th data-k="runway">Rwy</th><th data-k="vs_fpm">V/S</th>
         <th data-k="g_peak">G</th><th data-k="score">Score</th><th data-k="kind">Type</th><th></th>
       </tr></thead>
@@ -155,6 +186,28 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 </main>
 
 <div class="toast" id="toast"></div>
+
+<div class="modal" id="modal"><div class="sheet" role="dialog" aria-labelledby="set-title">
+  <div class="flex"><h2 class="grow" id="set-title">Settings</h2><button class="btn" id="set-close">Close</button></div>
+  <section>
+    <h3>SimBrief</h3>
+    <div class="row"><input type="text" id="sb-user" placeholder="SimBrief username or pilot ID" autocomplete="off">
+      <button class="btn primary" id="sb-fetch">Import latest flight</button></div>
+    <div class="msg" id="sb-msg">Flare tags each landing with your planned flight and checks destination &amp; runway.</div>
+    <div id="sb-flight"></div>
+  </section>
+  <section>
+    <h3>Updates</h3>
+    <div class="row"><span class="grow" id="up-text">—</span><button class="btn" id="up-check">Check now</button>
+      <button class="btn primary" id="up-install" style="display:none">Restart to update</button></div>
+    <label class="row msg" style="cursor:pointer"><input type="checkbox" id="up-auto"> Download updates automatically
+      (installed when you restart Flare — never mid-flight)</label>
+  </section>
+  <section id="rw-section">
+    <h3>Runway database</h3>
+    <div class="row"><span class="grow" id="rw-text">—</span><button class="btn" id="rw-update">Download / refresh</button></div>
+  </section>
+</div></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -192,6 +245,7 @@ function renderReport(r) {
         stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
       <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div>
   </div>
+  ${flightLine(r)}
   <div class="grid">
     <div><small>Peak G</small><b>${fmt(t.g_peak, 2)}</b></div>
     <div><small>IAS / GS</small><b>${fmt(t.ias_kt)} / ${fmt(t.gs_kt)} kt</b></div>
@@ -405,13 +459,13 @@ function renderLog() {
     return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
   });
   $("log").innerHTML = s.length ? s.map((r) => `<tr data-id="${r.id}" class="${r.id === selectedId ? "sel" : ""}">
-    <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.aircraft || "—")}</td>
+    <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight || "—")}</td><td>${esc(r.aircraft || "—")}</td>
     <td>${esc(r.airport || "—")}</td><td>${esc(r.runway || "—")}</td>
     <td style="color:${vsColor(r.vs_fpm)};font-weight:600">${fmt(r.vs_fpm)}</td><td>${fmt(r.g_peak, 2)}</td>
     <td><b style="color:${scoreColor(r.score)}">${r.grade}</b> ${r.score}</td>
     <td><span class="tag">${r.kind === "touch_and_go" ? "touch & go" : "full stop"}</span></td>
     <td><button class="del" title="Delete" data-del="${r.id}">✕</button></td></tr>`).join("")
-    : `<tr><td colspan="10" class="empty">Your logbook is empty.</td></tr>`;
+    : `<tr><td colspan="11" class="empty">Your logbook is empty.</td></tr>`;
 }
 document.querySelector("thead").addEventListener("click", (e) => {
   const k = e.target.dataset.k; if (!k) return;
@@ -422,7 +476,7 @@ $("log").addEventListener("click", async (e) => {
   if (del) {
     e.stopPropagation();
     if (!confirm(`Delete landing #${del}?`)) return;
-    await fetch(`/api/landings/${del}`, { method: "DELETE" }); loadLog(); return;
+    await post(`/api/landings/${del}`, null, "DELETE"); loadLog(); return;
   }
   const tr = e.target.closest("tr[data-id]"); if (!tr) return;
   selectedId = +tr.dataset.id; renderLog();
@@ -439,6 +493,110 @@ function toast(r) {
   $("toast").classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => $("toast").classList.remove("show"), 10000);
 }
+// ------------------------------------------------------------------ app: settings, updates, SimBrief
+let appInfo = null, bannerHidden = null;
+async function post(url, body, method = "POST") {
+  const r = await fetch(url, { method, headers: { "X-Flare": "1", "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined });
+  return r.json();
+}
+function flightLine(r) {
+  const f = r.flight; if (!f) return "";
+  const ok = (v) => v === true ? `<b style="color:var(--good)">✓</b>` : v === false ? `<b style="color:var(--warn)">✗</b>` : "";
+  let check = "";
+  if (f.at_destination) check = `${ok(true)} Landed at destination ${esc(f.destination)}` +
+    (f.planned_runway_used === null ? "" : f.planned_runway_used ? ` · planned runway ${esc(f.destination_rwy)} ${ok(true)}`
+      : ` · planned ${esc(f.destination_rwy)}, used ${esc(r.runway.ident)} ${ok(false)}`);
+  else if (f.at_alternate) check = `${ok(false)} Diverted to alternate ${esc(f.alternate)}`;
+  else if (f.landed_at) check = `${ok(false)} Landed at ${esc(f.landed_at)} (planned ${esc(f.destination)})`;
+  const ldw = f.planned_ldw ? ` · planned LDW ${Math.round(f.planned_ldw).toLocaleString()} ${esc(f.units)}` +
+    (f.max_ldw && f.planned_ldw > f.max_ldw ? ` <b style="color:var(--bad)">over max</b>` : "") : "";
+  return `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> ${esc(f.origin)} → ${esc(f.destination)}
+    · ${esc(f.aircraft || "")}${f.registration ? " " + esc(f.registration) : ""}${ldw}${check ? `<div style="margin-top:4px">${check}</div>` : ""}</div>`;
+}
+function renderApp(info) {
+  appInfo = info;
+  const f = info.flight;
+  $("flight-chip").innerHTML = f ? `<b>${esc(f.flight || f.callsign)}</b> ${esc(f.origin)}→${esc(f.destination)}` : "";
+  $("btn-overlay").style.display = info.can_overlay ? "" : "none";
+  // SimBrief
+  if (document.activeElement !== $("sb-user")) $("sb-user").value = info.settings.simbrief_user || "";
+  const sb = info.simbrief_status || "idle";
+  $("sb-msg").className = "msg" + (sb.startsWith("error") ? " err" : "");
+  $("sb-msg").textContent = sb === "fetching" ? "Fetching your latest OFP from SimBrief…" :
+    sb.startsWith("error") ? sb.replace(/^error: /, "Import failed: ") :
+    f ? `Imported plan generated ${f.generated ? new Date(+f.generated * 1000).toLocaleString() : ""}. Re-import after you generate a new OFP.`
+      : "Flare tags each landing with your planned flight and checks destination & runway.";
+  $("sb-fetch").disabled = sb === "fetching";
+  $("sb-flight").innerHTML = f ? `<div class="fplan">
+    <div><small>Flight</small>${esc(f.flight || "—")} ${f.callsign ? `(${esc(f.callsign)})` : ""}</div>
+    <div><small>Aircraft</small>${esc(f.aircraft_name || f.aircraft)} ${esc(f.registration || "")}</div>
+    <div><small>From</small>${esc(f.origin)} ${f.origin_rwy ? "rwy " + esc(f.origin_rwy) : ""}</div>
+    <div><small>To</small>${esc(f.destination)} ${f.destination_rwy ? "rwy " + esc(f.destination_rwy) : ""}${f.alternate ? ` (alt ${esc(f.alternate)})` : ""}</div>
+    <div><small>Planned landing weight</small>${f.planned_ldw ? Math.round(f.planned_ldw).toLocaleString() + " " + esc(f.units) : "—"}</div>
+    <div><small>Enroute</small>${f.ete_min ? `${Math.floor(f.ete_min / 60)}h ${String(f.ete_min % 60).padStart(2, "0")}m` : "—"}${f.cruise_alt ? ` · FL${Math.round(f.cruise_alt / 100)}` : ""}</div>
+    <div style="grid-column:1/-1"><small>Route</small><span style="word-break:break-word">${esc(f.route || "—")}</span></div>
+  </div><div class="row" style="margin-top:8px"><button class="btn" id="sb-clear">Clear flight</button></div>` : "";
+  if (f) $("sb-clear").onclick = async () => renderApp(await post("/api/simbrief/clear"));
+  // Updates
+  const u = info.update || {};
+  const pct = Math.round((u.progress || 0) * 100);
+  const texts = {
+    idle: `Flare ${info.version}`, checking: "Checking for updates…",
+    up_to_date: `Flare ${info.version} — you're up to date`,
+    available: `Version ${u.latest} is available (you have ${info.version})`,
+    downloading: `Downloading ${u.latest}… ${pct}%`,
+    ready: `Version ${u.latest} is ready — installs when you restart`,
+    error: u.error || "Update error",
+  };
+  $("up-text").textContent = texts[u.status] || `Flare ${info.version}`;
+  $("up-text").style.color = u.status === "error" ? "var(--bad)" : "";
+  $("up-auto").checked = !!info.settings.auto_update;
+  const canInstall = u.can_install && (u.status === "ready" || u.status === "available");
+  $("up-install").style.display = canInstall ? "" : "none";
+  $("up-install").textContent = u.status === "ready" ? "Restart to update" : "Download & restart";
+  // Runways
+  $("rw-section").style.display = info.can_update_runways ? "" : "none";
+  const rs = info.runway_status || "idle";
+  $("rw-text").textContent = rs === "downloading" ? "Downloading worldwide runway data…" :
+    rs.startsWith("error") ? rs.replace(/^error: /, "Download failed: ") :
+    info.runways ? `${info.runways.toLocaleString()} runway ends loaded` : "Not downloaded — runway analysis is off";
+  $("rw-update").disabled = rs === "downloading";
+  // Banner
+  let bt = "", bb = "";
+  if (u.status === "ready" && u.can_install) { bt = `Flare ${u.latest} is downloaded and ready.`; bb = "Restart now"; }
+  else if (u.status === "available" && u.can_install) { bt = `Flare ${u.latest} is available.`; bb = "Update & restart"; }
+  else if (u.status === "available") { bt = `Flare ${u.latest} is available — download it from GitHub.`; bb = "Open release page"; }
+  const show = bt && bannerHidden !== u.latest;
+  $("banner").classList.toggle("show", !!show);
+  $("banner-text").textContent = bt; $("banner-btn").textContent = bb;
+}
+async function loadApp() { try { renderApp(await (await fetch("/api/app")).json()); } catch {} }
+function installUpdate() {
+  if (!confirm("Flare will close and restart with the new version. Continue?")) return;
+  post("/api/update/install");
+  $("banner-text").textContent = "Installing update — Flare will restart in a moment…";
+}
+$("banner-btn").onclick = () => {
+  const u = appInfo.update;
+  if (u.can_install) installUpdate(); else window.open(u.notes_url, "_blank");
+};
+$("banner-later").onclick = () => { bannerHidden = appInfo.update.latest; $("banner").classList.remove("show"); };
+$("btn-settings").onclick = () => { $("modal").classList.add("show"); loadApp(); };
+$("set-close").onclick = () => $("modal").classList.remove("show");
+$("modal").onclick = (e) => { if (e.target === $("modal")) $("modal").classList.remove("show"); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("modal").classList.remove("show"); });
+$("btn-overlay").onclick = () => post("/api/overlay");
+$("sb-fetch").onclick = async () => {
+  await post("/api/settings", { simbrief_user: $("sb-user").value.trim() });
+  renderApp(await post("/api/simbrief/fetch"));
+};
+$("sb-user").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sb-fetch").click(); });
+$("up-check").onclick = async () => renderApp(await post("/api/update/check"));
+$("up-install").onclick = installUpdate;
+$("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
+$("rw-update").onclick = async () => renderApp(await post("/api/runways/update"));
+
 const phaseNames = { unknown: "—", ground: "On ground", air: "Airborne", landing: "Landing" };
 function connect() {
   const es = new EventSource("/events");
@@ -453,10 +611,13 @@ function connect() {
   });
   es.addEventListener("touchdown", (e) => { const r = JSON.parse(e.data); toast(r); selectedId = null; renderReport(r); });
   es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); selectedId = r.id; renderReport(r); loadLog(); });
+  es.addEventListener("app", (e) => renderApp(JSON.parse(e.data)));
+  es.onopen = () => loadApp();
   es.onerror = () => { $("status").textContent = "Disconnected — retrying"; $("status").classList.remove("live"); };
 }
 
 (async () => {
+  await loadApp();
   await loadLog();
   if (rows.length) { selectedId = rows[0].id; renderLog(); renderReport(await (await fetch(`/api/landings/${selectedId}`)).json()); }
   else drawCharts();

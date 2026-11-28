@@ -2,6 +2,7 @@ import json
 import math
 import random
 import threading
+import urllib.error
 import urllib.request
 from dataclasses import replace
 
@@ -191,6 +192,9 @@ def test_logbook_and_http(tmp_path):
         assert json.load(get("/api/landings/latest"))["id"] == lid
         assert get("/api/export.csv").read().count(b"\n") == 2
         req = urllib.request.Request(base + f"/api/landings/{lid}", method="DELETE")
+        with pytest.raises(urllib.error.HTTPError):       # needs the X-Flare header
+            urllib.request.urlopen(req)
+        req = urllib.request.Request(base + f"/api/landings/{lid}", method="DELETE", headers={"X-Flare": "1"})
         assert json.load(urllib.request.urlopen(req))["deleted"] is True
     finally:
         srv.shutdown()

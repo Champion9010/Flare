@@ -9,6 +9,9 @@ description = "Landing analysis for Microsoft Flight Simulator 2020/2024"
 requires-python = ">=3.10"
 dependencies = []
 
+[project.optional-dependencies]
+desktop = ["pywebview>=5.3,<6"]
+
 [project.scripts]
 flare = "flare.cli:main"
 

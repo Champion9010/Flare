@@ -16,6 +16,10 @@ CSV_FIELDS = [
     ("airport", lambda r: (r.get("runway") or {}).get("airport", "")),
     ("runway", lambda r: (r.get("runway") or {}).get("ident", "")),
     ("type", lambda r: r["kind"]),
+    ("flight", lambda r: (r.get("flight") or {}).get("flight", "")),
+    ("origin", lambda r: (r.get("flight") or {}).get("origin", "")),
+    ("destination", lambda r: (r.get("flight") or {}).get("destination", "")),
+    ("planned_rwy", lambda r: (r.get("flight") or {}).get("destination_rwy", "")),
     ("vs_fpm", lambda r: r["touchdown"]["vs_fpm"]),
     ("g_peak", lambda r: r["touchdown"]["g_peak"]),
     ("ias_kt", lambda r: r["touchdown"]["ias_kt"]),
@@ -72,7 +76,8 @@ class Logbook:
     def list(self, limit: int = 500) -> list[dict]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT id, created_at, aircraft, airport, runway, kind, vs_fpm, g_peak, score, grade "
+                "SELECT id, created_at, aircraft, airport, runway, kind, vs_fpm, g_peak, score, grade, "
+                "json_extract(report, '$.flight.flight') AS flight "
                 "FROM landings ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
