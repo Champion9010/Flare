@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flare Overlay</title>
+<style>
+/* Compact touchdown card for a second monitor, an always-on-top window, VR desktop tools or OBS.
+   ?hold=1 keeps the card visible; ?bg=transparent for OBS browser sources. */
+:root { --bg: #0d1117; --panel: rgba(13,17,23,.88); --text: #e6edf3; --muted: #8b98a8;
+  --good: #3fb950; --accent: #4cc2ff; --ok: #d29922; --warn: #e3873a; --bad: #f85149; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.3 "Segoe UI", system-ui, sans-serif;
+  display: grid; place-items: center; min-height: 100vh; }
+body.transparent { background: transparent; }
+.card { background: var(--panel); border-radius: 16px; padding: 16px 22px; min-width: 280px; text-align: center;
+  transition: opacity .5s; border: 1px solid rgba(255,255,255,.08); }
+.card.hide { opacity: 0; }
+.vs { font-size: 56px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.vs small { font-size: 16px; color: var(--muted); font-weight: 500; }
+.label { font-size: 20px; font-weight: 700; margin: 4px 0 10px; }
+.row { display: flex; justify-content: center; gap: 18px; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.row div small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.row div b { font-size: 16px; }
+.wait { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="card" id="card"><div class="wait">Waiting for touchdown…</div></div>
+<script>
+const q = new URLSearchParams(location.search), hold = q.get("hold") === "1";
+if (q.get("bg") === "transparent") document.body.classList.add("transparent");
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const col = (vs) => { const a = Math.abs(vs); return css(a <= 200 ? "--good" : a <= 300 ? "--accent" : a <= 450 ? "--ok" : a <= 600 ? "--warn" : "--bad"); };
+let timer;
+function show(r, final) {
+  const t = r.touchdown, card = document.getElementById("card");
+  const cell = (k, v) => `<div><small>${k}</small><b>${v}</b></div>`;
+  card.innerHTML = `<div class="vs" style="color:${col(t.vs_fpm)}">${t.vs_fpm}<small> fpm</small></div>
+    <div class="label">${t.label}${final ? ` · ${r.score.grade} ${r.score.total}` : ""}</div>
+    <div class="row">${cell("G", t.g_peak.toFixed(2))}${cell("IAS", Math.round(t.ias_kt))}
+    ${cell("X-wind", Math.abs(t.crosswind_kt).toFixed(0) + " kt")}${cell("Bounces", r.bounces.length)}
+    ${r.runway ? cell("From THR", r.runway.touchdown_distance_ft + " ft") + cell("C/L", Math.abs(r.runway.centerline_offset_ft).toFixed(0) + " ft") : ""}</div>`;
+  card.classList.remove("hide");
+  clearTimeout(timer);
+  if (!hold) timer = setTimeout(() => card.classList.add("hide"), 20000);
+}
+const es = new EventSource("/events");
+es.addEventListener("touchdown", (e) => show(JSON.parse(e.data), false));
+es.addEventListener("landing", (e) => show(JSON.parse(e.data), true));
+</script>
+</body>
+</html>

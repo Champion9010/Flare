@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flare-landing"
+version = "0.1.0"
+description = "Landing analysis for Microsoft Flight Simulator 2020/2024"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+flare = "flare.cli:main"
+
+[tool.setuptools]
+packages = ["flare", "flare.sources"]
+
+[tool.setuptools.package-data]
+flare = ["web/*.html", "data/*.csv"]

@@ -1,0 +1,177 @@
+"""Synthetic approaches and landings, so the app can be tried (and tested) without MSFS."""
+from __future__ import annotations
+
+import math
+import random
+import time
+from dataclasses import dataclass, replace
+from typing import Iterator, Optional
+
+from ..geo import destination, wind_components
+from ..models import Sample
+from ..runways import RunwayDB, RunwayEnd, BUNDLED_DEMO
+
+G_FTS2 = 32.174
+KT = 1.68781
+
+
+@dataclass
+class Scenario:
+    vapp_kt: float = 140.0
+    wind_dir: float = 0.0
+    wind_kt: float = 0.0
+    flare_height_ft: float = 30.0
+    td_vs_fpm: float = -180.0     # target sink at contact
+    flare_rate: float = 1.2       # how fast the sink decays toward the target in the flare
+    lateral_ft: float = 0.0       # final offset from centerline
+    bounce: bool = False
+    decrab: float = 0.8           # fraction of crab removed before touchdown
+    start_nm: float = 5.0
+
+    @classmethod
+    def random(cls, rng: random.Random, runway_hdg: float) -> "Scenario":
+        return cls(
+            vapp_kt=rng.uniform(125, 150),
+            wind_dir=(runway_hdg + rng.uniform(-70, 70)) % 360,
+            wind_kt=rng.uniform(0, 18),
+            flare_height_ft=rng.uniform(15, 40),
+            td_vs_fpm=-rng.choice([rng.uniform(40, 160), rng.uniform(120, 300), rng.uniform(250, 550)]),
+            flare_rate=rng.uniform(1.0, 2.6),
+            lateral_ft=rng.gauss(0, 8),
+            bounce=rng.random() < 0.15,
+            decrab=rng.uniform(0.4, 1.0),
+        )
+
+
+def fly(end: RunwayEnd, sc: Scenario, hz: float = 30.0, t0: float = 0.0,
+        rng: Optional[random.Random] = None, aircraft: str = "Demo Jet") -> Iterator[Sample]:
+    """Yield samples for one approach + landing + rollout to a stop on `end`."""
+    rng = rng or random.Random()
+    dt = 1.0 / hz
+    elev = end.elevation_ft or 0.0
+    tlat, tlon = end.threshold
+    hdg_rwy = end.heading
+    head, cross = wind_components(sc.wind_dir, sc.wind_kt, hdg_rwy)
+    crab = math.degrees(math.atan2(cross, sc.vapp_kt)) if sc.vapp_kt else 0.0
+
+    x = -sc.start_nm * 6076.12             # along track from threshold
+    y = rng.gauss(0, 60)                    # lateral
+    h = (1000 - x) * math.tan(math.radians(3.0))
+    gs = (sc.vapp_kt - head) * KT
+    vs = -gs * math.tan(math.radians(3.0))
+    t = t0
+    phase = "approach"
+    contact_vs = None
+    bounced = False
+    contact_frames = 0
+    rebound_vs = 0.0
+    g = 1.0
+    pitch = 2.5
+    td_latched = rng.uniform(0.5, 3.0)       # stale value from a "previous" landing
+    on_ground_t = None
+    turb = 0.0
+
+    while True:
+        # ----------------------------------------------------------- dynamics
+        if phase == "approach":
+            target_h = (1000 - x) * math.tan(math.radians(3.0))
+            base = -gs * math.tan(math.radians(3.0))
+            turb += (rng.gauss(0, 1) - turb) * 0.05
+            vs = base + (target_h - h) * 0.25 + turb * 2.0
+            y += ((sc.lateral_ft - y) * 0.08 + rng.gauss(0, 0.6)) * dt
+            if h <= sc.flare_height_ft:
+                phase = "flare"
+        elif phase == "flare":
+            vs += (sc.td_vs_fpm / 60 - vs) * sc.flare_rate * dt
+            pitch += (5.5 - pitch) * 1.5 * dt
+            gs -= 1.0 * KT * dt
+            y += (sc.lateral_ft - y) * 0.5 * dt
+        elif phase == "contact":            # wheels on the ground for a few frames before the bounce
+            contact_frames -= 1
+            if contact_frames <= 0:
+                phase = "bounce"
+                vs = rebound_vs
+        elif phase == "bounce":
+            vs -= G_FTS2 * 0.35 * dt
+        elif phase == "roll":
+            vs = 0.0
+            decel = 0.0 if t - on_ground_t < 1.5 else 4.5
+            gs = max(0.0, gs - decel * KT * dt)
+            pitch += (0.0 - pitch) * 1.2 * dt
+
+        x += gs * dt
+        if phase not in ("roll", "contact"):
+            h += vs * dt
+        on_ground = phase in ("roll", "contact")
+
+        if phase in ("flare", "bounce", "approach") and h <= 0:
+            h = 0.0
+            contact_vs = vs * 60
+            if phase != "bounce":
+                td_latched = abs(vs)
+            g = 1.0 + min(1.4, abs(contact_vs) / 600 * 0.55)
+            if sc.bounce and not bounced and abs(contact_vs) > 120:
+                bounced = True
+                phase = "contact"
+                contact_frames = 3
+                rebound_vs = abs(vs) * 0.45 + 1.5
+                vs = 0.0
+                on_ground = True
+            else:
+                phase = "roll"
+                on_ground_t = t
+                on_ground = True
+        g += (1.0 - g) * 6.0 * dt
+
+        # ----------------------------------------------------------- attitude
+        crab_now = crab if phase == "approach" else crab * (1 - sc.decrab) if phase != "roll" else 0.0
+        heading = (hdg_rwy + crab_now + rng.gauss(0, 0.05)) % 360
+        track = hdg_rwy  # the model flies straight down the extended centerline
+        bank = rng.gauss(0, 1.0) if phase == "approach" else rng.gauss(0, 0.4)
+
+        lat, lon = destination(tlat, tlon, hdg_rwy, x)
+        lat, lon = destination(lat, lon, (hdg_rwy + 90) % 360, y)
+        yield Sample(
+            t=t, lat=lat, lon=lon, alt_ft=elev + h + 8.0, agl_ft=h + 8.0, on_ground=on_ground,
+            vs_fpm=vs * 60, ias_kt=gs / KT + head, gs_kt=gs / KT, pitch_deg=pitch, bank_deg=bank,
+            heading_deg=heading, track_deg=track, g_force=g, wind_dir_deg=sc.wind_dir,
+            wind_kt=sc.wind_kt, gear_down=True, flaps_pct=100.0, beta_deg=0.0,
+            td_normal_fps=td_latched, td_pitch_deg=pitch, td_bank_deg=bank, aircraft=aircraft,
+        )
+        t += dt
+        if phase == "roll" and gs <= 0.5:
+            return
+
+
+class DemoSource:
+    """Endless stream of random landings at the bundled demo runways."""
+    name = "demo"
+
+    def __init__(self, realtime: bool = True, speed: float = 1.0, seed: Optional[int] = None,
+                 runways: Optional[RunwayDB] = None, hz: float = 30.0):
+        self.realtime = realtime
+        self.speed = speed
+        self.rng = random.Random(seed)
+        self.runways = runways or RunwayDB.load(BUNDLED_DEMO)
+        self.hz = hz
+        self.status = "Demo mode (synthetic flights)"
+
+    def __iter__(self) -> Iterator[Sample]:
+        t = 0.0
+        while True:
+            end = self.rng.choice(self.runways.ends)
+            sc = Scenario.random(self.rng, end.heading)
+            last = None
+            for s in fly(end, sc, hz=self.hz, t0=t, rng=self.rng):
+                last = s
+                yield self._pace(s)
+            # sit stopped for a few seconds, then "take off" (teleport resets the detector)
+            for _ in range(int(self.hz * 4)):
+                last = replace(last, t=last.t + 1.0 / self.hz)
+                yield self._pace(last)
+            t = last.t + 1.0
+
+    def _pace(self, s: Sample) -> Sample:
+        if self.realtime:
+            time.sleep(1.0 / (self.hz * self.speed))
+        return s

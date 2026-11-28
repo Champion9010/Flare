@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flare Landing Analyzer</title>
+<style>
+:root {
+  --bg: #0d1117; --panel: #161b22; --panel2: #1c232c; --line: #2a333e; --text: #e6edf3;
+  --muted: #8b98a8; --accent: #4cc2ff; --good: #3fb950; --ok: #d29922; --bad: #f85149;
+  --warn: #e3873a; --chart-grid: #26303b;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f4f6f9; --panel: #ffffff; --panel2: #f0f3f7; --line: #d8dee6; --text: #1b2430;
+    --muted: #5f6b7a; --accent: #0b74c9; --good: #1a7f37; --ok: #9a6700; --bad: #cf222e;
+    --warn: #bc4c00; --chart-grid: #e3e8ee;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line);
+  background: var(--panel); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+.brand { font-weight: 800; letter-spacing: .12em; font-size: 16px; }
+.brand span { color: var(--accent); }
+.pill { padding: 3px 10px; border-radius: 99px; background: var(--panel2); color: var(--muted); font-size: 12px;
+  border: 1px solid var(--line); white-space: nowrap; }
+.pill.live { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.live-tiles { display: flex; gap: 18px; margin-left: auto; flex-wrap: wrap; }
+.lt { text-align: right; min-width: 58px; }
+.lt b { display: block; font-variant-numeric: tabular-nums; font-size: 16px; }
+.lt small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+main { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 16px; padding: 16px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 960px) { main { grid-template-columns: 1fr; } .live-tiles { margin-left: 0; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+.hero { display: flex; align-items: center; gap: 16px; }
+.vs { font-size: 54px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.vs small { font-size: 16px; color: var(--muted); font-weight: 500; }
+.label { font-size: 18px; font-weight: 700; margin-top: 4px; }
+.sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.ring { margin-left: auto; position: relative; width: 92px; height: 92px; flex: none; }
+.ring svg { transform: rotate(-90deg); }
+.ring .g { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.ring .g b { font-size: 26px; display: block; line-height: 1; }
+.ring .g small { color: var(--muted); font-size: 11px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border-radius: 8px;
+  overflow: hidden; margin-top: 16px; }
+.grid div { background: var(--panel2); padding: 8px 10px; }
+.grid small { display: block; color: var(--muted); font-size: 11px; }
+.grid b { font-variant-numeric: tabular-nums; }
+.section { margin-top: 18px; }
+.section h3 { font-size: 12px; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.gates { display: grid; gap: 6px; }
+.gate { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; background: var(--panel2); border-radius: 8px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex: none; }
+.bars { display: grid; gap: 6px; }
+.bar { display: grid; grid-template-columns: 110px 1fr 48px; gap: 8px; align-items: center; font-size: 12px; }
+.bar .track { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+.bar .fill { height: 100%; background: var(--accent); border-radius: 3px; }
+.bar span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.charts { display: grid; gap: 16px; }
+canvas { width: 100%; display: block; }
+.c-profile { height: 230px; } .c-vs { height: 180px; } .c-rwy { height: 170px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: -4px 0 8px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 700px) { .row2 { grid-template-columns: 1fr; } .grid div { padding: 7px 8px; } }
+.log { grid-column: 1 / -1; }
+.stats { display: flex; gap: 24px; margin-bottom: 12px; flex-wrap: wrap; }
+.stats div b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.stats small { color: var(--muted); }
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; cursor: pointer; user-select: none; }
+tbody tr { cursor: pointer; } tbody tr:hover { background: var(--panel2); }
+tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px;
+  cursor: pointer; font: inherit; font-size: 12px; text-decoration: none; }
+.btn:hover { border-color: var(--accent); }
+.del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+.del:hover { color: var(--bad); }
+.empty { color: var(--muted); padding: 40px 0; text-align: center; }
+.toast { position: fixed; left: 50%; top: 70px; transform: translateX(-50%) translateY(-20px); opacity: 0; pointer-events: none;
+  transition: .3s; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 26px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.35); text-align: center; z-index: 20; min-width: 260px; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast .vs { font-size: 44px; }
+.flex { display: flex; align-items: center; gap: 10px; }
+.flex .grow { flex: 1; }
+.tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">FL<span>A</span>RE</div>
+  <span id="status" class="pill">Connecting…</span>
+  <span id="phase" class="pill">—</span>
+  <div class="live-tiles">
+    <div class="lt"><b id="l-agl">—</b><small>AGL ft</small></div>
+    <div class="lt"><b id="l-vs">—</b><small>V/S fpm</small></div>
+    <div class="lt"><b id="l-ias">—</b><small>IAS kt</small></div>
+    <div class="lt"><b id="l-gs">—</b><small>GS kt</small></div>
+    <div class="lt"><b id="l-g">—</b><small>G</small></div>
+    <div class="lt"><b id="l-wind">—</b><small>Wind</small></div>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="report">
+    <h2 id="r-title">Latest landing</h2>
+    <div id="r-body"><div class="empty">No landings yet.<br>Fly an approach and touch down — the analysis appears here.</div></div>
+  </section>
+
+  <section class="charts">
+    <div class="card">
+      <h2>Vertical profile</h2>
+      <div class="legend"><span><i style="background:var(--accent)"></i>Height above touchdown</span>
+        <span id="gp-leg"><i style="background:var(--muted)"></i>3° glidepath</span></div>
+      <canvas class="c-profile" id="c-profile"></canvas>
+    </div>
+    <div class="row2">
+      <div class="card">
+        <h2>Sink rate — last 20 s</h2>
+        <canvas class="c-vs" id="c-vs"></canvas>
+      </div>
+      <div class="card">
+        <h2>Speed &amp; G — last 20 s</h2>
+        <div class="legend"><span><i style="background:var(--accent)"></i>IAS</span><span><i style="background:var(--warn)"></i>G</span></div>
+        <canvas class="c-vs" id="c-spd"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Runway — touchdown &amp; rollout</h2>
+      <canvas class="c-rwy" id="c-rwy"></canvas>
+      <div class="sub" id="rwy-note"></div>
+    </div>
+  </section>
+
+  <section class="card log">
+    <div class="flex"><h2 class="grow" style="margin:0">Logbook</h2>
+      <a class="btn" href="/api/export.csv">Export CSV</a></div>
+    <div class="stats" id="stats" style="margin-top:12px"></div>
+    <div class="tbl"><table>
+      <thead><tr>
+        <th data-k="id">#</th><th data-k="created_at">Date</th><th data-k="aircraft">Aircraft</th>
+        <th data-k="airport">Airport</th><th data-k="runway">Rwy</th><th data-k="vs_fpm">V/S</th>
+        <th data-k="g_peak">G</th><th data-k="score">Score</th><th data-k="kind">Type</th><th></th>
+      </tr></thead>
+      <tbody id="log"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = (v, d = 0) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toFixed(d);
+const signed = (v, d = 0) => v === null || v === undefined ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(d);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function vsColor(vs) {
+  const a = Math.abs(vs);
+  return a <= 200 ? css("--good") : a <= 300 ? css("--accent") : a <= 450 ? css("--ok") : a <= 600 ? css("--warn") : css("--bad");
+}
+function scoreColor(s) { return s >= 88 ? css("--good") : s >= 65 ? css("--ok") : css("--bad"); }
+
+// ------------------------------------------------------------------ report card
+let current = null, selectedId = null;
+
+function renderReport(r) {
+  current = r;
+  const t = r.touchdown, rw = r.runway, fl = r.flare, ro = r.rollout, sc = r.score;
+  const circ = 2 * Math.PI * 40, off = circ * (1 - sc.total / 100);
+  $("r-title").textContent = r.kind === "preliminary" ? "Touchdown (rollout in progress…)" :
+    `Landing #${r.id ?? ""} · ${r.created_at.replace("T", " ")}`;
+  const xw = t.crosswind_kt;
+  let h = `
+  <div class="hero">
+    <div>
+      <div class="vs" style="color:${vsColor(t.vs_fpm)}">${fmt(t.vs_fpm)}<small> fpm</small></div>
+      <div class="label">${esc(t.label)}</div>
+      <div class="sub">${esc(r.aircraft || "")}${rw ? ` · ${esc(rw.airport)} ${esc(rw.ident)}` : ""}
+        · <span title="Source of the landing rate">${t.vs_source === "simulator" ? "sim touchdown value" : "vertical speed"}</span></div>
+    </div>
+    <div class="ring"><svg width="92" height="92"><circle cx="46" cy="46" r="40" fill="none" stroke="${css("--panel2")}" stroke-width="8"/>
+      <circle cx="46" cy="46" r="40" fill="none" stroke="${scoreColor(sc.total)}" stroke-width="8" stroke-linecap="round"
+        stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
+      <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div>
+  </div>
+  <div class="grid">
+    <div><small>Peak G</small><b>${fmt(t.g_peak, 2)}</b></div>
+    <div><small>IAS / GS</small><b>${fmt(t.ias_kt)} / ${fmt(t.gs_kt)} kt</b></div>
+    <div><small>Bounces</small><b style="color:${r.bounces.length ? css("--bad") : "inherit"}">${r.bounces.length}</b></div>
+    <div><small>Pitch</small><b>${fmt(t.pitch_deg, 1)}°</b></div>
+    <div><small>Bank</small><b>${Math.abs(t.bank_deg) < 0.05 ? "0.0" : fmt(Math.abs(t.bank_deg), 1)}° ${t.bank_deg > 0.05 ? "R" : t.bank_deg < -0.05 ? "L" : ""}</b></div>
+    <div><small>Drift (crab)</small><b>${signed(t.drift_deg, 1)}°</b></div>
+    <div><small>Wind</small><b>${fmt(t.wind_dir_deg).padStart(3, "0")}° / ${fmt(t.wind_kt)} kt</b></div>
+    <div><small>${t.headwind_kt >= 0 ? "Headwind" : "Tailwind"}</small><b style="color:${t.headwind_kt < -3 ? css("--warn") : "inherit"}">${fmt(Math.abs(t.headwind_kt), 1)} kt</b></div>
+    <div><small>Crosswind</small><b>${fmt(Math.abs(xw), 1)} kt ${xw > 0.5 ? "from R" : xw < -0.5 ? "from L" : ""}</b></div>
+  </div>`;
+
+  if (rw) {
+    const tdz = rw.touchdown_distance_ft;
+    h += `<div class="section"><h3>Runway ${esc(rw.airport)} ${esc(rw.ident)} · ${fmt(rw.length_ft)} × ${fmt(rw.width_ft)} ft</h3>
+    <div class="grid" style="margin-top:0">
+      <div><small>Touchdown from threshold</small><b style="color:${tdz < 0 ? css("--bad") : rw.in_tdz ? "inherit" : css("--warn")}">${fmt(tdz)} ft</b></div>
+      <div><small>Centerline</small><b>${fmt(Math.abs(rw.centerline_offset_ft), 1)} ft ${rw.centerline_offset_ft > 0.5 ? "R" : rw.centerline_offset_ft < -0.5 ? "L" : ""}</b></div>
+      <div><small>Threshold height</small><b>${fmt(rw.threshold_crossing_height_ft)} ft</b></div>
+      ${ro ? `<div><small>Rollout to 30 kt</small><b>${fmt(ro.distance_to_30kt_ft)} ft</b></div>
+      <div><small>Runway remaining</small><b>${fmt(ro.runway_remaining_ft)} ft</b></div>
+      <div><small>Max decel</small><b>${fmt(ro.max_decel_kt_s, 1)} kt/s</b></div>` : ""}
+    </div></div>`;
+  } else if (ro) {
+    h += `<div class="section"><h3>Rollout</h3><div class="grid" style="margin-top:0">
+      <div><small>Distance to 30 kt</small><b>${fmt(ro.distance_to_30kt_ft)} ft</b></div>
+      <div><small>Time</small><b>${fmt(ro.time_to_30kt_s, 1)} s</b></div>
+      <div><small>Max decel</small><b>${fmt(ro.max_decel_kt_s, 1)} kt/s</b></div></div></div>`;
+  }
+
+  h += `<div class="section"><h3>Flare</h3><div class="grid" style="margin-top:0">
+    <div><small>Approach sink</small><b>${fmt(fl.approach_vs_fpm)} fpm</b></div>
+    <div><small>Flare height</small><b>${fmt(fl.flare_height_ft)} ft</b></div>
+    <div><small>Sink reduced</small><b>${fmt(fl.vs_reduction_pct)}%</b></div>
+    <div><small>50 ft → touchdown</small><b>${fmt(fl.time_from_50ft_s, 1)} s</b></div>
+    <div><small>Float distance</small><b style="color:${fl.dist_from_50ft_ft > 2500 ? css("--warn") : "inherit"}">${fmt(fl.dist_from_50ft_ft)} ft</b></div>
+    <div><small>Flare duration</small><b>${fmt(fl.flare_time_s, 1)} s</b></div>
+  </div></div>`;
+
+  if (r.bounces.length) {
+    h += `<div class="section"><h3>Bounces</h3><div class="gates">${r.bounces.map((b, i) =>
+      `<div class="gate"><span class="dot" style="background:var(--bad)"></span><div>#${i + 2} contact at +${fmt(b.t_rel, 1)} s:
+       ${fmt(b.vs_fpm)} fpm, ${fmt(b.g_peak, 2)} G — airborne ${fmt(b.air_time_s, 1)} s, up to ${fmt(b.max_height_ft, 1)} ft</div></div>`).join("")}</div></div>`;
+  }
+
+  h += `<div class="section"><h3>Stabilised approach</h3><div class="gates">${r.approach.gates.map((g) => {
+    const c = !g.reached ? css("--muted") : g.stable ? css("--good") : css("--bad");
+    const txt = !g.reached ? "Not flown (approach started below this height)" :
+      g.stable ? `Stable — ${g.at_gate.ias_kt} kt, ${g.at_gate.vs_fpm} fpm, gear ${g.at_gate.gear_down ? "down" : "UP"}, flaps ${g.at_gate.flaps_pct}%`
+               : g.violations.map(esc).join(" · ");
+    return `<div class="gate"><span class="dot" style="background:${c}"></span><div><b>${g.gate_ft} ft</b> ${txt}</div></div>`;
+  }).join("")}</div></div>`;
+
+  const names = { landing_rate: "Landing rate", g_force: "G-force", bounces: "Bounces", alignment: "Alignment",
+                  touchdown_zone: "Touchdown zone", centerline: "Centerline", stability: "Stability" };
+  h += `<div class="section"><h3>Score breakdown</h3><div class="bars">${Object.entries(sc.breakdown).map(([k, v]) =>
+    `<div class="bar"><span>${names[k] || k}</span><div class="track"><div class="fill" style="width:${100 * v.points / v.max}%;background:${scoreColor(100 * v.points / v.max)}"></div></div><span>${fmt(v.points, 1)}/${fmt(v.max)}</span></div>`).join("")}</div></div>`;
+
+  $("r-body").innerHTML = h;
+  drawCharts();
+}
+
+// ------------------------------------------------------------------ charts
+function setup(cv) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = "11px system-ui, sans-serif";
+  return { ctx, w, h };
+}
+function nice(lo, hi, n = 5) {
+  const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= n) || 10 * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+function axes(ctx, w, h, pad, xr, yr, xl, yl) {
+  const X = (v) => pad.l + (v - xr[0]) / (xr[1] - xr[0]) * (w - pad.l - pad.r);
+  const Y = (v) => h - pad.b - (v - yr[0]) / (yr[1] - yr[0]) * (h - pad.t - pad.b);
+  ctx.strokeStyle = css("--chart-grid"); ctx.fillStyle = css("--muted"); ctx.lineWidth = 1;
+  for (const v of nice(yr[0], yr[1], 4)) { ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(w - pad.r, Y(v)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText(yl(v), pad.l - 6, Y(v) + 4); }
+  ctx.textAlign = "center";
+  for (const v of nice(xr[0], xr[1], Math.max(3, Math.floor(w / 90)))) ctx.fillText(xl(v), X(v), h - pad.b + 15);
+  return { X, Y };
+}
+function line(ctx, xs, ys, X, Y, color, width = 2) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = "round"; ctx.beginPath();
+  let started = false;
+  xs.forEach((x, i) => { if (ys[i] === null || x === null) return; const px = X(x), py = Y(ys[i]);
+    if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py); });
+  ctx.stroke();
+}
+function marker(ctx, x, y, color, label) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill();
+  if (label) { ctx.fillStyle = css("--text"); ctx.textAlign = "left"; ctx.fillText(label, x + 8, y - 6); }
+}
+function noData(cv, msg) { const { ctx, w, h } = setup(cv); ctx.fillStyle = css("--muted"); ctx.textAlign = "center"; ctx.fillText(msg, w / 2, h / 2); }
+
+function drawCharts() {
+  const r = current;
+  if (!r) { ["c-profile", "c-vs", "c-spd", "c-rwy"].forEach((id) => noData($(id), "Waiting for a landing")); return; }
+  const p = r.profile, pad = { l: 46, r: 12, t: 10, b: 24 };
+
+  // ---- vertical profile: by distance when the runway is known, else by time
+  {
+    const { ctx, w, h } = setup($("c-profile"));
+    const byDist = !!p.along;
+    const xs = byDist ? p.along.map((a) => a / 6076.12) : p.t;
+    const idx = xs.map((x, i) => i).filter((i) => (byDist ? xs[i] >= -6 && p.t[i] <= 0.01 : p.t[i] >= -150 && p.t[i] <= 0.01) && p.hat[i] < 2600);
+    if (idx.length < 2) noData($("c-profile"), "Not enough approach data");
+    else {
+      const X0 = Math.min(...idx.map((i) => xs[i])), X1 = byDist ? Math.max(0.6, xs[idx.at(-1)] + 0.3) : 2;
+      const Ymax = Math.max(100, ...idx.map((i) => p.hat[i])) * 1.08;
+      const { X, Y } = axes(ctx, w, h, pad, [X0, X1], [0, Ymax], (v) => byDist ? `${v.toFixed(1)} nm` : `${v}s`, (v) => `${v}`);
+      if (byDist) {
+        ctx.setLineDash([5, 5]); const aim = 1000 / 6076.12, tan3 = Math.tan(3 * Math.PI / 180) * 6076.12;
+        line(ctx, [X0, aim], [(aim - X0) * tan3, 0], X, Y, css("--muted"), 1.5); ctx.setLineDash([]);
+        ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(0), Y(Ymax)); ctx.stroke();
+        ctx.fillStyle = css("--muted"); ctx.textAlign = "left"; ctx.fillText("THR", X(0) + 4, pad.t + 10);
+      }
+      $("gp-leg").style.display = byDist ? "" : "none";
+      line(ctx, idx.map((i) => xs[i]), idx.map((i) => p.hat[i]), X, Y, css("--accent"));
+      const ti = p.t.findIndex((t) => t >= 0);
+      if (ti >= 0) marker(ctx, X(xs[ti]), Y(0), vsColor(r.touchdown.vs_fpm), "TD");
+    }
+  }
+  // ---- sink rate last 20 s
+  const win = p.t.map((t, i) => i).filter((i) => p.t[i] >= -20 && p.t[i] <= 6);
+  {
+    const cv = $("c-vs");
+    if (win.length < 2) noData(cv, "No data");
+    else {
+      const { ctx, w, h } = setup(cv);
+      const ys = win.map((i) => p.vs[i]);
+      const lo = Math.min(-200, ...ys) * 1.1, hi = Math.max(100, ...ys);
+      const { X, Y } = axes(ctx, w, h, { ...pad, l: 50 }, [-20, 6], [lo, hi], (v) => `${v}s`, (v) => `${v}`);
+      ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(X(0), Y(lo)); ctx.lineTo(X(0), Y(hi)); ctx.stroke();
+      line(ctx, win.map((i) => p.t[i]), ys, X, Y, css("--accent"));
+      marker(ctx, X(0), Y(r.touchdown.vs_fpm), vsColor(r.touchdown.vs_fpm), `${r.touchdown.vs_fpm} fpm`);
+    }
+  }
+  // ---- IAS & G
+  {
+    const cv = $("c-spd");
+    if (win.length < 2) noData(cv, "No data");
+    else {
+      const { ctx, w, h } = setup(cv);
+      const ias = win.map((i) => p.ias[i]), g = win.map((i) => p.g[i]);
+      const lo = Math.min(...ias) - 5, hi = Math.max(...ias) + 5;
+      const { X, Y } = axes(ctx, w, h, { ...pad, r: 34 }, [-20, 6], [lo, hi], (v) => `${v}s`, (v) => `${v}`);
+      line(ctx, win.map((i) => p.t[i]), ias, X, Y, css("--accent"));
+      const gmax = Math.max(1.6, ...g) + 0.05, gmin = Math.min(0.6, ...g);
+      const Yg = (v) => h - pad.b - (v - gmin) / (gmax - gmin) * (h - pad.t - pad.b);
+      ctx.fillStyle = css("--warn"); ctx.textAlign = "left";
+      [1.0, 1.5].forEach((v) => { if (v < gmax) ctx.fillText(v.toFixed(1), w - 30, Yg(v) + 4); });
+      line(ctx, win.map((i) => p.t[i]), g, X, Yg, css("--warn"), 1.5);
+    }
+  }
+  // ---- runway diagram
+  {
+    const cv = $("c-rwy"), rw = r.runway;
+    if (!rw || !p.along) { noData(cv, r.runway ? "" : "Runway unknown — run `flare update-runways` for touchdown-zone analysis"); $("rwy-note").textContent = ""; }
+    else {
+      const { ctx, w, h } = setup(cv);
+      const L = rw.length_ft - rw.displaced_ft, pre = Math.max(600, rw.displaced_ft + 300);
+      const X = (a) => 10 + (a + pre) / (L + pre + 200) * (w - 20);
+      const halfPx = Math.min(40, h / 2 - 22), mid = h / 2 - 6;
+      const scaleY = halfPx / (rw.width_ft / 2);                // lateral exaggerated so offsets are visible
+      const Y = (c) => mid + c * scaleY;
+      ctx.fillStyle = css("--panel2"); ctx.fillRect(X(-rw.displaced_ft), Y(-rw.width_ft / 2), X(L) - X(-rw.displaced_ft), 2 * halfPx);
+      ctx.strokeStyle = css("--line"); ctx.strokeRect(X(-rw.displaced_ft), Y(-rw.width_ft / 2), X(L) - X(-rw.displaced_ft), 2 * halfPx);
+      // TDZ (first 3000 ft) and aiming point
+      ctx.fillStyle = css("--good") + "26";
+      ctx.fillRect(X(0), Y(-rw.width_ft / 2), X(Math.min(3000, L / 3)) - X(0), 2 * halfPx);
+      ctx.fillStyle = css("--muted");
+      [1000].forEach((a) => { ctx.fillRect(X(a), Y(-rw.width_ft / 2) + 6, X(a + 150) - X(a), 6); ctx.fillRect(X(a), Y(rw.width_ft / 2) - 12, X(a + 150) - X(a), 6); });
+      ctx.setLineDash([8, 8]); ctx.strokeStyle = css("--muted"); ctx.beginPath(); ctx.moveTo(X(0), mid); ctx.lineTo(X(L), mid); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = css("--text"); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(0), Y(-rw.width_ft / 2)); ctx.lineTo(X(0), Y(rw.width_ft / 2)); ctx.stroke();
+      // ground track below 100 ft, then rollout
+      const ids = p.t.map((t, i) => i).filter((i) => p.hat[i] < 100 && p.along[i] > -pre);
+      const clamp = (c) => Math.max(-rw.width_ft, Math.min(rw.width_ft, c));
+      line(ctx, ids.map((i) => p.along[i]), ids.map((i) => clamp(p.cross[i])), X, Y, css("--accent"), 2);
+      marker(ctx, X(rw.touchdown_distance_ft), Y(clamp(rw.centerline_offset_ft)), vsColor(r.touchdown.vs_fpm), `TD ${fmt(rw.touchdown_distance_ft)} ft`);
+      r.bounces.forEach((b) => { const i = p.t.findIndex((t) => t >= b.t_rel); if (i >= 0) marker(ctx, X(p.along[i]), Y(clamp(p.cross[i])), css("--bad"), "bounce"); });
+      ctx.fillStyle = css("--muted"); ctx.textAlign = "left"; ctx.lineWidth = 1;
+      ctx.fillText(rw.ident, X(0) + 4, h - 6); ctx.textAlign = "right"; ctx.fillText("TDZ", X(Math.min(3000, L / 3)) - 4, h - 6);
+      $("rwy-note").textContent = "Lateral scale exaggerated. Green: touchdown zone; bars: 1000 ft aiming point.";
+    }
+  }
+}
+window.addEventListener("resize", () => drawCharts());
+
+// ------------------------------------------------------------------ logbook
+let rows = [], sortK = "id", sortDir = -1;
+async function loadLog() {
+  rows = await (await fetch("/api/landings")).json();
+  renderLog();
+  const st = (await (await fetch("/api/status")).json()).stats;
+  $("stats").innerHTML = st.n ? `
+    <div><b>${st.n}</b><small>Landings</small></div>
+    <div><b>${fmt(st.avg_vs)} fpm</b><small>Average rate</small></div>
+    <div><b>${fmt(st.best_vs)} fpm</b><small>Softest</small></div>
+    <div><b>${fmt(st.avg_score)}</b><small>Average score</small></div>
+    <div><b>${fmt(st.best_score)}</b><small>Best score</small></div>` : "";
+}
+function renderLog() {
+  const s = [...rows].sort((a, b) => {
+    const x = sortK === "vs_fpm" ? Math.abs(a[sortK]) : a[sortK], y = sortK === "vs_fpm" ? Math.abs(b[sortK]) : b[sortK];
+    return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
+  });
+  $("log").innerHTML = s.length ? s.map((r) => `<tr data-id="${r.id}" class="${r.id === selectedId ? "sel" : ""}">
+    <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.aircraft || "—")}</td>
+    <td>${esc(r.airport || "—")}</td><td>${esc(r.runway || "—")}</td>
+    <td style="color:${vsColor(r.vs_fpm)};font-weight:600">${fmt(r.vs_fpm)}</td><td>${fmt(r.g_peak, 2)}</td>
+    <td><b style="color:${scoreColor(r.score)}">${r.grade}</b> ${r.score}</td>
+    <td><span class="tag">${r.kind === "touch_and_go" ? "touch & go" : "full stop"}</span></td>
+    <td><button class="del" title="Delete" data-del="${r.id}">✕</button></td></tr>`).join("")
+    : `<tr><td colspan="10" class="empty">Your logbook is empty.</td></tr>`;
+}
+document.querySelector("thead").addEventListener("click", (e) => {
+  const k = e.target.dataset.k; if (!k) return;
+  sortDir = sortK === k ? -sortDir : -1; sortK = k; renderLog();
+});
+$("log").addEventListener("click", async (e) => {
+  const del = e.target.dataset.del;
+  if (del) {
+    e.stopPropagation();
+    if (!confirm(`Delete landing #${del}?`)) return;
+    await fetch(`/api/landings/${del}`, { method: "DELETE" }); loadLog(); return;
+  }
+  const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+  selectedId = +tr.dataset.id; renderLog();
+  renderReport(await (await fetch(`/api/landings/${selectedId}`)).json());
+});
+
+// ------------------------------------------------------------------ live
+function toast(r) {
+  const t = r.touchdown;
+  $("toast").innerHTML = `<div class="vs" style="color:${vsColor(t.vs_fpm)}">${t.vs_fpm}<small> fpm</small></div>
+    <div class="label">${esc(t.label)}</div><div class="sub">${t.g_peak.toFixed(2)} G · ${Math.round(t.ias_kt)} kt
+    ${r.bounces.length ? ` · ${r.bounces.length} bounce${r.bounces.length > 1 ? "s" : ""}` : ""}
+    ${r.runway ? ` · ${r.runway.touchdown_distance_ft} ft past threshold` : ""}</div>`;
+  $("toast").classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => $("toast").classList.remove("show"), 10000);
+}
+const phaseNames = { unknown: "—", ground: "On ground", air: "Airborne", landing: "Landing" };
+function connect() {
+  const es = new EventSource("/events");
+  es.addEventListener("telemetry", (e) => {
+    const s = JSON.parse(e.data);
+    $("status").textContent = s.status; $("status").classList.add("live");
+    $("phase").textContent = phaseNames[s.state] || s.state;
+    $("l-agl").textContent = s.on_ground ? "GND" : fmt(s.agl_ft);
+    $("l-vs").textContent = fmt(s.vs_fpm); $("l-ias").textContent = fmt(s.ias_kt); $("l-gs").textContent = fmt(s.gs_kt);
+    $("l-g").textContent = fmt(s.g_force, 2);
+    $("l-wind").textContent = `${fmt(s.wind_dir_deg).padStart(3, "0")}/${fmt(s.wind_kt)}`;
+  });
+  es.addEventListener("touchdown", (e) => { const r = JSON.parse(e.data); toast(r); selectedId = null; renderReport(r); });
+  es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); selectedId = r.id; renderReport(r); loadLog(); });
+  es.onerror = () => { $("status").textContent = "Disconnected — retrying"; $("status").classList.remove("live"); };
+}
+
+(async () => {
+  await loadLog();
+  if (rows.length) { selectedId = rows[0].id; renderLog(); renderReport(await (await fetch(`/api/landings/${selectedId}`)).json()); }
+  else drawCharts();
+  connect();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+"id","airport_ref","airport_ident","length_ft","width_ft","surface","lighted","closed","le_ident","le_latitude_deg","le_longitude_deg","le_elevation_ft","le_heading_degT","le_displaced_threshold_ft","he_ident","he_latitude_deg","he_longitude_deg","he_elevation_ft","he_heading_degT","he_displaced_threshold_ft"
+"1","1","EGLL","12802","164","ASP","1","0","09L","51.4775","-0.4850","79","89.7","1004","27R","51.4777","-0.4332","78","269.7",""
+"2","1","EGLL","12008","164","ASP","1","0","09R","51.4647","-0.4823","75","89.7","","27L","51.4650","-0.4340","77","269.7",""
+"3","2","EGKK","10879","148","ASP","1","0","08R","51.1503","-0.2042","196","77.5","","26L","51.1569","-0.1621","202","257.5",""

@@ -1,0 +1,36 @@
+"""Telemetry sample shared by every data source."""
+from __future__ import annotations
+
+from dataclasses import dataclass, asdict
+from typing import Optional
+
+
+@dataclass
+class Sample:
+    t: float                 # simulation time, seconds (monotonic while unpaused)
+    lat: float
+    lon: float
+    alt_ft: float            # MSL
+    agl_ft: float            # height of the gear/CG above ground
+    on_ground: bool
+    vs_fpm: float            # vertical speed, negative = descending
+    ias_kt: float
+    gs_kt: float
+    pitch_deg: float         # nose up positive
+    bank_deg: float          # right wing down positive
+    heading_deg: float       # true
+    track_deg: float         # true ground track
+    g_force: float
+    wind_dir_deg: float      # direction the wind blows FROM, true
+    wind_kt: float
+    gear_down: bool = True
+    flaps_pct: float = 0.0
+    beta_deg: float = 0.0    # sideslip angle
+    # Simulator-latched touchdown values (MSFS "PLANE TOUCHDOWN ..."), if available.
+    td_normal_fps: Optional[float] = None
+    td_pitch_deg: Optional[float] = None
+    td_bank_deg: Optional[float] = None
+    aircraft: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)

@@ -1,0 +1,189 @@
+"""Live MSFS 2020/2024 data via SimConnect.dll (ctypes, no third-party wrapper).
+
+Data is requested every *simulation frame* (SIMCONNECT_PERIOD_SIM_FRAME), so
+touchdown capture does not depend on a polling interval. The simulator's own
+latched touchdown values (PLANE TOUCHDOWN NORMAL VELOCITY / PITCH / BANK) are
+read as well and preferred by the analysis.
+"""
+from __future__ import annotations
+
+import ctypes
+import logging
+import os
+import sys
+import time
+from ctypes import POINTER, byref, c_char_p, c_double, c_float, c_uint32, c_void_p
+from pathlib import Path
+from typing import Iterator, Optional
+
+from ..models import Sample
+
+log = logging.getLogger(__name__)
+
+# (field, simvar, units). Order defines the struct layout (all FLOAT64).
+SIMVARS: list[tuple[str, str, str]] = [
+    ("sim_time", "SIMULATION TIME", "seconds"),
+    ("lat", "PLANE LATITUDE", "degrees"),
+    ("lon", "PLANE LONGITUDE", "degrees"),
+    ("alt_ft", "PLANE ALTITUDE", "feet"),
+    ("agl_ft", "PLANE ALT ABOVE GROUND MINUS CG", "feet"),
+    ("on_ground", "SIM ON GROUND", "bool"),
+    ("vs_fpm", "VERTICAL SPEED", "feet per minute"),
+    ("ias_kt", "AIRSPEED INDICATED", "knots"),
+    ("gs_kt", "GROUND VELOCITY", "knots"),
+    ("pitch_deg", "PLANE PITCH DEGREES", "degrees"),
+    ("bank_deg", "PLANE BANK DEGREES", "degrees"),
+    ("heading_deg", "PLANE HEADING DEGREES TRUE", "degrees"),
+    ("track_deg", "GPS GROUND TRUE TRACK", "degrees"),
+    ("g_force", "G FORCE", "gforce"),
+    ("wind_dir_deg", "AMBIENT WIND DIRECTION", "degrees"),
+    ("wind_kt", "AMBIENT WIND VELOCITY", "knots"),
+    ("gear", "GEAR HANDLE POSITION", "bool"),
+    ("flaps_pct", "FLAPS HANDLE PERCENT", "percent"),
+    ("beta_deg", "INCIDENCE BETA", "degrees"),
+    ("td_normal_fps", "PLANE TOUCHDOWN NORMAL VELOCITY", "feet per second"),
+    ("td_pitch_deg", "PLANE TOUCHDOWN PITCH DEGREES", "degrees"),
+    ("td_bank_deg", "PLANE TOUCHDOWN BANK DEGREES", "degrees"),
+]
+TITLE_LEN = 256
+
+# SimConnect constants
+DATATYPE_FLOAT64 = 4
+DATATYPE_STRING256 = 10
+PERIOD_ONCE = 1
+PERIOD_SIM_FRAME = 3
+OBJECT_ID_USER = 0
+UNUSED = 0xFFFFFFFF
+RECV_ID_EXCEPTION = 1
+RECV_ID_OPEN = 2
+RECV_ID_QUIT = 3
+RECV_ID_SIMOBJECT_DATA = 8
+DEF_TELEMETRY, DEF_TITLE = 1, 2
+REQ_TELEMETRY, REQ_TITLE = 1, 2
+# SIMCONNECT_RECV (3 DWORD) + SIMOBJECT_DATA header (7 DWORD) -> payload offset
+DATA_OFFSET = 40
+
+
+class Telemetry(ctypes.Structure):
+    _pack_ = 1
+    _fields_ = [(name, c_double) for name, _, _ in SIMVARS]
+
+
+def find_dll() -> Optional[Path]:
+    cands = []
+    if os.environ.get("FLARE_SIMCONNECT_DLL"):
+        cands.append(Path(os.environ["FLARE_SIMCONNECT_DLL"]))
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    cands += [base / "SimConnect.dll", Path.cwd() / "SimConnect.dll"]
+    for sdk in (os.environ.get("MSFS_SDK"), os.environ.get("MSFS2024_SDK"),
+                r"C:\MSFS SDK", r"C:\MSFS 2024 SDK"):
+        if sdk:
+            cands.append(Path(sdk) / "SimConnect SDK" / "lib" / "SimConnect.dll")
+    try:  # the `SimConnect` PyPI package bundles the DLL
+        import SimConnect as _sc  # type: ignore
+        cands.append(Path(_sc.__file__).parent / "SimConnect.dll")
+    except Exception:
+        pass
+    return next((p for p in cands if p.is_file()), None)
+
+
+class SimConnectSource:
+    name = "simconnect"
+
+    def __init__(self, dll_path: Optional[Path] = None, retry_s: float = 5.0):
+        if sys.platform != "win32":
+            raise RuntimeError("SimConnect is only available on Windows (use --demo elsewhere)")
+        self.dll_path = dll_path or find_dll()
+        if not self.dll_path:
+            raise RuntimeError("SimConnect.dll not found. Install the MSFS SDK, `pip install SimConnect`, "
+                               "or set FLARE_SIMCONNECT_DLL to its path.")
+        self.dll = ctypes.WinDLL(str(self.dll_path))
+        self._proto()
+        self.retry_s = retry_s
+        self.h = c_void_p()
+        self.status = "Waiting for simulator"
+        self.title = ""
+
+    def _proto(self) -> None:
+        d = self.dll
+        d.SimConnect_Open.argtypes = [POINTER(c_void_p), c_char_p, c_void_p, c_uint32, c_void_p, c_uint32]
+        d.SimConnect_Close.argtypes = [c_void_p]
+        d.SimConnect_AddToDataDefinition.argtypes = [c_void_p, c_uint32, c_char_p, c_char_p,
+                                                     c_uint32, c_float, c_uint32]
+        d.SimConnect_RequestDataOnSimObject.argtypes = [c_void_p, c_uint32, c_uint32, c_uint32, c_uint32,
+                                                        c_uint32, c_uint32, c_uint32, c_uint32]
+        d.SimConnect_GetNextDispatch.argtypes = [c_void_p, POINTER(c_void_p), POINTER(c_uint32)]
+        for f in ("SimConnect_Open", "SimConnect_Close", "SimConnect_AddToDataDefinition",
+                  "SimConnect_RequestDataOnSimObject", "SimConnect_GetNextDispatch"):
+            getattr(d, f).restype = ctypes.c_long  # HRESULT
+
+    def _connect(self) -> bool:
+        hr = self.dll.SimConnect_Open(byref(self.h), b"Flare Landing Analyzer", None, 0, None, 0)
+        if hr != 0:
+            return False
+        for name, var, unit in SIMVARS:
+            self.dll.SimConnect_AddToDataDefinition(self.h, DEF_TELEMETRY, var.encode(), unit.encode(),
+                                                    DATATYPE_FLOAT64, 0.0, UNUSED)
+        self.dll.SimConnect_AddToDataDefinition(self.h, DEF_TITLE, b"TITLE", None, DATATYPE_STRING256, 0.0, UNUSED)
+        self.dll.SimConnect_RequestDataOnSimObject(self.h, REQ_TELEMETRY, DEF_TELEMETRY, OBJECT_ID_USER,
+                                                   PERIOD_SIM_FRAME, 0, 0, 0, 0)
+        self.dll.SimConnect_RequestDataOnSimObject(self.h, REQ_TITLE, DEF_TITLE, OBJECT_ID_USER,
+                                                   4, 0, 0, 0, 0)  # PERIOD_SECOND
+        return True
+
+    def _close(self) -> None:
+        if self.h:
+            self.dll.SimConnect_Close(self.h)
+        self.h = c_void_p()
+
+    def __iter__(self) -> Iterator[Sample]:
+        while True:
+            if not self._connect():
+                self.status = "Waiting for simulator"
+                time.sleep(self.retry_s)
+                continue
+            self.status = "Connected to MSFS"
+            log.info("Connected to SimConnect (%s)", self.dll_path)
+            try:
+                yield from self._pump()
+            finally:
+                self._close()
+            self.status = "Simulator disconnected"
+            time.sleep(self.retry_s)
+
+    def _pump(self) -> Iterator[Sample]:
+        p, n = c_void_p(), c_uint32()
+        idle = 0.0
+        while True:
+            hr = self.dll.SimConnect_GetNextDispatch(self.h, byref(p), byref(n))
+            if hr != 0 or not p.value:
+                time.sleep(0.002)
+                idle += 0.002
+                if idle > 30:  # no data for 30 s: assume the sim went away
+                    return
+                continue
+            idle = 0.0
+            size, _ver, rid = (c_uint32 * 3).from_address(p.value)
+            if rid == RECV_ID_QUIT:
+                return
+            if rid != RECV_ID_SIMOBJECT_DATA:
+                continue
+            req = c_uint32.from_address(p.value + 12).value
+            if req == REQ_TITLE:
+                self.title = ctypes.string_at(p.value + DATA_OFFSET, TITLE_LEN).split(b"\0")[0] \
+                    .decode("utf-8", "replace")
+                continue
+            if req != REQ_TELEMETRY or size < DATA_OFFSET + ctypes.sizeof(Telemetry):
+                continue
+            d = Telemetry.from_address(p.value + DATA_OFFSET)
+            yield Sample(
+                t=d.sim_time, lat=d.lat, lon=d.lon, alt_ft=d.alt_ft, agl_ft=d.agl_ft,
+                on_ground=d.on_ground > 0.5, vs_fpm=d.vs_fpm, ias_kt=d.ias_kt, gs_kt=d.gs_kt,
+                # MSFS reports pitch as negative-nose-up and bank as positive-left; normalise.
+                pitch_deg=-d.pitch_deg, bank_deg=-d.bank_deg,
+                heading_deg=d.heading_deg, track_deg=d.track_deg, g_force=d.g_force,
+                wind_dir_deg=d.wind_dir_deg, wind_kt=d.wind_kt, gear_down=d.gear > 0.5,
+                flaps_pct=d.flaps_pct, beta_deg=d.beta_deg,
+                td_normal_fps=d.td_normal_fps, td_pitch_deg=-d.td_pitch_deg, td_bank_deg=-d.td_bank_deg,
+                aircraft=self.title,
+            )

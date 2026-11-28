@@ -1,0 +1,135 @@
+"""State machine that finds landings in a telemetry stream."""
+from __future__ import annotations
+
+import logging
+from collections import deque
+from typing import Optional
+
+from .analysis import analyze
+from .geo import haversine_ft
+from .models import Sample
+from .runways import RunwayDB
+
+log = logging.getLogger(__name__)
+
+
+class LandingDetector:
+    """Feed it samples; it returns ("touchdown", report) about a second after
+    first contact and ("landing", report) once the rollout ends or the aircraft
+    goes around (touch-and-go)."""
+
+    def __init__(self, runways: Optional[RunwayDB] = None, history_s: float = 240.0,
+                 arm_agl_ft: float = 100.0, go_around_agl_ft: float = 150.0,
+                 stop_gs_kt: float = 30.0, max_rollout_s: float = 90.0,
+                 min_bounce_air_s: float = 0.15, prelim_delay_s: float = 1.0):
+        self.runways = runways
+        self.history_s = history_s
+        self.arm_agl_ft = arm_agl_ft
+        self.go_around_agl_ft = go_around_agl_ft
+        self.stop_gs_kt = stop_gs_kt
+        self.max_rollout_s = max_rollout_s
+        self.min_bounce_air_s = min_bounce_air_s
+        self.prelim_delay_s = prelim_delay_s
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = "unknown"
+        self.buf: deque[Sample] = deque()
+        self.win: list[Sample] = []
+        self.td_idx = 0
+        self.contacts: list[tuple[int, Optional[int]]] = []
+        self._lift_idx: Optional[int] = None
+        self._prelim_sent = False
+        self.last: Optional[Sample] = None
+
+    # ------------------------------------------------------------------ feed
+    def feed(self, s: Sample) -> list[tuple[str, dict]]:
+        events: list[tuple[str, dict]] = []
+        last = self.last
+        if last is not None:
+            if s.t <= last.t:
+                if s.t < last.t - 1.0:          # sim time jumped back: new flight / reload
+                    log.info("Simulation time reset; clearing state")
+                    self.reset()
+                else:
+                    return events               # paused / duplicate frame
+            elif s.t - last.t < 2.0 and haversine_ft(last.lat, last.lon, s.lat, s.lon) > \
+                    max(3000.0, (s.t - last.t) * 1200 * 1.68781):
+                log.info("Teleport/slew detected; clearing state")
+                self.reset()
+        self.last = s
+
+        self.buf.append(s)
+        while self.buf and self.buf[0].t < s.t - self.history_s:
+            self.buf.popleft()
+
+        if self.state == "unknown":
+            self.state = "ground" if s.on_ground else "air"
+        elif self.state == "ground":
+            if not s.on_ground and s.agl_ft > self.arm_agl_ft:
+                self.state = "air"
+        elif self.state == "air":
+            if s.on_ground:
+                self._begin_landing()
+        elif self.state == "landing":
+            events += self._landing_step(s)
+        return events
+
+    # -------------------------------------------------------------- internals
+    def _begin_landing(self) -> None:
+        self.state = "landing"
+        self.win = list(self.buf)
+        self.td_idx = len(self.win) - 1
+        self.contacts = [(self.td_idx, None)]
+        self._lift_idx = None
+        self._prelim_sent = False
+
+    def _landing_step(self, s: Sample) -> list[tuple[str, dict]]:
+        events = []
+        prev = self.win[-1]
+        self.win.append(s)
+        i = len(self.win) - 1
+        td = self.win[self.td_idx]
+
+        if prev.on_ground and not s.on_ground:
+            self._lift_idx = i
+        elif not prev.on_ground and s.on_ground and self._lift_idx is not None:
+            if s.t - self.win[self._lift_idx].t >= self.min_bounce_air_s:
+                c_idx, _ = self.contacts[-1]
+                self.contacts[-1] = (c_idx, self._lift_idx)
+                self.contacts.append((i, None))
+            self._lift_idx = None
+
+        if not self._prelim_sent and s.t - td.t >= self.prelim_delay_s:
+            self._prelim_sent = True
+            events.append(("touchdown", self._analyze("preliminary")))
+
+        if not s.on_ground and s.agl_ft > self.go_around_agl_ft:
+            events += self._finish("touch_and_go", next_state="air")
+        elif s.on_ground and s.gs_kt < self.stop_gs_kt and s.t - td.t > 2.0:
+            events += self._finish("full_stop", next_state="ground")
+        elif s.t - td.t > self.max_rollout_s:
+            events += self._finish("full_stop", next_state="ground" if s.on_ground else "air")
+        return events
+
+    def _analyze(self, kind: str) -> dict:
+        contacts = list(self.contacts)
+        if self._lift_idx is not None:   # currently airborne in a bounce
+            c_idx, _ = contacts[-1]
+            contacts[-1] = (c_idx, self._lift_idx)
+        return analyze(self.win, self.td_idx, contacts, kind=kind, runways=self.runways)
+
+    def _finish(self, kind: str, next_state: str) -> list[tuple[str, dict]]:
+        events = []
+        if not self._prelim_sent:
+            self._prelim_sent = True
+            events.append(("touchdown", self._analyze("preliminary")))
+        try:
+            events.append(("landing", self._analyze(kind)))
+        except Exception:  # never let one bad analysis kill the stream
+            log.exception("Landing analysis failed")
+        self.state = next_state
+        self.win = []
+        self.contacts = []
+        self._lift_idx = None
+        return events
