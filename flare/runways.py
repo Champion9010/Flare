@@ -177,3 +177,23 @@ class RunwayDB:
                     if score < best_score:
                         best, best_score = RunwayMatch(e, along, cross), score
         return best
+
+    def nearest(self, lat: float, lon: float, heading: float) -> Optional[dict]:
+        """Closest runway end (by distance to its centerline segment), for diagnostics."""
+        best = None
+        cy, cx = math.floor(lat), math.floor(lon)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                for e in self._grid.get((cy + dy, cx + dx), ()):
+                    along, cross = along_cross(e.lat, e.lon, e.heading, lat, lon)
+                    off_end = max(0.0, -along, along - e.length_ft)
+                    dist = math.hypot(off_end, cross)
+                    if best is None or dist < best[0]:
+                        best = (dist, e, along, cross)
+        if not best:
+            return None
+        dist, e, along, cross = best
+        return {"airport": e.airport, "ident": e.ident, "distance_ft": round(dist),
+                "cross_ft": round(cross), "along_ft": round(along - e.displaced_ft),
+                "heading_deg": round(e.heading, 1),
+                "heading_diff_deg": round(angle_diff(heading, e.heading), 1)}

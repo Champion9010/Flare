@@ -1,6 +1,7 @@
 """Turns a window of telemetry around a landing into a full landing report."""
 from __future__ import annotations
 
+import logging
 import math
 import statistics
 import time
@@ -9,6 +10,8 @@ from typing import Optional, Sequence
 from .geo import angle_diff, wind_components
 from .models import Sample
 from .runways import RunwayDB, RunwayMatch
+
+log = logging.getLogger(__name__)
 
 GLIDEPATH_DEG = 3.0
 AIM_POINT_FT = 1000.0
@@ -320,12 +323,25 @@ def analyze(samples: Sequence[Sample], td_idx: int,
             kind: str = "full_stop", runways: Optional[RunwayDB] = None) -> dict:
     td = samples[td_idx]
     vs, vs_src, td_pitch, td_bank = touchdown_rate(samples, td_idx)
+    prev = samples[td_idx - 1] if td_idx > 0 else td
+    vs_contact = min(td.vs_fpm, prev.vs_fpm)
     g_end = _idx_at_or_after(samples, td.t + 1.5, td_idx)
     g_start = _idx_at_or_after(samples, td.t - 0.2)
     g_peak = max(s.g_force for s in samples[g_start:g_end + 1])
 
-    rwy = runways.match(td.lat, td.lon, td.track_deg if td.gs_kt > 20 else td.heading_deg) \
-        if runways and len(runways) else None
+    rwy = None
+    runway_info = {"db_size": len(runways) if runways else 0, "nearest": None}
+    if runways and len(runways):
+        # Ground track is best (it's where the aircraft is going), but fall back to
+        # heading in case the track simvar is unavailable or noisy.
+        for ref in ((td.track_deg, td.heading_deg) if td.gs_kt > 20 else (td.heading_deg,)):
+            rwy = runways.match(td.lat, td.lon, ref)
+            if rwy:
+                break
+        if not rwy:
+            runway_info["nearest"] = runways.nearest(td.lat, td.lon, td.heading_deg)
+            log.warning("No runway matched at %.5f,%.5f track %.1f hdg %.1f; nearest %s",
+                        td.lat, td.lon, td.track_deg, td.heading_deg, runway_info["nearest"])
     ref_hdg = rwy.end.heading if rwy else td.heading_deg
     head, cross = wind_components(td.wind_dir_deg, td.wind_kt, ref_hdg)
 
@@ -336,6 +352,7 @@ def analyze(samples: Sequence[Sample], td_idx: int,
         "touchdown": {
             "vs_fpm": round(vs),
             "vs_source": vs_src,
+            "vs_contact_fpm": round(vs_contact),
             "g_peak": round(g_peak, 2),
             "ias_kt": round(td.ias_kt, 1),
             "gs_kt": round(td.gs_kt, 1),
@@ -354,6 +371,7 @@ def analyze(samples: Sequence[Sample], td_idx: int,
         },
         "bounces": _bounces(samples, contacts),
         "runway": None,
+        "runway_info": runway_info,
     }
 
     if rwy:
@@ -399,10 +417,16 @@ def _profile(samples: Sequence[Sample], td_idx: int, rwy: Optional[RunwayMatch],
     td = samples[td_idx]
     start = _idx_at_or_after(samples, td.t - 180)
     seg = samples[start:]
+    # Coarse for the long approach / rollout, but every frame (up to 30 Hz) from
+    # 25 s before to 10 s after touchdown so short sink-rate and G spikes show.
     step = max(1, len(seg) // max_points)
-    pts = seg[::step]
-    if pts[-1] is not seg[-1]:
-        pts.append(seg[-1])
+    pts, last_t = [], None
+    for i, s in enumerate(seg):
+        dense = td.t - 25 <= s.t <= td.t + 10
+        if s is td or i == len(seg) - 1 or \
+                (dense and (last_t is None or s.t - last_t >= 1 / 30 - 1e-6)) or (not dense and i % step == 0):
+            pts.append(s)
+            last_t = s.t
     out = {"t": [], "hat": [], "vs": [], "ias": [], "gs": [], "pitch": [], "bank": [], "g": [],
            "along": [], "cross": []}
     if rwy:

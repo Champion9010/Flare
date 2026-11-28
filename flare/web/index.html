@@ -238,7 +238,8 @@ function renderReport(r) {
       <div class="vs" style="color:${vsColor(t.vs_fpm)}">${fmt(t.vs_fpm)}<small> fpm</small></div>
       <div class="label">${esc(t.label)}</div>
       <div class="sub">${esc(r.aircraft || "")}${rw ? ` · ${esc(rw.airport)} ${esc(rw.ident)}` : ""}
-        · <span title="Source of the landing rate">${t.vs_source === "simulator" ? "sim touchdown value" : "vertical speed"}</span></div>
+        · <span title="Source of the landing rate">${t.vs_source === "simulator" ? "sim touchdown value" : "vertical speed"}</span>
+        ${t.vs_source === "simulator" && t.vs_contact_fpm !== undefined ? ` · V/S at contact ${fmt(t.vs_contact_fpm)} fpm` : ""}</div>
     </div>
     <div class="ring"><svg width="92" height="92"><circle cx="46" cy="46" r="40" fill="none" stroke="${css("--panel2")}" stroke-width="8"/>
       <circle cx="46" cy="46" r="40" fill="none" stroke="${scoreColor(sc.total)}" stroke-width="8" stroke-linecap="round"
@@ -409,7 +410,13 @@ function drawCharts() {
   // ---- runway diagram
   {
     const cv = $("c-rwy"), rw = r.runway;
-    if (!rw || !p.along) { noData(cv, r.runway ? "" : "Runway unknown — run `flare update-runways` for touchdown-zone analysis"); $("rwy-note").textContent = ""; }
+    if (!rw || !p.along) {
+      const ri = r.runway_info, n = ri && ri.nearest;
+      noData(cv, !ri || !ri.db_size ? "Runway database not loaded — open ⚙ Settings → Runway database"
+        : n ? `No runway matched — nearest ${n.airport} ${n.ident}, ${fmt(n.distance_ft)} ft away, heading off by ${fmt(Math.abs(n.heading_diff_deg))}°`
+        : "No runway in the database near this touchdown");
+      $("rwy-note").textContent = "";
+    }
     else {
       const { ctx, w, h } = setup(cv);
       const L = rw.length_ft - rw.displaced_ft, pre = Math.max(600, rw.displaced_ft + 300);

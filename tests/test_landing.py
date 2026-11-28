@@ -214,3 +214,35 @@ def test_random_demo_landings_are_sane(seed):
     assert math.isfinite(r["score"]["total"])
     if sc.bounce and abs(contact["vs"]) > 120:
         assert len(r["bounces"]) >= 1
+
+
+def test_runway_matched_by_heading_when_track_is_bad():
+    # e.g. GPS GROUND TRUE TRACK reading 0 because the GPS isn't providing it
+    events, _ = run(Scenario(), transform=lambda s: replace(s, track_deg=0.0))
+    r = events[-1][1]
+    assert r["runway"] and r["runway"]["ident"] == "27L"
+
+
+def test_unmatched_runway_reports_nearest():
+    # displace the whole flight 1500 ft north of the runway: nothing should match
+    def shift(s):
+        lat, lon = destination(s.lat, s.lon, 0, 1500)
+        return replace(s, lat=lat, lon=lon)
+    events, _ = run(Scenario(), transform=shift)
+    r = events[-1][1]
+    assert r["runway"] is None
+    assert r["runway_info"]["db_size"] == len(DB)
+    n = r["runway_info"]["nearest"]
+    assert n["airport"] == "EGLL" and 1200 < n["distance_ft"] < 1800
+
+
+def test_profile_is_dense_around_touchdown():
+    events, contact = run(Scenario(td_vs_fpm=-300))
+    r = events[-1][1]
+    p = r["profile"]
+    near = [t for t in p["t"] if -20 <= t <= 0]
+    assert len(near) >= 20 * 29                   # every 30 Hz frame in the last 20 s
+    assert 0.0 in p["t"]                          # the touchdown frame itself
+    i = p["t"].index(0.0)
+    assert p["vs"][i] == pytest.approx(contact["vs"], abs=1)
+    assert r["touchdown"]["vs_contact_fpm"] == pytest.approx(contact["vs"], abs=1)
