@@ -521,6 +521,11 @@ function flightLine(r) {
   return `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> ${esc(f.origin)} → ${esc(f.destination)}
     · ${esc(f.aircraft || "")}${f.registration ? " " + esc(f.registration) : ""}${ldw}${check ? `<div style="margin-top:4px">${check}</div>` : ""}</div>`;
 }
+function genDate(g) {
+  if (!g) return "";
+  const d = /^\d+(\.\d+)?$/.test(String(g)) ? new Date(+g * 1000) : new Date(g);
+  return isNaN(d) ? "" : ` generated ${d.toLocaleString()}`;
+}
 function renderApp(info) {
   appInfo = info;
   const f = info.flight;
@@ -532,7 +537,7 @@ function renderApp(info) {
   $("sb-msg").className = "msg" + (sb.startsWith("error") ? " err" : "");
   $("sb-msg").textContent = sb === "fetching" ? "Fetching your latest OFP from SimBrief…" :
     sb.startsWith("error") ? sb.replace(/^error: /, "Import failed: ") :
-    f ? `Imported plan generated ${f.generated ? new Date(+f.generated * 1000).toLocaleString() : ""}. Re-import after you generate a new OFP.`
+    f ? `Imported plan${genDate(f.generated)}. Re-import after you generate a new OFP.`
       : "Flare tags each landing with your planned flight and checks destination & runway.";
   $("sb-fetch").disabled = sb === "fetching";
   $("sb-flight").innerHTML = f ? `<div class="fplan">

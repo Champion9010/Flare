@@ -35,10 +35,19 @@ def parse_ofp(ofp: dict) -> dict:
     airline = _s(ofp, "general", "icao_airline")
     number = _s(ofp, "general", "flight_number")
     units = _s(ofp, "params", "units") or "kgs"
-    ete = _num(_s(ofp, "times", "est_time_enroute"))
+    ete = next((v for v in (_num(_s(ofp, "times", k)) for k in
+                            ("est_time_enroute", "sched_time_enroute", "est_block")) if v), None)
+    gen = _s(ofp, "params", "time_generated")
+    gen_unix = _num(gen)
+    if gen_unix is None and gen:
+        from datetime import datetime
+        try:
+            gen_unix = datetime.fromisoformat(gen.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            gen_unix = None
     flight = {
         "id": _s(ofp, "params", "request_id"),
-        "generated": _s(ofp, "params", "time_generated"),
+        "generated": int(gen_unix) if gen_unix else None,
         "flight": f"{airline}{number}" if (airline or number) else "",
         "callsign": _s(ofp, "atc", "callsign"),
         "origin": _s(ofp, "origin", "icao_code"),
@@ -64,7 +73,7 @@ def parse_ofp(ofp: dict) -> dict:
     return flight
 
 
-def fetch_latest(username: str, timeout: float = 20) -> dict:
+def fetch_latest(username: str, timeout: float = 20, raw_path=None) -> dict:
     """Fetch the latest OFP for a SimBrief username (or numeric pilot ID)."""
     username = (username or "").strip()
     if not username:
@@ -81,6 +90,11 @@ def fetch_latest(username: str, timeout: float = 20) -> dict:
             data = json.load(e)
         except Exception:
             raise ValueError(f"SimBrief returned HTTP {e.code}") from None
+    if raw_path is not None:   # keep the raw OFP for troubleshooting field mapping
+        try:
+            raw_path.write_text(json.dumps(data))
+        except OSError:
+            pass
     return parse_ofp(data)
 
 

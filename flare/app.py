@@ -103,7 +103,7 @@ class AppContext:
             self.simbrief_status = "fetching"
             self.publish("app", self.info())
             try:
-                self.flight = fetch_latest(self.settings.get("simbrief_user"))
+                self.flight = fetch_latest(self.settings.get("simbrief_user"), raw_path=self.home / "simbrief_raw.json")
                 (self.home / "simbrief.json").write_text(json.dumps(self.flight))
                 self.simbrief_status = "done"
                 log.info("SimBrief flight imported: %s %s-%s", self.flight["flight"],
