@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.17.1] - 2026-11-29
+
+### Added
+- **The Flare live service is switched on.** Flare pilots now appear on each other's maps in orange, and friends added by Flare ID appear in green.
+
 ## [0.17.0] - 2026-11-29
 
 ### Added

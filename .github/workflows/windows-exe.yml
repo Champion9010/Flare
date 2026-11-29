@@ -79,7 +79,12 @@ jobs:
           $out
           if ($code -ne 0) { "::warning::Flare live service deploy failed; this build has no Flare live map"; exit 0 }
           $m = [regex]::Match($out, 'https://[a-z0-9.-]+\.workers\.dev')
-          if ($m.Success) { "LIVE_SERVER=$($m.Value)" >> $env:GITHUB_ENV; "Flare live service: $($m.Value)" }
+          if ($m.Success) {
+            "LIVE_SERVER=$($m.Value)" >> $env:GITHUB_ENV; "Flare live service: $($m.Value)"
+            Start-Sleep -Seconds 5
+            try { "Health check: " + (Invoke-RestMethod "$($m.Value)/v1/health" | ConvertTo-Json -Compress) }
+            catch { "::warning::Flare live service deployed but the health check failed: $_" }
+          }
           else { "::warning::Deployed, but couldn't find the workers.dev address in wrangler's output" }
 
       - name: Built-in Mapbox token and live service address
