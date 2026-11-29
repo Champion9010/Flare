@@ -1,0 +1,156 @@
+# Changelog
+
+All notable changes to Flare. Newest first.
+
+## [0.13.0] - 2026-11-29
+
+### Added
+- **Setup wizard** on first start, replacing the welcome tour. It lets you:
+  - pick your language and simulator;
+  - enter your SimBrief username and import your flight;
+  - install the in-sim panel for each MSFS version found;
+  - turn on auto-start.
+- The wizard can be run again any time from Settings.
+- **Start Flare when MSFS starts:** Flare adds itself to the sim's `exe.xml` launch list. Other add-ons' entries are kept, and a backup is made first.
+- **Start Flare with Windows**, minimised.
+- **Changelog:** a "What's new" window after each update, and the full history in Settings. GitHub release notes now come from this changelog.
+
+### Changed
+- Opening Flare when it's already running no longer shows an error; the second copy just steps aside.
+
+## [0.12.0] - 2026-11-29
+
+### Added
+- **X-Plane 12 and 11 support** over X-Plane's built-in UDP data protocol, with no plugin needed.
+- **Simulator auto-detection:** Flare listens for MSFS and X-Plane at once and follows whichever is flying.
+- **Simulator settings:** a Simulator section in Settings, with an X-Plane address field for X-Plane on another PC. Also available as the `--sim` and `--xplane` options.
+
+## [0.11.0] - 2026-11-29
+
+### Added
+- **German, French and Spanish.** This includes coaching tips, badges, the welcome tour, share cards and the in-sim panel. Flare follows your Windows language, or you can pick one in Settings.
+
+### Fixed
+- Every file is now read and written as UTF-8 on Windows.
+
+## [0.10.0] - 2026-11-29
+
+### Added
+- **Personal bests** for softest landing (overall, per aircraft and per airport) and for best landing and departure scores, with pop-ups when you set one.
+- **Stats page** with your all-time bests, weekly trends and tables per aircraft and per airport.
+- **Weather at touchdown**, written like a weather report (METAR), with gusts measured over the last minute, plus visibility, temperature, QNH and precipitation.
+- **"Gust Buster" badge**, and coaching for gusty days.
+- **Backup and restore** of the whole logbook and settings. Your current logbook is kept as a copy when you restore.
+- **First-run welcome tour.**
+
+### Fixed
+- Downloads, such as CSV export, now work inside the desktop window.
+
+## [0.9.0] - 2026-11-29
+
+### Added
+- **Approach and takeoff replay:**
+  - a side view with the aircraft at its real pitch against the 3° glidepath;
+  - a top-down view of the runway;
+  - live readouts;
+  - play/pause, speeds from 0.5× to 4×, a scrubber, and a zoom to the final 30 s or the rotation.
+
+## [0.8.0] - 2026-11-29
+
+### Added
+- **Aircraft classes:** Flare detects light aircraft, turboprops, business jets, narrow-bodies and wide-bodies from the aircraft and your SimBrief type. You can override the class in Settings.
+- **Class-specific targets** for landing rate, flare height, touchdown zone, rotation rate and tail-strike pitch.
+- **Coaching:** plain-English tips on every landing and departure. The top tip also shows in the in-sim panel.
+
+### Fixed
+- Aircraft names like "A320neo" and "777-300ER" are now recognised correctly.
+
+## [0.7.0] - 2026-11-29
+
+### Added
+- **Flights:** each departure is paired with its landing, from block-off to block-on. A flight records:
+  - taxi-out, air time, taxi-in and block time;
+  - flown and great-circle distance;
+  - cruise altitude and fuel used;
+  - a combined grade.
+- **Flight report** with altitude, speed and fuel charts and a route map, compared with your SimBrief plan.
+- **Flights tab** in the logbook, with totals and CSV export.
+- **Fuel on board** is now read from the sim.
+
+## [0.6.2] - 2026-11-29
+
+### Added
+- **Flare branding:** the new app icon, the wordmark in the header and on share cards, and a navy, sky-blue and orange colour scheme.
+
+### Fixed
+- The MSFS 2024 toolbar button was blank. The icon is now installed where both MSFS 2020 and 2024 look for it.
+
+## [0.6.0] - 2026-11-29
+
+### Added
+- **Badges:** 38 achievements in four tiers, with progress bars, unlock pop-ups and a Badges page. Your existing logbook history counts.
+
+## [0.5.1] - 2026-11-29
+
+### Fixed
+- A slow flight load in MSFS 2024 could log a fake landing at the gate.
+
+### Changed
+- Flight phases and liftoff decisions are now written to `flare.log`.
+
+## [0.5.0] - 2026-11-29
+
+### Added
+- **Departure analysis:**
+  - Vr, liftoff speed and rotation rate;
+  - pitch at liftoff (tail-strike check);
+  - ground roll and runway remaining;
+  - centerline tracking;
+  - initial climb and gear-up time.
+- **Departures tab** with stats, and departure share cards.
+- **Takeoff and landing weight** compared with your SimBrief plan, with an overweight-landing warning.
+
+## [0.4.1] - 2026-11-29
+
+### Fixed
+- The Overlay window now shows live data and your last landing straight away.
+
+## [0.4.0] - 2026-11-29
+
+### Added
+- **Home screen:** your next SimBrief flight, a ready check, stats and recent landings.
+- **Shareable landing card:** copy it as an image, save it as a PNG, or copy it as text.
+
+## [0.3.0] - 2026-11-28
+
+### Added
+- **In-sim toolbar panel** for MSFS 2020 and 2024, installed from Settings. No MSFS SDK is needed.
+
+## [0.2.1] - 2026-11-28
+
+### Fixed
+- The rollout now ends at 40 kt taxi speed.
+
+### Changed
+- **Runway matching** falls back to the aircraft heading when the GPS track isn't available.
+- **Charts** keep more detail around touchdown.
+- **SimBrief:** the generated date and enroute time now display correctly.
+
+## [0.2.0] - 2026-11-28
+
+### Added
+- **Desktop window** in place of a browser tab.
+- **Auto-update** from GitHub releases. Updates are verified with SHA-256 and installed on restart, never mid-flight.
+- **SimBrief import:** landings are tagged with your flight and checked against the plan.
+- **Settings:** SimBrief, updates and the runway database. The runway database now downloads automatically.
+
+## [0.1.0] - 2026-11-28
+
+### Added
+- **First release:** landing analysis for MSFS over SimConnect.
+  - **Touchdown:** landing rate, G-force, speeds, wind, pitch, bank and crab.
+  - **Bounces** and **runway and touchdown-zone** analysis.
+  - **Approach:** flare and stabilised-approach checks.
+  - **Rollout** and an overall **score**.
+- Local dashboard, logbook with CSV export, and an overlay.
+- Single-file Windows `Flare.exe`, built automatically.

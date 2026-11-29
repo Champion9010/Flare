@@ -91,7 +91,12 @@ def cmd_run(a: argparse.Namespace) -> int:
     try:
         srv = serve(engine, logbook, hub, a.host, a.port, app=app, retry_s=15)
     except OSError:
-        _error_box(f"Port {a.port} is in use — is Flare already running?")
+        if _flare_running(a.port):
+            log.info("Flare is already running on port %d; this copy exits", a.port)
+            if not a.minimized and a.ui in ("auto", "window", "browser"):
+                webbrowser.open(f"http://localhost:{a.port}/")
+            return 0
+        _error_box(f"Port {a.port} is in use by another program.")
         return 3
     engine.start()
     threading.Thread(target=srv.serve_forever, daemon=True, name="flare-http").start()
@@ -117,7 +122,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     if ui == "window":
         from . import gui
         try:
-            gui.run_window(url, app, title=f"Flare {__version__}")
+            gui.run_window(url, app, title=f"Flare {__version__}", minimized=a.minimized)
             return 0
         except Exception as e:  # e.g. WebView2 runtime missing
             log.exception("Desktop window failed; falling back to the browser")
@@ -152,6 +157,15 @@ def make_source(sim: str, xplane: str):
         return msfs
     from .sources.auto import AutoSource
     return AutoSource([msfs, xp])
+
+
+def _flare_running(port: int) -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=2) as r:
+            return r.status == 200
+    except Exception:
+        return False
 
 
 def cmd_update_runways(a: argparse.Namespace) -> int:
@@ -203,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="desktop window (default), browser tab, or no UI")
     r.add_argument("--no-browser", dest="ui", action="store_const", const="none", help="same as --ui none")
     r.add_argument("--no-update", action="store_true", help="don't check for updates")
+    r.add_argument("--minimized", action="store_true", help="start with the window minimised (used by auto-start)")
     r.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to view from a tablet/phone")
     r.add_argument("--port", type=int, default=8765)
     r.add_argument("--db", type=Path)

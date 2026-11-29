@@ -113,6 +113,10 @@ jobs:
             dist/Flare.exe
             README.md
 
+      - name: Release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v') || env.AUTO_RELEASE == 'true'
+        run: python -c "from flare.changelog import section_markdown; import pathlib, os; v = os.environ['VERSION']; body = section_markdown(v, pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8')); pathlib.Path('release-notes.md').write_text(body or f'Flare {v}', encoding='utf-8'); print(body)"
+
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v') || env.AUTO_RELEASE == 'true'
         uses: softprops/action-gh-release@v2
@@ -123,4 +127,4 @@ jobs:
           files: |
             dist/Flare.exe
             Flare-windows.zip
-          generate_release_notes: true
+          body_path: release-notes.md

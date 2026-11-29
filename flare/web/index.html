@@ -216,7 +216,25 @@ body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display
 @media (max-width: 900px) { .stats-grid { grid-template-columns: 1fr; } }
 .c-trend { height: 220px; }
 .besttbl td, .besttbl th { padding: 6px 8px; font-size: 13px; }
-.tour-sheet { max-width: 560px; text-align: center; }
+.changelog { max-height: 65vh; overflow-y: auto; margin-top: 8px; }
+.changelog .ver { border-top: 1px solid var(--line); padding: 12px 0; }
+.changelog .ver:first-child { border-top: 0; }
+.changelog .ver h3 { margin: 0 0 6px; font-size: 16px; color: var(--text); text-transform: none; letter-spacing: 0; }
+.changelog .ver h3 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.changelog h4 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--brand); }
+.changelog ul { margin: 0; padding-left: 20px; }
+.changelog li { margin: 3px 0; }
+.changelog li.l1 { margin-left: 18px; list-style: circle; }
+.changelog code { background: var(--panel2); padding: 0 4px; border-radius: 4px; font-size: 12px; }
+.tour-sheet { max-width: 600px; text-align: center; }
+.tour-sheet p { margin: 0 0 12px; }
+.wiz-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; text-align: left; margin: 8px 0; }
+.wiz-row small { color: var(--muted); }
+.wiz-input { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; min-width: 0; }
+.wiz-found { color: var(--muted); font-size: 13px; margin-top: 8px; display: grid; gap: 4px; }
+.wiz-list { display: grid; gap: 4px; }
+.wiz-check { display: flex; gap: 8px; align-items: center; text-align: left; margin: 8px 0; cursor: pointer; }
+.wiz-check input { width: 18px; height: 18px; accent-color: var(--brand); }
 .tour-sheet .ti { font-size: 52px; margin: 6px 0 4px; }
 .tour-dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0; }
 .tour-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
@@ -299,6 +317,11 @@ body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display
 <div class="toast" id="toast"></div>
 <div id="btoast"></div>
 
+<div class="modal" id="whatsnew"><div class="sheet" role="dialog" aria-labelledby="wn-title" style="max-width:640px">
+  <div class="flex"><h2 class="grow" id="wn-title">What's new</h2><button class="btn" id="wn-close">Close</button></div>
+  <div id="wn-body" class="changelog"></div>
+</div></div>
+
 <div class="modal" id="tour"><div class="sheet tour-sheet" role="dialog" aria-labelledby="tour-title">
   <div class="ti" id="tour-icon"></div>
   <h2 id="tour-title" style="margin:0 0 8px"></h2>
@@ -363,7 +386,8 @@ body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display
   </section>
   <section>
     <h3>Help</h3>
-    <div class="row"><button class="btn" id="tour-again">Show the welcome tour again</button></div>
+    <div class="row"><button class="btn" id="tour-again">Run the setup wizard again</button>
+      <button class="btn" id="changelog-btn">What's new &amp; changelog</button></div>
   </section>
   <section>
     <h3>Aircraft class</h3>
@@ -1623,29 +1647,151 @@ $("bk-file").onchange = async () => {
 };
 $("bk-restart").onclick = () => post("/api/restart");
 
-// ------------------------------------------------------------------ first-run tour
-const TOUR = [
-  ["🛬", "Welcome to Flare", "Flare analyses every landing and takeoff you make in Microsoft Flight Simulator, scores it, and coaches you to get better. Leave it running while you fly — everything is automatic."],
-  ["📋", "Bring your SimBrief plan", "Add your SimBrief username in ⚙ Settings and import your flight. Flare tags each landing with it and checks you landed where — and on the runway — you planned."],
-  ["🧭", "See it inside the sim", "In ⚙ Settings → In-sim panel, press Install, then restart MSFS. A Flare button appears in the toolbar with live data and your last landing — great in VR."],
-  ["✈️", "Flights, landings & departures", "Each takeoff and landing gets its own analysis, replay and coaching tips, and they're joined into whole flights in the logbook below."],
-  ["🏆", "Badges, bests & sharing", "Earn badges, set personal bests, watch your trends in 📈 Stats, and share any landing as an image with one click."],
-];
+// ------------------------------------------------------------------ changelog / what's new
+function mdInline(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+function renderChangelog(entries) {
+  return entries.map((e) => `<div class="ver"><h3>Flare ${esc(e.version)}${e.date ? `<small>${esc(e.date)}</small>` : ""}</h3>
+    ${e.sections.map((sec) => `<h4>${esc(t(sec.title))}</h4><ul>${sec.items.map((it) => `<li class="l${it.level}">${mdInline(it.text)}</li>`).join("")}</ul>`).join("")}</div>`).join("")
+    || `<div class="msg">${t("No changes recorded.")}</div>`;
+}
+async function showChangelog(since) {
+  const r = await (await fetch("/api/changelog" + (since !== undefined ? `?since=${encodeURIComponent(since)}` : ""))).json();
+  if (since !== undefined && !r.entries.length) return false;
+  $("wn-title").textContent = since !== undefined ? `${t("What's new in Flare")} ${r.current}` : t("Changelog");
+  $("wn-body").innerHTML = renderChangelog(r.entries);
+  $("whatsnew").classList.add("show");
+  return true;
+}
+async function whatsNewAfterUpdate() {
+  const st = (appInfo && appInfo.settings) || {}, cur = appInfo && appInfo.version;
+  if (!cur || st.last_seen_version === cur) return;
+  if (st.tour_done) {
+    // upgrading users who never had this setting see just the current release's notes
+    const since = st.last_seen_version || ((await (await fetch("/api/changelog")).json()).entries[1] || {}).version || "0";
+    await showChangelog(since);
+  }
+  renderApp(await post("/api/settings", { last_seen_version: cur }));
+}
+$("wn-close").onclick = () => $("whatsnew").classList.remove("show");
+$("whatsnew").onclick = (e) => { if (e.target === $("whatsnew")) $("whatsnew").classList.remove("show"); };
+$("changelog-btn").onclick = () => { $("modal").classList.remove("show"); showChangelog(); };
+
+// ------------------------------------------------------------------ first-run setup wizard
+const WIZ = ["welcome", "sim", "simbrief", "panel", "autostart", "done"];
 let tourStep = 0;
+const sel = (id, opts, val) => `<select id="${id}" class="wiz-input">${opts.map(([v, l]) => `<option value="${v}" ${v === val ? "selected" : ""}>${esc(t(l))}</option>`).join("")}</select>`;
+function wizStep(step) {
+  const info = appInfo || { settings: {} }, st = info.settings || {}, mp = info.msfs_panel || { sims: [] };
+  const sims = mp.sims || [];
+  switch (WIZ[step]) {
+    case "welcome": return ["🛬", t("Welcome to Flare"),
+      `<p>${t("Flare analyses every landing and takeoff you make, scores it and coaches you to get better. Let's get you set up — it takes a minute.")}</p>
+       <label class="wiz-row"><span>${t("Language")}</span>${sel("wiz-lang", [["auto", "Automatic (Windows language)"], ["en", "English"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"]], st.language || "auto")}</label>`];
+    case "sim": return ["🎮", t("Your simulator"),
+      `<p>${t("Flare can read Microsoft Flight Simulator and X-Plane. Leave it on automatic and it follows whichever you fly.")}</p>
+       <label class="wiz-row"><span>${t("Simulator")}</span>${sel("wiz-sim", [["auto", "Detect automatically"], ["msfs", "Microsoft Flight Simulator 2020 / 2024"], ["xplane", "X-Plane 12 / 11"]], st.simulator || "auto")}</label>
+       <div class="wiz-found">${sims.length ? sims.map((c) => `<div>✅ ${esc(c.sim)} ${t("found")}</div>`).join("") : `<div>${t("No MSFS installation found on this PC.")}</div>`}</div>
+       <label class="wiz-row" id="wiz-xp-row" style="${(st.simulator || "auto") === "msfs" ? "display:none" : ""}"><span>${t("X-Plane address")}</span>
+         <input id="wiz-xp" class="wiz-input" value="${esc(st.xplane_host || "127.0.0.1")}"></label>`];
+    case "simbrief": {
+      const f = info.flight, sb = info.simbrief_status || "idle";
+      return ["📋", t("Bring your SimBrief plan"),
+        `<p>${t("Add your SimBrief username so Flare can tag each landing with your flight and check you landed where — and on the runway — you planned. You can skip this.")}</p>
+         <div class="wiz-row"><input id="wiz-sb" class="wiz-input" style="flex:1" placeholder="${esc(t("SimBrief username or pilot ID"))}" value="${esc(st.simbrief_user || "")}">
+           <button class="btn primary" id="wiz-sb-go">${t("Import")}</button></div>
+         <div class="wiz-found" id="wiz-sb-msg">${sb === "fetching" ? t("Fetching your latest OFP from SimBrief…")
+           : sb.startsWith("error") ? `<span style="color:var(--bad)">${esc(sb.replace(/^error: /, ""))}</span>`
+           : f ? `✅ <b>${esc(f.flight || f.callsign || "")}</b> ${esc(f.origin)} → ${esc(f.destination)} · ${esc(f.aircraft_name || f.aircraft || "")}` : ""}</div>`];
+    }
+    case "panel": return ["🧭", t("See Flare inside the sim"),
+      `<p>${t("Install the in-sim panel to get a Flare button in the MSFS toolbar with live data and your last landing — great in VR. Restart MSFS after installing.")}</p>
+       <div class="wiz-list">${sims.length ? sims.map((c, i) => `<div class="wiz-row"><span><b>${esc(c.sim)}</b><br><small>${c.installed ? (c.up_to_date ? t("Installed ✓") : t("Update available")) : t("Not installed")}</small></span>
+         <button class="btn ${c.installed && c.up_to_date ? "" : "primary"}" data-wiz-install="${i}">${t(c.installed ? (c.up_to_date ? "Reinstall" : "Update") : "Install")}</button></div>`).join("")
+         : `<div class="wiz-found">${t("No MSFS installation found on this PC — you can skip this step.")}</div>`}</div>
+       <div class="wiz-found" id="wiz-panel-msg"></div>`];
+    case "autostart": {
+      const can = mp.can_autostart;
+      return ["⚡", t("Start automatically"),
+        `<p>${t("So you never forget to open it: Flare can start by itself, in the background.")}</p>
+         ${can ? `${sims.map((c, i) => `<label class="wiz-check"><input type="checkbox" data-wiz-auto="${i}" ${c.autostart ? "checked" : ""}> ${t("Start Flare when")} <b>${esc(c.sim)}</b> ${t("starts")}</label>`).join("")}
+         <label class="wiz-check"><input type="checkbox" id="wiz-win" ${mp.windows_autostart ? "checked" : ""}> ${t("Start Flare with Windows (minimised)")}</label>
+         <div class="wiz-found" id="wiz-auto-msg"></div>`
+         : `<div class="wiz-found">${t("Auto-start is available in the installed Flare.exe.")}</div>`}`];
+    }
+    case "done": {
+      const f = info.flight, panelOk = sims.some((c) => c.installed), auto = sims.some((c) => c.autostart) || mp.windows_autostart;
+      const row = (ok, txt) => `<div>${ok ? "✅" : "⚪"} ${t(txt)}</div>`;
+      return ["✈️", t("You're ready to fly"),
+        `<div class="wiz-found" style="text-align:left;display:inline-block">
+           ${row(true, "Simulator: " + ({ auto: "automatic", msfs: "MSFS", xplane: "X-Plane" }[st.simulator || "auto"]))}
+           ${row(!!f, f ? "SimBrief plan imported" : "No SimBrief plan (optional)")}
+           ${sims.length ? row(panelOk, panelOk ? "In-sim panel installed" : "In-sim panel not installed") : ""}
+           ${row(auto, auto ? "Starts automatically" : "Starts manually")}
+           ${row(!!info.runways, info.runways ? "Runway database loaded" : "Runway database downloading…")}</div>
+         <p style="margin-top:12px">${t("Each landing and takeoff gets its own analysis, replay and coaching, joined into whole flights. Earn badges, beat your personal bests and share your best landings.")}</p>`];
+    }
+  }
+}
 function showTour(step = 0) {
   tourStep = step;
-  const [icon, title0, body0] = TOUR[step];
-  const [title, body] = tTour(step, [title0, body0]);
-  $("tour-icon").textContent = icon; $("tour-title").textContent = title; $("tour-body").textContent = body;
-  $("tour-dots").innerHTML = TOUR.map((_, i) => `<i class="${i === step ? "on" : ""}"></i>`).join("");
+  const [icon, title, body] = wizStep(step);
+  $("tour-icon").textContent = icon; $("tour-title").textContent = title; $("tour-body").innerHTML = body;
+  $("tour-dots").innerHTML = WIZ.map((_, i) => `<i class="${i === step ? "on" : ""}"></i>`).join("");
   $("tour-back").style.display = step ? "" : "none";
-  $("tour-next").textContent = t(step === TOUR.length - 1 ? "Let's fly" : "Next");
+  $("tour-skip").style.display = step === WIZ.length - 1 ? "none" : "";
+  $("tour-skip").textContent = t(step ? "Skip this step" : "Skip setup");
+  $("tour-next").textContent = t(step === WIZ.length - 1 ? "Let's fly" : "Next");
   $("tour").classList.add("show");
+  wizWire(WIZ[step]);
+}
+function wizWire(name) {
+  const save = async (k, v) => { renderApp(await post("/api/settings", { [k]: v })); };
+  if (name === "welcome") $("wiz-lang").onchange = async () => {
+    await save("language", $("wiz-lang").value);
+    sessionStorage.setItem("flare-wizard-step", "1"); location.reload();      // re-render in the new language
+  };
+  if (name === "sim") {
+    $("wiz-sim").onchange = async () => { await save("simulator", $("wiz-sim").value); $("wiz-xp-row").style.display = $("wiz-sim").value === "msfs" ? "none" : ""; };
+    $("wiz-xp").onchange = () => save("xplane_host", $("wiz-xp").value.trim() || "127.0.0.1");
+  }
+  if (name === "simbrief") {
+    const go = async () => {
+      const u = $("wiz-sb").value.trim(); if (!u) return;
+      $("wiz-sb-msg").textContent = t("Fetching your latest OFP from SimBrief…");
+      await post("/api/settings", { simbrief_user: u });
+      await post("/api/simbrief/fetch");
+      for (let i = 0; i < 40; i++) {                    // wait for the import to finish
+        await new Promise((r) => setTimeout(r, 500));
+        const info = await (await fetch("/api/app")).json();
+        if (info.simbrief_status !== "fetching") { renderApp(info); break; }
+      }
+      showTour(tourStep);
+    };
+    $("wiz-sb-go").onclick = go;
+    $("wiz-sb").onkeydown = (e) => { if (e.key === "Enter") go(); };
+  }
+  if (name === "panel") $("tour-body").querySelectorAll("[data-wiz-install]").forEach((b) => b.onclick = async () => {
+    const c = appInfo.msfs_panel.sims[+b.dataset.wizInstall];
+    b.disabled = true;
+    const r = await post("/api/msfs-panel/install", { path: c.path });
+    if (r.error) { $("wiz-panel-msg").innerHTML = `<span style="color:var(--bad)">${esc(r.error)}</span>`; b.disabled = false; return; }
+    renderApp(r); showTour(tourStep);
+  });
+  if (name === "autostart") {
+    const report = (r) => { if (r.error) $("wiz-auto-msg").innerHTML = `<span style="color:var(--bad)">${esc(r.error)}</span>`; else renderApp(r); };
+    $("tour-body").querySelectorAll("[data-wiz-auto]").forEach((cb) => cb.onchange = async () => {
+      const c = appInfo.msfs_panel.sims[+cb.dataset.wizAuto];
+      report(await post("/api/autostart", { target: "msfs", path: c.path, enabled: cb.checked }));
+    });
+    const w = $("wiz-win"); if (w) w.onchange = async () => report(await post("/api/autostart", { target: "windows", enabled: w.checked }));
+  }
 }
 async function endTour() { $("tour").classList.remove("show"); renderApp(await post("/api/settings", { tour_done: true })); }
-$("tour-next").onclick = () => tourStep < TOUR.length - 1 ? showTour(tourStep + 1) : endTour();
+$("tour-next").onclick = () => tourStep < WIZ.length - 1 ? showTour(tourStep + 1) : endTour();
 $("tour-back").onclick = () => showTour(Math.max(0, tourStep - 1));
-$("tour-skip").onclick = endTour;
+$("tour-skip").onclick = () => tourStep === 0 ? endTour() : showTour(tourStep + 1);
 $("tour-again").onclick = () => { $("modal").classList.remove("show"); showTour(0); };
 
 // ------------------------------------------------------------------ shareable landing card
@@ -1862,7 +2008,10 @@ function connect() {
   showView("home");
   await loadApp();
   startTranslation(pickLanguage(appInfo && appInfo.settings && appInfo.settings.language));
-  if (appInfo && appInfo.settings && !appInfo.settings.tour_done) showTour(0);
+  const resume = sessionStorage.getItem("flare-wizard-step");
+  if (resume !== null) { sessionStorage.removeItem("flare-wizard-step"); showTour(+resume); }
+  else if (appInfo && appInfo.settings && !appInfo.settings.tour_done) showTour(0);
+  whatsNewAfterUpdate();
   await loadBadges();
   await loadLog();
   connect();

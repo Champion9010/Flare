@@ -95,6 +95,8 @@ def fetch_latest(username: str, timeout: float = 20, raw_path=None) -> dict:
             data = json.load(e)
         except Exception:
             raise ValueError(f"SimBrief returned HTTP {e.code}") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise ValueError("Couldn't reach SimBrief — check your internet connection or firewall.") from None
     if raw_path is not None:   # keep the raw OFP for troubleshooting field mapping
         try:
             raw_path.write_text(json.dumps(data), encoding="utf-8")

@@ -24,6 +24,12 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
 
 - **Auto-update:** Flare checks GitHub for new releases at start-up and every 6 hours. It downloads them in the background and verifies their SHA-256. New versions are installed when you restart Flare, or straight away if you click **Restart now**. It never restarts by itself mid-flight. You can turn this off in ⚙ Settings. Keep `Flare.exe` in a folder you can write to (e.g. Desktop or Documents, not Program Files) so it can replace itself.
 - **SimBrief:** enter your SimBrief username in ⚙ Settings and click **Import latest flight**. Each landing is then tagged with your flight number, route, aircraft and planned landing weight, and checked against the planned destination and runway (including diversions to the alternate). Re-import after generating a new OFP; Flare also re-imports automatically at start-up.
+- **Setup wizard and auto-start:** on first start, a short wizard helps you:
+  - pick your language and simulator;
+  - import your SimBrief flight;
+  - install the in-sim panel;
+  - choose to start Flare automatically with MSFS (through the sim's `exe.xml`, keeping other add-ons' entries) and/or with Windows.
+- **Changelog:** see [CHANGELOG.md](CHANGELOG.md). Flare shows "What's new" after each update, and the full history in Settings.
 - **X-Plane 12 and 11:** Flare reads X-Plane over its built-in UDP data protocol, so no plugin is needed. By default Flare listens for MSFS and X-Plane at the same time and uses whichever one is flying. For X-Plane on another PC, set its address in ⚙ Settings → Simulator. From the command line: `Flare.exe run --sim xplane --xplane 192.168.1.20`. The MSFS-only parts are the in-sim panel and the sim's own touchdown-rate value; for X-Plane, Flare measures the landing rate from vertical speed.
 - **Languages:** English, Deutsch, Français and Español. Flare follows your Windows language automatically, or you can pick one in ⚙ Settings → Language. Coaching tips, badges, the welcome tour, share cards and the in-sim panel are all translated.
 - **Stats and personal bests:** the 📈 Stats page shows your all-time bests (softest landing, best landing and departure, longest flight), your weekly trends (average score and landing rate) and a table per aircraft and per airport. A 🏅 pop-up appears when you set a new personal best.
@@ -74,9 +80,9 @@ Command-line options still work: `Flare.exe run --demo`, `--ui browser` (dashboa
 
 ## Releasing a new version
 
-Releases are automatic. Bump `version` in `pyproject.toml` (and `__version__` in `flare/__init__.py`) and merge to `main`. When the Windows build passes, CI creates the `v<version>` tag and release, attaches `Flare.exe`, and every running copy auto-updates. Pushes that don't change the version build and test without releasing.
-
-You can still publish a release by hand with a new tag; CI builds and attaches the exe either way.
+1. Bump `version` in `pyproject.toml` and `__version__` in `flare/__init__.py`.
+2. Add a section for the new version at the top of `CHANGELOG.md`. A test fails if it's missing.
+3. Merge to `main`. When the Windows build passes, CI creates the `v<version>` tag and release, uses the changelog section as the release notes, and attaches `Flare.exe`. Every running copy then auto-updates and shows "What's new".
 
 ## Install & run from source (Windows, with MSFS)
 

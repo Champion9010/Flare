@@ -14,12 +14,12 @@ def available() -> bool:
         return False
 
 
-def run_window(url: str, app, title: str = "Flare") -> None:
+def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> None:
     """Blocks on the GUI loop (must be called from the main thread)."""
     import webview
 
     main = webview.create_window(title, url, width=1400, height=900, min_size=(420, 500),
-                                 background_color="#061733", text_select=True)
+                                 background_color="#061733", text_select=True, minimized=minimized)
     overlay = {"w": None}
 
     def open_overlay():

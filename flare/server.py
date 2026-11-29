@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import urllib.parse
 import logging
 import os
 import re
@@ -332,6 +333,14 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json(engine.achievements.summary())
             if path == "/api/app":
                 return self._json(app.info() if app else {"version": __version__, "update": None})
+            if path == "/api/changelog":
+                from . import changelog
+                q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                entries = changelog.load()
+                since = q.get("since", [None])[0]
+                if since is not None:
+                    entries = changelog.since(entries, since, __version__)
+                return self._json({"current": __version__, "entries": entries})
             if path == "/api/bests":
                 from .insights import bests_summary
                 return self._json(bests_summary(logbook))
@@ -494,6 +503,13 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 if sys.platform == "win32":
                     os.startfile(str(folder))  # type: ignore[attr-defined]
                 return self._json({"ok": True})
+            if path == "/api/autostart":
+                try:
+                    data = json.loads(body or b"{}")
+                    app.set_autostart(data.get("target"), bool(data.get("enabled")), data.get("path"))
+                except (ValueError, OSError) as e:
+                    return self._json({"error": str(e), **app.info()}, 400)
+                return self._json(app.info())
             if path == "/api/overlay":
                 if app.open_overlay:
                     app.open_overlay()

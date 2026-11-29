@@ -299,7 +299,7 @@ def find_community_folders(candidates: Optional[list[tuple[str, Path]]] = None) 
         if key in seen or not community.is_dir():
             continue
         seen.add(key)
-        out.append({"sim": sim, "path": str(community)})
+        out.append({"sim": sim, "path": str(community), "cfg_dir": str(cfg.parent)})
     return out
 
 

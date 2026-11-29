@@ -8,6 +8,7 @@ root = Path(SPECPATH).parent
 datas = [
     (str(root / "flare" / "web"), "flare/web"),
     (str(root / "flare" / "data"), "flare/data"),
+    (str(root / "CHANGELOG.md"), "flare"),
 ]
 binaries = []
 hiddenimports = ["flare.sources.simconnect", "flare.sources.demo", "flare.gui"]

@@ -18,7 +18,7 @@ from .updater import Updater
 log = logging.getLogger(__name__)
 
 DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False,
-                    "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1"}
+                    "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": ""}
 
 
 class Settings:
@@ -89,10 +89,31 @@ class AppContext:
     def msfs_panel_info(self) -> dict:
         from . import msfs_panel
         sims = []
+        from . import autostart
         for c in self._communities():
             v = msfs_panel.installed_version(Path(c["path"]))
-            sims.append({**c, "installed": v, "up_to_date": v == __version__})
-        return {"sims": sims, "version": __version__}
+            auto = autostart.msfs_autostart_enabled(Path(c["cfg_dir"])) if c.get("cfg_dir") else False
+            sims.append({**c, "installed": v, "up_to_date": v == __version__, "autostart": auto})
+        return {"sims": sims, "version": __version__,
+                "windows_autostart": autostart.windows_autostart_enabled(),
+                "can_autostart": autostart.exe_path() is not None}
+
+    def set_autostart(self, target: str, enabled: bool, path: Optional[str] = None) -> None:
+        from . import autostart
+        exe = autostart.exe_path()
+        if exe is None:
+            raise ValueError("Auto-start works with the installed Flare.exe")
+        if target == "windows":
+            autostart.set_windows_autostart(exe, enabled)
+        elif target == "msfs":
+            sims = [c for c in self._communities() if c.get("cfg_dir") and (path is None or c["path"] == path)]
+            if not sims:
+                raise ValueError("MSFS installation not found")
+            for c in sims:
+                autostart.set_msfs_autostart(Path(c["cfg_dir"]), exe, enabled)
+        else:
+            raise ValueError("unknown target")
+        self.publish("app", self.info())
 
     def _known_community(self, path: Optional[str]) -> Path:
         for c in self._communities():
