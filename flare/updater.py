@@ -95,7 +95,7 @@ class Updater:
 
     def _read_pending(self) -> Optional[dict]:
         try:
-            p = json.loads(self.pending_file.read_text())
+            p = json.loads(self.pending_file.read_text(encoding="utf-8"))
             path = Path(p["path"])
             if path.is_file() and _sha256(path) == p["sha256"]:
                 return p
@@ -173,7 +173,7 @@ class Updater:
                 raise IOError("SHA-256 mismatch — download corrupted or tampered with")
             part.replace(dest)
             self.pending_file.write_text(json.dumps(
-                {"version": latest, "path": str(dest), "sha256": digest}))
+                {"version": latest, "path": str(dest), "sha256": digest}), encoding="utf-8")
         except Exception as e:
             log.warning("Update download failed: %s", e)
             part.unlink(missing_ok=True)

@@ -161,7 +161,7 @@ def cmd_selftest(a: argparse.Namespace) -> int:
              f"assets={(Path(__file__).parent / 'web' / 'assets' / 'wordmark.png').is_file()}"]
     out = "\n".join(lines) + "\n"
     if a.out:
-        Path(a.out).write_text(out)
+        Path(a.out).write_text(out, encoding="utf-8")
     else:
         print(out, end="")
     return 0

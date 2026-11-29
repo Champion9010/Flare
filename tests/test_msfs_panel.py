@@ -42,7 +42,7 @@ def test_flare_spb_fields_and_sizes():
 
 def test_build_package_layout(tmp_path):
     root = msfs_panel.build_package(tmp_path, "1.2.3", port=9001)
-    layout = json.loads((root / "layout.json").read_text())
+    layout = json.loads((root / "layout.json").read_text(encoding="utf-8"))
     paths = {c["path"] for c in layout["content"]}
     assert paths == {
         "html_ui/InGamePanels/FlarePanel/FlarePanel.html", "html_ui/InGamePanels/FlarePanel/FlarePanel.css",
@@ -51,10 +51,10 @@ def test_build_package_layout(tmp_path):
         "InGamePanels/flare-ingamepanel.spb"}
     for c in layout["content"]:
         assert (root / c["path"]).stat().st_size == c["size"]
-    man = json.loads((root / "manifest.json").read_text())
+    man = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     assert man["package_version"] == "1.2.3" and man["flare_port"] == 9001
-    assert "http://localhost:9001/" in (root / "html_ui/InGamePanels/FlarePanel/FlarePanel.js").read_text()
-    html = (root / "html_ui/InGamePanels/FlarePanel/FlarePanel.html").read_text()
+    assert "http://localhost:9001/" in (root / "html_ui/InGamePanels/FlarePanel/FlarePanel.js").read_text(encoding="utf-8")
+    html = (root / "html_ui/InGamePanels/FlarePanel/FlarePanel.html").read_text(encoding="utf-8")
     assert 'panel-id="PANEL_FLARE"' in html
     assert not (tmp_path / "flare-ingamepanel.tmp").exists()
 
@@ -63,7 +63,7 @@ def _fake_sim(tmp_path, name):
     packages = tmp_path / name / "Packages"
     (packages / "Community").mkdir(parents=True)
     cfg = tmp_path / name / "UserCfg.opt"
-    cfg.write_text(f'Version 1\n{{Graphics\n}}\nInstalledPackagesPath "{packages}"\n')
+    cfg.write_text(f'Version 1\n{{Graphics\n}}\nInstalledPackagesPath "{packages}"\n', encoding="utf-8")
     return name, cfg
 
 
@@ -86,9 +86,9 @@ def test_app_install_update_and_remove(tmp_path):
     assert st["installed"] == __version__ and st["up_to_date"]
     # simulate an older panel: refresh brings it up to date
     man = comm / "flare-ingamepanel" / "manifest.json"
-    m = json.loads(man.read_text())
+    m = json.loads(man.read_text(encoding="utf-8"))
     m["package_version"] = "0.0.1"
-    man.write_text(json.dumps(m))
+    man.write_text(json.dumps(m), encoding="utf-8")
     app.refresh_installed_panels()
     assert msfs_panel.installed_version(comm) == __version__
     with pytest.raises(ValueError):

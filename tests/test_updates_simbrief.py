@@ -215,4 +215,4 @@ def test_settings_validation(tmp_path):
     s = Settings(tmp_path / "s.json")
     s.update({"auto_update": "yes", "evil": 1, "simbrief_user": "abc"})
     assert s.get("auto_update") is True and "evil" not in s.data and s.get("simbrief_user") == "abc"
-    assert json.loads(Path(tmp_path / "s.json").read_text())["simbrief_user"] == "abc"
+    assert json.loads(Path(tmp_path / "s.json").read_text(encoding="utf-8"))["simbrief_user"] == "abc"

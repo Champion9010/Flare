@@ -97,7 +97,7 @@ def test_backup_restore_roundtrip(tmp_path):
     db = home / "logbook.db"
     lb = Logbook(db)
     _land(lb, -150, 90)
-    (home / "settings.json").write_text('{"simbrief_user": "pilot42"}')
+    (home / "settings.json").write_text('{"simbrief_user": "pilot42"}', encoding="utf-8")
     data = make_backup(home, db)
     assert validate_backup(data) == {"landings": 1, "departures": 0, "flights": 0}
     # more flying after the backup, then restore it

@@ -250,7 +250,7 @@ def build_package(dest: Path, version: str, port: int = 8765) -> Path:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
         content.append({"path": rel, "size": len(data), "date": now})
-    (tmp / "layout.json").write_text(json.dumps({"content": content}, indent=2))
+    (tmp / "layout.json").write_text(json.dumps({"content": content}, indent=2), encoding="utf-8")
     total = sum(c["size"] for c in content)
     manifest = {
         "dependencies": [],
@@ -264,7 +264,7 @@ def build_package(dest: Path, version: str, port: int = 8765) -> Path:
         "total_package_size": f"{total:020d}",
         "flare_port": port,
     }
-    (tmp / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    (tmp / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     if root.exists():
         shutil.rmtree(root)
     tmp.rename(root)
@@ -305,7 +305,7 @@ def find_community_folders(candidates: Optional[list[tuple[str, Path]]] = None) 
 
 def installed_version(community: Path) -> Optional[str]:
     try:
-        return json.loads((Path(community) / PACKAGE / "manifest.json").read_text())["package_version"]
+        return json.loads((Path(community) / PACKAGE / "manifest.json").read_text(encoding="utf-8"))["package_version"]
     except Exception:
         return None
 

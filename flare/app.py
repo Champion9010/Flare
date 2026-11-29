@@ -26,7 +26,7 @@ class Settings:
         self.path = Path(path)
         self.data = dict(DEFAULT_SETTINGS)
         try:
-            self.data.update(json.loads(self.path.read_text()))
+            self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
         except Exception:
             pass
 
@@ -38,7 +38,7 @@ class Settings:
             if k in DEFAULT_SETTINGS and isinstance(v, type(DEFAULT_SETTINGS[k])):
                 self.data[k] = v
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data, indent=2))
+        self.path.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
         return dict(self.data)
 
 
@@ -55,7 +55,7 @@ class AppContext:
         self.simbrief_status = "idle"
         self.flight: Optional[dict] = None
         try:
-            self.flight = json.loads((home / "simbrief.json").read_text())
+            self.flight = json.loads((home / "simbrief.json").read_text(encoding="utf-8"))
         except Exception:
             pass
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
@@ -121,7 +121,7 @@ class AppContext:
         for c in self._communities():
             p = Path(c["path"])
             try:
-                man = json.loads((p / msfs_panel.PACKAGE / "manifest.json").read_text())
+                man = json.loads((p / msfs_panel.PACKAGE / "manifest.json").read_text(encoding="utf-8"))
             except Exception:
                 continue
             if man.get("package_version") != __version__ or man.get("flare_port") != self.port:
@@ -161,7 +161,7 @@ class AppContext:
             self.publish("app", self.info())
             try:
                 self.flight = fetch_latest(self.settings.get("simbrief_user"), raw_path=self.home / "simbrief_raw.json")
-                (self.home / "simbrief.json").write_text(json.dumps(self.flight))
+                (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
                 self.simbrief_status = "done"
                 log.info("SimBrief flight imported: %s %s-%s", self.flight["flight"],
                          self.flight["origin"], self.flight["destination"])

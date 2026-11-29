@@ -97,7 +97,7 @@ def fetch_latest(username: str, timeout: float = 20, raw_path=None) -> dict:
             raise ValueError(f"SimBrief returned HTTP {e.code}") from None
     if raw_path is not None:   # keep the raw OFP for troubleshooting field mapping
         try:
-            raw_path.write_text(json.dumps(data))
+            raw_path.write_text(json.dumps(data), encoding="utf-8")
         except OSError:
             pass
     return parse_ofp(data)
