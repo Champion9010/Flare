@@ -241,9 +241,18 @@ def gate_and_taxi(end: RunwayEnd, sc: TakeoffScenario, hz: float = 30.0, t0: flo
 
 
 def with_fuel(samples: Iterator[Sample], rng: random.Random) -> Iterator[Sample]:
-    """Adds a fuel quantity that burns slowly on the ground and faster in the air."""
+    """Adds a fuel quantity that burns slowly on the ground and faster in the air, and simple weather
+    (visibility, temperature, QNH, sometimes rain and gusts)."""
     fuel, last_t = None, None
+    wx = {"visibility_m": 9999.0, "temp_c": 12.0, "qnh_hpa": 1013.0, "precip": 2, "gust": 0.0}
     for s in samples:
+        if last_t is None or s.t - last_t > 2.0:
+            wx = {"visibility_m": rng.choice([9999.0, 9999.0, 6000.0, 3500.0]), "temp_c": rng.uniform(-5, 28),
+                  "qnh_hpa": rng.uniform(995, 1030), "precip": rng.choice([2, 2, 2, 4]),
+                  "gust": rng.choice([0.0, 0.0, 8.0, 14.0])}
+        g = wx["gust"] * max(0.0, rng.gauss(0.3, 0.5)) if wx["gust"] else 0.0
+        s = replace(s, visibility_m=wx["visibility_m"], temp_c=wx["temp_c"], qnh_hpa=wx["qnh_hpa"],
+                    precip=wx["precip"], in_cloud=False, wind_kt=s.wind_kt + g)
         if fuel is None or (last_t is not None and s.t - last_t > 2.0 and s.on_ground and s.gs_kt == 0):
             fuel = fuel if fuel is not None and fuel > 9000 else rng.uniform(15000, 22000)
         elif last_t is not None and s.t > last_t:

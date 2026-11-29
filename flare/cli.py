@@ -73,6 +73,8 @@ def cmd_run(a: argparse.Namespace) -> int:
             return 2
         db_path = a.db or HOME / "logbook.db"
 
+    from .insights import apply_pending_restore
+    apply_pending_restore(HOME, Path(db_path))
     logbook = Logbook(db_path)
     hub = Hub()
     detector = LandingDetector(runways=runways)

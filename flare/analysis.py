@@ -412,6 +412,11 @@ def analyze(samples: Sequence[Sample], td_idx: int,
                 report["runway"]["threshold_crossing_height_ft"] = round(h0 + f * (h1 - h0))
             prev = (al, s.alt_ft - td_alt)
 
+    try:
+        from .insights import weather_at
+        report["weather"] = weather_at(samples, td_idx)
+    except Exception:
+        report["weather"] = None
     report["profile"] = _profile(samples, td_idx, rwy)
     report["score"] = score(report)
     return report

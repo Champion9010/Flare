@@ -50,6 +50,8 @@ BADGES: list[Badge] = [
     B("crosswind_15", "Crosswind Pro", "Land with 15+ kt of crosswind and score 80+", "🌬️", "Landing skill", "silver"),
     B("crosswind_25", "Crosswind Master", "Land with 25+ kt of crosswind, no bounce, 300 fpm or softer",
       "🌪️", "Landing skill", "platinum"),
+    B("gust_buster", "Gust Buster", "Land in gusts of 10+ kt over the mean wind and score 80+", "🌀", "Landing skill",
+      "gold"),
     B("tailwind", "Tailwind Tamer", "Land with 10+ kt of tailwind and score 75+", "💨", "Landing skill", "silver"),
     # ---- streaks
     B("butter_streak_3", "Butter Streak", "3 landings in a row at 150 fpm or softer", "🔥", "Streaks", "silver", 3),
@@ -152,6 +154,9 @@ class Tracker:
             hit.append("crosswind_15")
         if xw >= 25 and bounces == 0 and vs <= 300:
             hit.append("crosswind_25")
+        wx = r.get("weather") or {}
+        if (wx.get("gust_spread_kt") or 0) >= 10 and score >= 80:
+            hit.append("gust_buster")
         if hw <= -10 and score >= 75:
             hit.append("tailwind")
         if len(self.scores) >= 20:

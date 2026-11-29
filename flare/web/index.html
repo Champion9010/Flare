@@ -203,6 +203,23 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 .rp-ctl { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
 .rp-ctl input[type=range] { flex: 1; accent-color: var(--brand); }
 .rp-ctl select { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 8px; font: inherit; }
+#stats-view { display: none; grid-column: 1 / -1; padding: 24px; }
+body.view-stats #stats-view { display: block; }
+body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display: none; }
+.metar { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--panel2); border-radius: 8px; padding: 8px 10px;
+  font-size: 14px; letter-spacing: .03em; }
+.wxchips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.wxchips span { background: var(--panel2); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; font-size: 12px; }
+.pb { border: 1px solid var(--brand); background: color-mix(in srgb, var(--brand) 12%, var(--panel2)); }
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+@media (max-width: 900px) { .stats-grid { grid-template-columns: 1fr; } }
+.c-trend { height: 220px; }
+.besttbl td, .besttbl th { padding: 6px 8px; font-size: 13px; }
+.tour-sheet { max-width: 560px; text-align: center; }
+.tour-sheet .ti { font-size: 52px; margin: 6px 0 4px; }
+.tour-dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0; }
+.tour-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.tour-dots i.on { background: var(--brand); }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
 </style>
 </head>
@@ -211,6 +228,7 @@ body.view-badges #home, body.view-badges .rview { display: none; }
   <div class="brand" id="brand" title="Home"><img src="/assets/wordmark.png" alt="Flare"></div>
   <button class="hbtn" id="btn-home">⌂ Home</button>
   <button class="hbtn" id="btn-badges">🏆 Badges</button>
+  <button class="hbtn" id="btn-stats">📈 Stats</button>
   <span id="status" class="pill">Connecting…</span>
   <span id="phase" class="pill">—</span>
   <span id="flight-chip" class="flight-chip"></span>
@@ -231,6 +249,7 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 <main>
   <section class="card" id="home"></section>
   <section class="card" id="badges"></section>
+  <section class="card" id="stats-view"></section>
 
   <section class="card rview" id="report">
     <div class="rhead"><h2 id="r-title">Latest landing</h2>
@@ -279,6 +298,16 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 <div class="toast" id="toast"></div>
 <div id="btoast"></div>
 
+<div class="modal" id="tour"><div class="sheet tour-sheet" role="dialog" aria-labelledby="tour-title">
+  <div class="ti" id="tour-icon"></div>
+  <h2 id="tour-title" style="margin:0 0 8px"></h2>
+  <div id="tour-body" class="sub" style="font-size:14px;line-height:1.5"></div>
+  <div class="tour-dots" id="tour-dots"></div>
+  <div class="row" style="justify-content:center">
+    <button class="btn" id="tour-skip">Skip</button><button class="btn" id="tour-back">Back</button>
+    <button class="btn primary" id="tour-next">Next</button></div>
+</div></div>
+
 <div class="modal" id="replay"><div class="sheet replay-sheet" role="dialog" aria-labelledby="rp-title">
   <div class="flex"><h2 class="grow" id="rp-title">Replay</h2>
     <button class="btn" id="rp-zoom">Final 30 s</button><button class="btn" id="rp-close">Close</button></div>
@@ -317,6 +346,10 @@ body.view-badges #home, body.view-badges .rview { display: none; }
     <div id="sb-flight"></div>
   </section>
   <section>
+    <h3>Help</h3>
+    <div class="row"><button class="btn" id="tour-again">Show the welcome tour again</button></div>
+  </section>
+  <section>
     <h3>Aircraft class</h3>
     <div class="row"><select id="ac-profile" style="background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit">
       <option value="auto">Detect automatically</option><option value="ga">Light aircraft (GA)</option>
@@ -338,6 +371,13 @@ body.view-badges #home, body.view-badges .rview { display: none; }
       <button class="btn primary" id="up-install" style="display:none">Restart to update</button></div>
     <label class="row msg" style="cursor:pointer"><input type="checkbox" id="up-auto"> Download updates automatically
       (installed when you restart Flare — never mid-flight)</label>
+  </section>
+  <section>
+    <h3>Backup &amp; restore</h3>
+    <div class="row"><button class="btn" id="bk-save">Save backup</button><button class="btn" id="bk-open" style="display:none">Open folder</button>
+      <label class="btn" style="cursor:pointer">Restore from backup…<input type="file" id="bk-file" accept=".zip" style="display:none"></label>
+      <button class="btn primary" id="bk-restart" style="display:none">Restart now</button></div>
+    <div class="msg" id="bk-msg">Backs up your whole logbook (flights, landings, departures, badges) and settings to Documents\Flare Backups.</div>
   </section>
   <section id="rw-section">
     <h3>Runway database</h3>
@@ -445,6 +485,7 @@ function renderReport(r) {
   h += `<div class="section"><h3>Score breakdown</h3><div class="bars">${Object.entries(sc.breakdown).map(([k, v]) =>
     `<div class="bar"><span>${names[k] || k}</span><div class="track"><div class="fill" style="width:${100 * v.points / v.max}%;background:${scoreColor(100 * v.points / v.max)}"></div></div><span>${fmt(v.points, 1)}/${fmt(v.max)}</span></div>`).join("")}</div></div>`;
 
+  h += bestsSection(r) + weatherSection(r);
   h += earnedSection(r);
   $("r-body").innerHTML = h;
   drawCharts();
@@ -759,6 +800,7 @@ function renderDeparture(r) {
   const names = { centerline: "Centerline", rotation: "Rotation rate", liftoff_attitude: "Liftoff attitude", initial_climb: "Initial climb", gear: "Gear retraction" };
   h += `<div class="section"><h3>Score breakdown</h3><div class="bars">${Object.entries(sc.breakdown).map(([k, v]) =>
     `<div class="bar"><span>${names[k] || k}</span><div class="track"><div class="fill" style="width:${100 * v.points / v.max}%;background:${scoreColor(100 * v.points / v.max)}"></div></div><span>${fmt(v.points, 1)}/${fmt(v.max)}</span></div>`).join("")}</div></div>`;
+  h += bestsSection(r);
   h += earnedSection(r);
   $("r-body").innerHTML = h;
   drawCharts();
@@ -1106,8 +1148,10 @@ function showView(v) {
   document.body.classList.toggle("view-home", v === "home");
   document.body.classList.toggle("view-report", v === "report");
   document.body.classList.toggle("view-badges", v === "badges");
+  document.body.classList.toggle("view-stats", v === "stats");
   if (v === "report") requestAnimationFrame(drawCharts);
   else if (v === "badges") renderBadges();
+  else if (v === "stats") renderStatsView();
   else { selectedId = null; renderLog(); renderHome(); }
   window.scrollTo(0, 0);
 }
@@ -1117,6 +1161,7 @@ async function openLanding(id) {
   showView("report"); renderReport(r);
 }
 $("btn-home").onclick = () => showView("home");
+$("btn-stats").onclick = () => showView("stats");
 $("btn-badges").onclick = async () => { await loadBadges(); showView("badges"); };
 $("brand").onclick = () => showView("home");
 
@@ -1291,6 +1336,27 @@ function coachingSection(r) {
     <div class="gates">${tips.length ? tips.map((t) => `<div class="gate tip-${t.level}"><span style="flex:none">${TIP_ICON[t.level] || "💡"}</span><div>${esc(t.text)}</div></div>`).join("")
       : `<div class="gate"><span>✅</span><div>Nothing to improve on this one — well flown.</div></div>`}</div></div>`;
 }
+function weatherSection(r) {
+  const w = r.weather; if (!w) return "";
+  const chips = [w.gust_kt ? `🌀 gusting ${w.gust_kt} kt` : null, w.visibility_m !== null ? `👁 ${w.visibility_m >= 9999 ? "10 km+" : (w.visibility_m / 1000).toFixed(1) + " km"}` : null,
+    w.temp_c !== null ? `🌡 ${fmt(w.temp_c)}°C` : null, w.qnh_hpa ? `QNH ${w.qnh_hpa}` : null,
+    w.precip === "RA" ? "🌧 rain" : w.precip === "SN" ? "❄ snow" : null, w.in_cloud ? "☁ in cloud" : null].filter(Boolean);
+  return `<div class="section"><h3>Weather at touchdown</h3><div class="metar">${esc(w.metar)}</div>
+    ${chips.length ? `<div class="wxchips">${chips.map((c) => `<span>${esc(c)}</span>`).join("")}</div>` : ""}</div>`;
+}
+function bestsSection(r) {
+  const b = r.personal_bests || []; if (!b.length) return "";
+  return `<div class="section"><h3>Personal best!</h3><div class="gates">${b.map((x) =>
+    `<div class="gate pb"><span>🏅</span><div>New ${esc(x.what)}: <b>${esc(x.value)}</b> <span class="sub">(was ${esc(x.previous)})</span></div></div>`).join("")}</div></div>`;
+}
+function pbToast(r) {
+  (r.personal_bests || []).forEach((b, i) => setTimeout(() => {
+    const el = document.createElement("div");
+    el.className = "bt"; el.style.setProperty("--tier", "#ff7a00");
+    el.innerHTML = `<div class="bi">🏅</div><div><small>Personal best</small><b>New ${esc(b.what)}</b><div class="sub">${esc(b.value)} (was ${esc(b.previous)})</div></div>`;
+    $("btoast").appendChild(el); setTimeout(() => el.remove(), 9000);
+  }, 1500 + i * 900));
+}
 function earnedSection(r) {
   const list = r.badges_earned || [];
   if (!list.length) return "";
@@ -1452,6 +1518,110 @@ document.addEventListener("keydown", (e) => {
 });
 $("btn-replay").onclick = () => current && openReplay(current);
 window.addEventListener("resize", () => { if ($("replay").classList.contains("show")) rpDraw(); });
+
+// ------------------------------------------------------------------ stats: trends & personal bests
+async function renderStatsView() {
+  const [trends, bests] = await Promise.all([fetch("/api/trends").then((r) => r.json()), fetch("/api/bests").then((r) => r.json())]);
+  const o = bests.overall || {};
+  const card = (title, v, sub, onclick) => `<div class="tile" ${onclick ? `style="cursor:pointer" data-go="${onclick}"` : ""}><h3>${title}</h3>
+    <div style="font-size:26px;font-weight:800">${v}</div><div class="sub">${sub}</div></div>`;
+  const where = (x) => esc([x.airport, x.runway].filter(Boolean).join(" ") || "—") + ` · ${esc(x.aircraft || "")} · ${esc((x.created_at || "").slice(0, 10))}`;
+  const tbl = (rows, label) => rows.length ? `<table class="besttbl"><thead><tr><th>${label}</th><th>Landings</th><th>Softest</th><th>Average</th><th>Avg score</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.n}</td><td style="color:${vsColor(-r.softest)};font-weight:600">-${fmt(r.softest)}</td>
+      <td>-${fmt(r.avg_vs)}</td><td><b style="color:${scoreColor(r.avg_score)}">${fmt(r.avg_score)}</b></td></tr>`).join("")}</tbody></table>`
+    : `<div class="msg">Nothing yet.</div>`;
+  $("stats-view").innerHTML = `<div class="hello">Your stats</div><div class="hello-sub">Personal bests and how you're trending week by week.</div>
+    <div class="home-grid" style="grid-template-columns:repeat(4,1fr)">
+      ${o.softest ? card("Softest landing", `${fmt(o.softest.vs_fpm)} fpm`, where(o.softest), `landing:${o.softest.id}`) : card("Softest landing", "—", "No landings yet")}
+      ${o.best_landing ? card("Best landing", `${o.best_landing.grade} ${o.best_landing.score}`, where(o.best_landing), `landing:${o.best_landing.id}`) : ""}
+      ${o.best_departure ? card("Best departure", `${o.best_departure.grade} ${o.best_departure.score}`, where(o.best_departure), `departure:${o.best_departure.id}`) : ""}
+      ${o.longest_flight ? card("Longest flight", `${fmt(o.longest_flight.distance_nm)} nm`, `${esc(o.longest_flight.origin || "—")} → ${esc(o.longest_flight.destination || "—")}`, `flight:${o.longest_flight.id}`) : ""}
+    </div>
+    <div class="stats-grid">
+      <div class="tile"><h3>Average score per week</h3><canvas class="c-trend" id="tr-score"></canvas>
+        <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Landings</span><span><i style="background:var(--brand)"></i>Departures</span></div></div>
+      <div class="tile"><h3>Average landing rate per week (fpm)</h3><canvas class="c-trend" id="tr-vs"></canvas>
+        <div class="legend" style="margin-top:6px"><span><i style="background:var(--muted)"></i>Landings per week</span><span><i style="background:var(--good)"></i>Average rate</span></div></div>
+    </div>
+    <div class="stats-grid">
+      <div class="tile"><h3>By aircraft</h3>${tbl(bests.aircraft, "Aircraft")}</div>
+      <div class="tile"><h3>By airport</h3>${tbl(bests.airports, "Airport")}</div>
+    </div>`;
+  $("stats-view").querySelectorAll("[data-go]").forEach((el) => el.onclick = () => {
+    const [k, id] = el.dataset.go.split(":");
+    ({ landing: openLanding, departure: openDeparture, flight: openFlight })[k](+id);
+  });
+  drawTrends(trends);
+}
+function drawTrends(tr) {
+  const pad = { l: 40, r: 12, t: 10, b: 28 };
+  if (tr.length < 1) { noData($("tr-score"), "Fly a few more to see trends"); noData($("tr-vs"), "Fly a few more to see trends"); return; }
+  const xs = tr.map((w, i) => i);
+  const lab = (v) => Math.abs(v - Math.round(v)) < 1e-6 && tr[Math.round(v)] ? tr[Math.round(v)].week.slice(5) : "";
+  {
+    const { ctx, w, h } = setup($("tr-score"));
+    const { X, Y } = axes(ctx, w, h, pad, [-0.5, Math.max(0.5, tr.length - 0.5)], [0, 100], lab, (v) => `${v}`);
+    line(ctx, xs, tr.map((t) => t.avg_score), X, Y, css("--accent"), 2.5);
+    line(ctx, xs, tr.map((t) => t.avg_departure_score), X, Y, css("--brand"), 2.5);
+    tr.forEach((t, i) => { if (t.avg_score !== null) marker(ctx, X(i), Y(t.avg_score), css("--accent")); if (t.avg_departure_score !== null) marker(ctx, X(i), Y(t.avg_departure_score), css("--brand")); });
+  }
+  {
+    const { ctx, w, h } = setup($("tr-vs"));
+    const vmax = Math.max(300, ...tr.map((t) => t.avg_vs || 0)) * 1.15, nmax = Math.max(1, ...tr.map((t) => t.landings));
+    const { X, Y } = axes(ctx, w, h, pad, [-0.5, Math.max(0.5, tr.length - 0.5)], [0, vmax], lab, (v) => `${v}`);
+    const bw = Math.max(6, (X(1) - X(0)) * 0.5);
+    tr.forEach((t, i) => { const bh = (h - pad.t - pad.b) * t.landings / nmax * 0.6; ctx.fillStyle = css("--line"); ctx.fillRect(X(i) - bw / 2, h - pad.b - bh, bw, bh); });
+    line(ctx, xs, tr.map((t) => t.avg_vs), X, Y, css("--good"), 2.5);
+    tr.forEach((t, i) => t.avg_vs !== null && marker(ctx, X(i), Y(t.avg_vs), vsColor(-t.avg_vs)));
+  }
+}
+
+// ------------------------------------------------------------------ backup & restore
+$("bk-save").onclick = async () => {
+  $("bk-msg").textContent = "Saving backup…";
+  const r = await post("/api/backup/save");
+  $("bk-msg").textContent = r.path ? `Saved to ${r.path}` : (r.error || "Backup failed");
+  $("bk-open").style.display = r.can_open ? "" : "none";
+};
+$("bk-open").onclick = () => post("/api/backup/open-folder");
+$("bk-file").onchange = async () => {
+  const f = $("bk-file").files[0]; if (!f) return;
+  if (!confirm(`Restore your logbook from ${f.name}? Your current logbook is kept as a copy, and Flare restarts to finish.`)) { $("bk-file").value = ""; return; }
+  const buf = new Uint8Array(await f.arrayBuffer());
+  let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  const r = await post("/api/restore", { zip_b64: btoa(bin) });
+  $("bk-file").value = "";
+  if (r.error) { $("bk-msg").textContent = r.error; return; }
+  const c = r.counts || {};
+  $("bk-msg").textContent = `Backup ready to restore: ${c.flights ?? 0} flights, ${c.landings ?? 0} landings, ${c.departures ?? 0} departures. ` +
+    (r.can_restart ? "Restart Flare to finish." : "Close and reopen Flare to finish.");
+  $("bk-restart").style.display = r.can_restart ? "" : "none";
+};
+$("bk-restart").onclick = () => post("/api/restart");
+
+// ------------------------------------------------------------------ first-run tour
+const TOUR = [
+  ["🛬", "Welcome to Flare", "Flare analyses every landing and takeoff you make in Microsoft Flight Simulator, scores it, and coaches you to get better. Leave it running while you fly — everything is automatic."],
+  ["📋", "Bring your SimBrief plan", "Add your SimBrief username in ⚙ Settings and import your flight. Flare tags each landing with it and checks you landed where — and on the runway — you planned."],
+  ["🧭", "See it inside the sim", "In ⚙ Settings → In-sim panel, press Install, then restart MSFS. A Flare button appears in the toolbar with live data and your last landing — great in VR."],
+  ["✈️", "Flights, landings & departures", "Each takeoff and landing gets its own analysis, replay and coaching tips, and they're joined into whole flights in the logbook below."],
+  ["🏆", "Badges, bests & sharing", "Earn badges, set personal bests, watch your trends in 📈 Stats, and share any landing as an image with one click."],
+];
+let tourStep = 0;
+function showTour(step = 0) {
+  tourStep = step;
+  const [icon, title, body] = TOUR[step];
+  $("tour-icon").textContent = icon; $("tour-title").textContent = title; $("tour-body").textContent = body;
+  $("tour-dots").innerHTML = TOUR.map((_, i) => `<i class="${i === step ? "on" : ""}"></i>`).join("");
+  $("tour-back").style.display = step ? "" : "none";
+  $("tour-next").textContent = step === TOUR.length - 1 ? "Let's fly" : "Next";
+  $("tour").classList.add("show");
+}
+async function endTour() { $("tour").classList.remove("show"); renderApp(await post("/api/settings", { tour_done: true })); }
+$("tour-next").onclick = () => tourStep < TOUR.length - 1 ? showTour(tourStep + 1) : endTour();
+$("tour-back").onclick = () => showTour(Math.max(0, tourStep - 1));
+$("tour-skip").onclick = endTour;
+$("tour-again").onclick = () => { $("modal").classList.remove("show"); showTour(0); };
 
 // ------------------------------------------------------------------ shareable landing card
 function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
@@ -1646,9 +1816,9 @@ function connect() {
     $("l-wind").textContent = `${fmt(s.wind_dir_deg).padStart(3, "0")}/${fmt(s.wind_kt)}`;
   });
   es.addEventListener("touchdown", (e) => { const r = JSON.parse(e.data); toast(r); selectedId = null; showView("report"); renderReport(r); });
-  es.addEventListener("departure", (e) => { const r = JSON.parse(e.data); toastDeparture(r); selectedDep = r.id; selectedId = null;
+  es.addEventListener("departure", (e) => { const r = JSON.parse(e.data); toastDeparture(r); pbToast(r); selectedDep = r.id; selectedId = null;
     showView("report"); renderReport(r); loadLog(); });
-  es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); selectedId = r.id; showView("report"); renderReport(r); loadLog(); });
+  es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); pbToast(r); selectedId = r.id; showView("report"); renderReport(r); loadLog(); });
   es.addEventListener("app", (e) => renderApp(JSON.parse(e.data)));
   es.addEventListener("flight", (e) => {
     const r = JSON.parse(e.data);
@@ -1665,6 +1835,7 @@ function connect() {
 (async () => {
   showView("home");
   await loadApp();
+  if (appInfo && appInfo.settings && !appInfo.settings.tour_done) showTour(0);
   await loadBadges();
   await loadLog();
   connect();

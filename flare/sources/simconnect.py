@@ -46,6 +46,11 @@ SIMVARS: list[tuple[str, str, str]] = [
     ("td_bank_deg", "PLANE TOUCHDOWN BANK DEGREES", "degrees"),
     ("weight_lb", "TOTAL WEIGHT", "pounds"),
     ("fuel_lb", "FUEL TOTAL QUANTITY WEIGHT", "pounds"),
+    ("visibility_m", "AMBIENT VISIBILITY", "meters"),
+    ("temp_c", "AMBIENT TEMPERATURE", "celsius"),
+    ("qnh_hpa", "SEA LEVEL PRESSURE", "millibars"),
+    ("precip", "AMBIENT PRECIP STATE", "mask"),
+    ("in_cloud", "AMBIENT IN CLOUD", "bool"),
 ]
 TITLE_LEN = 256
 
@@ -188,5 +193,7 @@ class SimConnectSource:
                 flaps_pct=d.flaps_pct, beta_deg=d.beta_deg,
                 td_normal_fps=d.td_normal_fps, td_pitch_deg=-d.td_pitch_deg, td_bank_deg=-d.td_bank_deg,
                 weight_lb=d.weight_lb or None, fuel_lb=d.fuel_lb if d.fuel_lb > 0 else None,
+                visibility_m=d.visibility_m, temp_c=d.temp_c, qnh_hpa=d.qnh_hpa or None,
+                precip=int(d.precip), in_cloud=d.in_cloud > 0.5,
                 aircraft=self.title,
             )

@@ -24,6 +24,10 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
 
 - **Auto-update:** Flare checks GitHub for new releases at start-up and every 6 hours. It downloads them in the background and verifies their SHA-256. New versions are installed when you restart Flare, or straight away if you click **Restart now**. It never restarts by itself mid-flight. You can turn this off in ⚙ Settings. Keep `Flare.exe` in a folder you can write to (e.g. Desktop or Documents, not Program Files) so it can replace itself.
 - **SimBrief:** enter your SimBrief username in ⚙ Settings and click **Import latest flight**. Each landing is then tagged with your flight number, route, aircraft and planned landing weight, and checked against the planned destination and runway (including diversions to the alternate). Re-import after generating a new OFP; Flare also re-imports automatically at start-up.
+- **Stats and personal bests:** the 📈 Stats page shows your all-time bests (softest landing, best landing and departure, longest flight), your weekly trends (average score and landing rate) and a table per aircraft and per airport. A 🏅 pop-up appears when you set a new personal best.
+- **Weather at touchdown:** each landing shows the wind written like a weather report (METAR), with gusts measured over the last minute, plus visibility, temperature, QNH and precipitation. There's a new "Gust Buster" badge, and coaching for gusty days.
+- **Backup and restore:** in ⚙ Settings, back up your whole logbook and settings to `Documents\Flare Backups`, or restore from a backup. Your current logbook is kept as a copy.
+- **Welcome tour:** a short tour on first start; you can replay it from Settings.
 - **Replay:** **▶ Replay** on any landing or departure plays back the last minute and a half of the approach, or the whole takeoff roll and climb-out. You get:
   - **Two views:** a side view with the aircraft at its real pitch against the 3° glidepath, and a top-down view of the runway.
   - **Live readouts:** height, V/S, IAS, GS, pitch, bank and G.

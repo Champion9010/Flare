@@ -17,7 +17,8 @@ from .updater import Updater
 
 log = logging.getLogger(__name__)
 
-DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto"}
+DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False,
+                    "language": "auto"}
 
 
 class Settings:

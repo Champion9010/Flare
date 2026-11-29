@@ -33,6 +33,11 @@ class Sample:
     aircraft: str = ""
     weight_lb: Optional[float] = None    # total aircraft weight
     fuel_lb: Optional[float] = None      # total fuel on board
+    visibility_m: Optional[float] = None
+    temp_c: Optional[float] = None
+    qnh_hpa: Optional[float] = None
+    precip: Optional[int] = None         # MSFS precip state mask: 2 none, 4 rain, 8 snow
+    in_cloud: Optional[bool] = None
 
     def to_dict(self) -> dict:
         return asdict(self)

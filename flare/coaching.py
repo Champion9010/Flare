@@ -143,6 +143,11 @@ def landing_tips(r: dict, p: Profile) -> list[dict]:
             tips.append(_tip("warn", f"Unstable at {g['gate_ft']} ft: {'; '.join(g['violations']).lower()}. Be configured, "
                                      "on speed and on path by 1,000 ft, and go around if you're not stable by 500 ft."))
             break
+    wx = r.get("weather") or {}
+    if wx.get("gust_kt"):
+        tips.append(_tip("tip", f"Gusty: wind {wx['wind_kt']} kt gusting {wx['gust_kt']} kt. Add half the gust factor "
+                                f"(about {max(0, (wx['gust_kt'] - wx['wind_kt']) // 2)} kt) to your approach speed and keep "
+                                "small, quick corrections going."))
     if (t.get("headwind_kt") or 0) <= -10:
         tips.append(_tip("tip", f"You landed with a {abs(t['headwind_kt']):.0f} kt tailwind, which adds speed and float; "
                                 "the opposite runway may have been better."))

@@ -116,6 +116,15 @@ class Engine:
         log.info("Flight #%s logged: %s -> %s, %s min block, grade %s", rep["id"], rep.get("origin"),
                  rep.get("destination"), rep["times"]["block_min"], rep["score"]["grade"])
 
+    def _bests(self, kind: str, rep: dict) -> None:
+        try:
+            from .insights import personal_bests
+            rep["personal_bests"] = personal_bests(self.logbook, kind, rep)
+            if rep["personal_bests"]:
+                log.info("Personal best: %s", "; ".join(b["what"] for b in rep["personal_bests"]))
+        except Exception:
+            log.exception("Personal-best check failed")
+
     def _badges(self, kind: str, rep: dict) -> None:
         if self.achievements is None:
             return
@@ -151,6 +160,7 @@ class Engine:
                 log.exception("Couldn't save departure")
                 return
             self.last_report = rep
+            self._bests("departure", rep)
             self._badges("departure", rep)
             for fl in self.flights.on_departure(rep):
                 self._on_flight(fl)
@@ -164,12 +174,17 @@ class Engine:
                 log.exception("Couldn't save landing")
                 return
             self.last_report = rep
+            self._bests("landing", rep)
             self._badges("landing", rep)
             for fl in self.flights.on_landing(rep):
                 self._on_flight(fl)
             self.hub.publish("landing", rep)
             log.info("Landing #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
+
+
+def backup_dir() -> Path:
+    return Path(os.environ.get("FLARE_BACKUP_DIR", Path.home() / "Documents" / "Flare Backups"))
 
 
 def share_dir() -> Path:
@@ -309,6 +324,19 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json(engine.achievements.summary())
             if path == "/api/app":
                 return self._json(app.info() if app else {"version": __version__, "update": None})
+            if path == "/api/bests":
+                from .insights import bests_summary
+                return self._json(bests_summary(logbook))
+            if path == "/api/trends":
+                from .insights import weekly_trends
+                return self._json(weekly_trends(logbook))
+            if path == "/api/backup":
+                if not self._local():
+                    return self._json({"error": "forbidden"}, 403)
+                from .insights import make_backup
+                data = make_backup(Path(logbook.path).parent, Path(logbook.path))
+                name = f"flare-backup-{time.strftime('%Y%m%d-%H%M')}.zip"
+                return self._send(200, data, "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
             if path == "/api/flights":
                 return self._json(logbook.list_flights())
             if path == "/api/flights/stats":
@@ -360,6 +388,9 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._sse()
             self._json({"error": "not found"}, 404)
 
+        def _local(self) -> bool:
+            return self.client_address[0] in ("127.0.0.1", "::1")
+
         def _trusted(self) -> bool:
             # Mutating calls only from this PC, and only with a custom header (which
             # browsers won't send cross-site without a CORS preflight we never grant).
@@ -368,6 +399,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
         def do_POST(self):
             path = self.path.split("?", 1)[0]
             length = int(self.headers.get("Content-Length") or 0)
+            if length > 150_000_000:
+                return self._json({"error": "too large"}, 413)
             body = self.rfile.read(length) if length else b""
             if not self._trusted():
                 return self._json({"error": "forbidden"}, 403)
@@ -410,6 +443,37 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 except (ValueError, OSError) as e:
                     return self._json({"error": str(e), **app.info()}, 400)
                 return self._json(app.info())
+            if path == "/api/backup/save":
+                from .insights import make_backup
+                folder = backup_dir()
+                folder.mkdir(parents=True, exist_ok=True)
+                p = folder / f"flare-backup-{time.strftime('%Y%m%d-%H%M%S')}.zip"
+                p.write_bytes(make_backup(Path(logbook.path).parent, Path(logbook.path)))
+                return self._json({"path": str(p), "folder": str(folder), "can_open": sys.platform == "win32"})
+            if path == "/api/backup/open-folder":
+                folder = backup_dir()
+                folder.mkdir(parents=True, exist_ok=True)
+                if sys.platform == "win32":
+                    os.startfile(str(folder))  # type: ignore[attr-defined]
+                return self._json({"ok": True})
+            if path == "/api/restore":
+                from .insights import stage_restore
+                try:
+                    data = json.loads(body or b"{}")
+                    raw = base64.b64decode(data.get("zip_b64", ""), validate=True)
+                    counts = stage_restore(Path(logbook.path).parent, raw)
+                except (ValueError, OSError) as e:
+                    return self._json({"error": str(e)}, 400)
+                return self._json({"staged": True, "counts": counts, "can_restart": bool(app.updater.exe_path)})
+            if path == "/api/restart":
+                if not app.updater.exe_path:
+                    return self._json({"error": "Close and reopen Flare to finish."}, 400)
+                def go():
+                    time.sleep(0.5)
+                    app.updater._relaunch(app.updater.exe_path)
+                    app.quit()
+                threading.Thread(target=go, daemon=True).start()
+                return self._json({"ok": True})
             if path == "/api/share/save":
                 try:
                     data = json.loads(body or b"{}")

@@ -48,4 +48,8 @@ def run_window(url: str, app, title: str = "Flare") -> None:
     main.events.closed += on_main_closed
     app.open_overlay = open_overlay
     app.quit = quit_app
+    try:
+        webview.settings["ALLOW_DOWNLOADS"] = True
+    except Exception:
+        pass
     webview.start(private_mode=False, storage_path=str(app.home / "webview"))

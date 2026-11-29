@@ -97,6 +97,14 @@ class Logbook:
             return cur.rowcount > 0
 
     # ------------------------------------------------------------- departures
+    def query_one(self, sql: str, args=()) -> Optional[sqlite3.Row]:
+        with self._lock:
+            return self._db.execute(sql, args).fetchone()
+
+    def query_all(self, sql: str, args=()) -> list:
+        with self._lock:
+            return self._db.execute(sql, args).fetchall()
+
     # ---------------------------------------------------------------- flights
     def add_flight(self, rep: dict) -> int:
         with self._lock:
