@@ -67,6 +67,10 @@ def parse_ofp(ofp: dict) -> dict:
         "max_ldw": _num(_s(ofp, "weights", "max_ldw")),
         "planned_tow": _num(_s(ofp, "weights", "est_tow")),
         "max_tow": _num(_s(ofp, "weights", "max_tow")),
+        "plan_burn": _num(_s(ofp, "fuel", "enroute_burn")),
+        "plan_ramp": _num(_s(ofp, "fuel", "plan_ramp")),
+        "block_min": round(_num(_s(ofp, "times", "est_block")) / 60) if _num(_s(ofp, "times", "est_block")) else None,
+        "distance_nm": _num(_s(ofp, "general", "route_distance")) or _num(_s(ofp, "general", "air_distance")),
         "ete_min": round(ete / 60) if ete else None,
     }
     if not flight["origin"] or not flight["destination"]:
@@ -129,6 +133,26 @@ def _weights(ctx: dict, flight: dict, actual_lb, planned_key: str, max_key: str)
         ctx["weight_vs_plan"] = round(actual - flight[planned_key])
     if flight.get(max_key):
         ctx["overweight"] = actual > flight[max_key]
+
+
+def flight_context(flight: Optional[dict], rep: dict) -> Optional[dict]:
+    """Plan-vs-actual for a whole flight."""
+    if not flight:
+        return None
+    ctx = {k: flight.get(k) for k in ("flight", "callsign", "origin", "destination", "alternate", "aircraft",
+                                       "registration", "units", "id", "plan_burn", "block_min", "distance_nm")}
+    ctx["route_matches"] = (rep.get("origin") == flight.get("origin") or rep.get("origin") is None) and \
+        rep.get("destination") == flight.get("destination")
+    kg = (flight.get("units") or "kgs").lower().startswith("kg")
+    trip = (rep.get("fuel") or {}).get("trip_lb")
+    if trip:
+        ctx["actual_burn"] = round(trip / 2.20462) if kg else round(trip)
+        if flight.get("plan_burn"):
+            ctx["burn_vs_plan"] = round(ctx["actual_burn"] - flight["plan_burn"])
+    block = (rep.get("times") or {}).get("block_min")
+    if block is not None and flight.get("block_min"):
+        ctx["block_vs_plan_min"] = round(block - flight["block_min"])
+    return ctx
 
 
 def departure_context(flight: Optional[dict], report: dict) -> Optional[dict]:

@@ -150,6 +150,7 @@ def analyze_departure(samples: Sequence[Sample], lift_idx: int, runways: Optiona
             "wind_dir_deg": round(lift.wind_dir_deg), "wind_kt": round(lift.wind_kt, 1),
             "headwind_kt": round(head, 1), "crosswind_kt": round(cross, 1),
             "lat": lift.lat, "lon": lift.lon,
+            "fuel_lb": round(lift.fuel_lb) if lift.fuel_lb else None, "sim_t": lift.t,
         },
         "roll": {
             "distance_ft": round(dist), "time_s": round(lift.t - s0.t, 1),

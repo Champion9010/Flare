@@ -1,0 +1,226 @@
+"""Builds whole flights (gate to gate) from the sample stream plus departure and landing events.
+
+A flight starts when the aircraft begins to taxi (or at the departure, if taxi
+wasn't seen), runs through takeoff and landing, and ends at block-on: stopped on
+the ground for a while after a full-stop landing. A flight that starts in the
+air (spawned on approach) is still recorded, without departure data. Slewing in
+the air doesn't break a flight; a teleport on the ground ends it.
+"""
+from __future__ import annotations
+
+import logging
+import time
+from typing import Optional
+
+from .geo import haversine_ft
+from .models import Sample
+
+log = logging.getLogger(__name__)
+
+KT_TO_FTS = 1.68781
+STOP_GS_KT = 1.0
+BLOCK_ON_STILL_S = 15.0         # stopped this long after landing = block-on
+TAXI_START_GS_KT = 3.0
+TRACK_EVERY_S = 10.0
+GATE_STILL_S = 60.0             # stopped at least this long = parked at a gate/stand
+PARKED_S = 600.0
+
+
+def _grade(total: int) -> str:
+    return ("A+" if total >= 95 else "A" if total >= 88 else "B" if total >= 78 else
+            "C" if total >= 65 else "D" if total >= 50 else "F")
+
+
+class FlightBuilder:
+    def __init__(self):
+        self.flight: Optional[dict] = None
+        self.last: Optional[Sample] = None
+        self.still_since: Optional[float] = None
+        self.taxi_start: Optional[Sample] = None
+
+    # ------------------------------------------------------------------ samples
+    def feed(self, s: Sample) -> list[dict]:
+        """Returns finished flights (usually none)."""
+        out: list[dict] = []
+        last = self.last
+        if last is not None and s.t <= last.t:
+            if s.t < last.t - 1.0:                     # sim reset / new flight
+                out += self._end("reset")
+                self.taxi_start = self.still_since = None
+            else:
+                return out
+        elif last is not None:
+            dist = haversine_ft(last.lat, last.lon, s.lat, s.lon)
+            if dist > max(3000.0, (s.t - last.t) * 1200 * KT_TO_FTS):
+                if self.flight and not last.on_ground and not s.on_ground:
+                    self.flight["slewed"] = True       # slew/teleport in the air: keep the flight
+                else:
+                    out += self._end("teleport")
+                    self.taxi_start = self.still_since = None
+                self.last = s
+                return out
+        self.last = s
+
+        # ground movement bookkeeping (block-off / block-on)
+        if s.on_ground:
+            if s.gs_kt < STOP_GS_KT:
+                if self.still_since is None:
+                    self.still_since = s.t
+                if self.flight is None and s.t - self.still_since > PARKED_S:
+                    self.taxi_start = None             # parked again: the next move is a new block-off
+            elif s.gs_kt >= TAXI_START_GS_KT:
+                # block-off: first move after being parked (short holds at the runway don't reset it)
+                if self.flight is None and (self.taxi_start is None or
+                                            (self.still_since is not None and s.t - self.still_since >= GATE_STILL_S)):
+                    self.taxi_start = s
+                self.still_since = None
+        else:
+            self.still_since = None
+
+        f = self.flight
+        if f is not None:
+            prev = f.get("_prev")
+            if prev is not None and not s.on_ground and s.t > prev.t:
+                f["distance_flown_ft"] += (s.t - prev.t) * s.gs_kt * KT_TO_FTS
+            f["_prev"] = s
+            f["max_alt_ft"] = max(f["max_alt_ft"], s.alt_ft)
+            f["max_gs_kt"] = max(f["max_gs_kt"], s.gs_kt)
+            if s.t - f["_track_t"] >= TRACK_EVERY_S:
+                self._track(s)
+            if f.get("landing") and s.on_ground and self.still_since is not None and \
+                    s.t - self.still_since >= BLOCK_ON_STILL_S:
+                f["block_on"] = {**self._point(s), "t": self.still_since}   # when it stopped
+                out += self._end("block_on")
+        return out
+
+    # ------------------------------------------------------------------- events
+    def on_departure(self, rep: dict) -> list[dict]:
+        out: list[dict] = []
+        if self.flight is not None:
+            out += self._end("new_departure")
+        s = self.last
+        lift = rep.get("liftoff") or {}
+        start = self.taxi_start
+        f = self._new(start or s)
+        f["departure"] = rep
+        f["block_off"] = self._point(start) if start else None
+        f["takeoff"] = {"t": lift.get("sim_t", s.t if s else None), "fuel_lb": lift.get("fuel_lb"),
+                        "lat": lift.get("lat"), "lon": lift.get("lon"), "created_at": rep.get("created_at")}
+        if s is not None and lift.get("lat") is not None:
+            # the departure is reported at ~1,500 ft: count the climb so far
+            f["distance_flown_ft"] += haversine_ft(lift["lat"], lift["lon"], s.lat, s.lon)
+            f["track"].append([round(lift.get("sim_t", s.t), 1), round(lift["lat"], 5), round(lift["lon"], 5),
+                               None, None, lift.get("fuel_lb")])
+            self._track(s)
+        return out
+
+    def on_landing(self, rep: dict) -> list[dict]:
+        out: list[dict] = []
+        if self.flight is None:                        # spawned in the air: flight without a departure
+            self.flight = self._new(self.last)
+        f = self.flight
+        if rep.get("kind") == "touch_and_go":
+            f["touch_and_gos"] += 1
+            return out
+        if f.get("landing"):                           # landed again without taking off: close the old one
+            out += self._end("second_landing")
+            self.flight = self._new(self.last)
+            f = self.flight
+        s = self.last
+        t = rep.get("touchdown") or {}
+        f["landing"] = rep
+        f["touchdown"] = {"t": t.get("sim_t", s.t if s else None), "fuel_lb": t.get("fuel_lb"),
+                          "lat": t.get("lat"), "lon": t.get("lon"), "created_at": rep.get("created_at")}
+        return out
+
+    def flush(self) -> list[dict]:
+        """Finish whatever is in progress (e.g. on shutdown)."""
+        return self._end("flush")
+
+    # ---------------------------------------------------------------- internals
+    def _new(self, s: Optional[Sample]) -> dict:
+        f = {"created_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "aircraft": s.aircraft if s else "",
+             "departure": None, "landing": None, "block_off": None, "takeoff": None, "touchdown": None,
+             "block_on": None, "touch_and_gos": 0, "distance_flown_ft": 0.0, "slewed": False,
+             "max_alt_ft": s.alt_ft if s else 0.0, "max_gs_kt": 0.0, "track": [], "_track_t": -1e9, "_prev": None}
+        self.flight = f
+        if s:
+            self._track(s)
+        return f
+
+    def _track(self, s: Sample) -> None:
+        f = self.flight
+        f["_track_t"] = s.t
+        f["track"].append([round(s.t, 1), round(s.lat, 5), round(s.lon, 5), round(s.alt_ft), round(s.gs_kt),
+                           round(s.fuel_lb) if s.fuel_lb else None])
+
+    @staticmethod
+    def _point(s: Sample) -> dict:
+        return {"t": s.t, "fuel_lb": s.fuel_lb, "lat": s.lat, "lon": s.lon,
+                "created_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+
+    def _end(self, why: str) -> list[dict]:
+        f, self.flight = self.flight, None
+        self.taxi_start = None
+        if f is None:
+            return []
+        if f.get("landing") is None:
+            log.info("Flight discarded (%s): no landing", why)
+            return []
+        if f.get("block_on") is None and self.last is not None and self.last.on_ground:
+            f["block_on"] = self._point(self.last)
+        return [summarise(f)]
+
+
+def _mins(a: Optional[dict], b: Optional[dict]) -> Optional[float]:
+    if not a or not b or a.get("t") is None or b.get("t") is None:
+        return None
+    return round((b["t"] - a["t"]) / 60, 1)
+
+
+def _fuel(a: Optional[dict], b: Optional[dict]) -> Optional[float]:
+    if not a or not b or not a.get("fuel_lb") or not b.get("fuel_lb"):
+        return None
+    return round(a["fuel_lb"] - b["fuel_lb"])
+
+
+def summarise(f: dict) -> dict:
+    dep, land = f.get("departure"), f.get("landing")
+    first = f.get("block_off") or f.get("takeoff")
+    gc = None
+    if f.get("takeoff") and f.get("touchdown") and f["takeoff"].get("lat") is not None:
+        gc = haversine_ft(f["takeoff"]["lat"], f["takeoff"]["lon"], f["touchdown"]["lat"], f["touchdown"]["lon"]) / 6076.12
+    scores = []
+    if dep:
+        scores.append((0.4, dep["score"]["total"]))
+    if land:
+        scores.append((0.6, land["score"]["total"]))
+    total = round(sum(w * v for w, v in scores) / sum(w for w, _ in scores)) if scores else 0
+    origin = ((dep or {}).get("runway") or {}).get("airport")
+    dest = ((land or {}).get("runway") or {}).get("airport")
+    return {
+        "created_at": f["created_at"],
+        "aircraft": f.get("aircraft") or (land or dep or {}).get("aircraft", ""),
+        "origin": origin, "origin_rwy": ((dep or {}).get("runway") or {}).get("ident"),
+        "destination": dest, "destination_rwy": ((land or {}).get("runway") or {}).get("ident"),
+        "departure_id": (dep or {}).get("id"), "landing_id": (land or {}).get("id"),
+        "departure_score": (dep or {}).get("score", {}).get("total"),
+        "landing_score": (land or {}).get("score", {}).get("total"),
+        "landing_vs_fpm": (land or {}).get("touchdown", {}).get("vs_fpm"),
+        "air_start": dep is None,
+        "touch_and_gos": f["touch_and_gos"], "slewed": f["slewed"],
+        "times": {
+            "taxi_out_min": _mins(f.get("block_off"), f.get("takeoff")),
+            "air_min": _mins(f.get("takeoff"), f.get("touchdown")),
+            "taxi_in_min": _mins(f.get("touchdown"), f.get("block_on")),
+            "block_min": _mins(first, f.get("block_on") or f.get("touchdown")),
+        },
+        "distance": {"great_circle_nm": round(gc, 1) if gc is not None else None,
+                     "flown_nm": round(f["distance_flown_ft"] / 6076.12, 1)},
+        "max_alt_ft": round(f["max_alt_ft"]), "max_gs_kt": round(f["max_gs_kt"]),
+        "fuel": {"block_lb": _fuel(first, f.get("block_on") or f.get("touchdown")),
+                 "trip_lb": _fuel(f.get("takeoff"), f.get("touchdown")),
+                 "remaining_lb": round((f.get("block_on") or f.get("touchdown") or {}).get("fuel_lb") or 0) or None},
+        "track": f["track"],
+        "score": {"total": total, "grade": _grade(total)},
+    }

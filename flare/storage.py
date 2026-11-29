@@ -51,6 +51,10 @@ class Logbook:
             vs_fpm REAL, g_peak REAL, score INTEGER, grade TEXT, report TEXT)""")
         self._db.commit()
         self._init_departures()
+        self._db.execute("""CREATE TABLE IF NOT EXISTS flights (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT, origin TEXT, destination TEXT, flight_no TEXT,
+            aircraft TEXT, block_min REAL, air_min REAL, distance_nm REAL, fuel_lb REAL, score INTEGER, grade TEXT,
+            report TEXT)""")
         self._db.execute("""CREATE TABLE IF NOT EXISTS achievements (
             id TEXT PRIMARY KEY, unlocked_at TEXT, ev_type TEXT, ev_id INTEGER)""")
         self._db.commit()
@@ -93,6 +97,61 @@ class Logbook:
             return cur.rowcount > 0
 
     # ------------------------------------------------------------- departures
+    # ---------------------------------------------------------------- flights
+    def add_flight(self, rep: dict) -> int:
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT INTO flights (created_at, origin, destination, flight_no, aircraft, block_min, air_min,"
+                " distance_nm, fuel_lb, score, grade, report) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (rep["created_at"], rep.get("origin"), rep.get("destination"),
+                 (rep.get("flight") or {}).get("flight"), rep.get("aircraft"), rep["times"]["block_min"],
+                 rep["times"]["air_min"], rep["distance"]["flown_nm"], rep["fuel"]["block_lb"],
+                 rep["score"]["total"], rep["score"]["grade"], json.dumps(rep)))
+            self._db.commit()
+            rep["id"] = cur.lastrowid
+            return cur.lastrowid
+
+    def get_flight(self, fid: int) -> Optional[dict]:
+        with self._lock:
+            row = self._db.execute("SELECT id, report FROM flights WHERE id=?", (fid,)).fetchone()
+        if not row:
+            return None
+        r = json.loads(row["report"])
+        r["id"] = row["id"]
+        return r
+
+    def list_flights(self, limit: int = 500) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT id, created_at, origin, destination, flight_no, aircraft, block_min, air_min, distance_nm,"
+                " fuel_lb, score, grade FROM flights ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_flight(self, fid: int) -> bool:
+        with self._lock:
+            cur = self._db.execute("DELETE FROM flights WHERE id=?", (fid,))
+            self._db.commit()
+            return cur.rowcount > 0
+
+    def flight_stats(self) -> dict:
+        with self._lock:
+            r = self._db.execute(
+                "SELECT COUNT(*) n, SUM(block_min) block_min, SUM(air_min) air_min, SUM(distance_nm) distance_nm,"
+                " AVG(score) avg_score, MAX(score) best_score, COUNT(DISTINCT destination) airports FROM flights").fetchone()
+        return {k: (round(r[k], 1) if isinstance(r[k], float) else r[k]) for k in r.keys()}
+
+    def export_flights_csv(self) -> str:
+        fields = ["id", "created_at", "flight_no", "aircraft", "origin", "destination", "block_min", "air_min",
+                  "distance_nm", "fuel_lb", "score", "grade"]
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(fields)
+        with self._lock:
+            rows = self._db.execute(f"SELECT {', '.join(fields)} FROM flights ORDER BY id").fetchall()
+        for row in rows:
+            w.writerow([row[f] for f in fields])
+        return buf.getvalue()
+
     # ----------------------------------------------------------- achievements
     def list_achievements(self) -> list[dict]:
         with self._lock:

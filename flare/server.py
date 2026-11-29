@@ -68,6 +68,8 @@ class Engine:
         self.last_touchdown: Optional[dict] = None
         self.last_report: Optional[dict] = None   # newest touchdown/landing, for the in-sim panel
         self.achievements = None        # optional Achievements tracker
+        from .flights import FlightBuilder
+        self.flights = FlightBuilder()
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
 
@@ -86,6 +88,8 @@ class Engine:
                     self.last_sample = s
                     for ev, rep in self.detector.feed(s):
                         self._on_event(ev, rep)
+                    for fl in self.flights.feed(s):
+                        self._on_flight(fl)
                     now = time.monotonic()
                     if now >= next_pub:
                         next_pub = now + self.period
@@ -94,6 +98,22 @@ class Engine:
             except Exception:
                 log.exception("Data source failed; restarting in 5 s")
                 time.sleep(5)
+
+    def _on_flight(self, rep: dict) -> None:
+        rep["type"] = "flight"
+        if self.annotate:
+            try:
+                self.annotate(rep)
+            except Exception:
+                log.exception("annotate failed")
+        try:
+            self.logbook.add_flight(rep)
+        except Exception:
+            log.exception("Couldn't save flight")
+            return
+        self.hub.publish("flight", {k: v for k, v in rep.items() if k != "track"})
+        log.info("Flight #%s logged: %s -> %s, %s min block, grade %s", rep["id"], rep.get("origin"),
+                 rep.get("destination"), rep["times"]["block_min"], rep["score"]["grade"])
 
     def _badges(self, kind: str, rep: dict) -> None:
         if self.achievements is None:
@@ -124,6 +144,8 @@ class Engine:
                 return
             self.last_report = rep
             self._badges("departure", rep)
+            for fl in self.flights.on_departure(rep):
+                self._on_flight(fl)
             self.hub.publish("departure", rep)
             log.info("Departure #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
@@ -135,6 +157,8 @@ class Engine:
                 return
             self.last_report = rep
             self._badges("landing", rep)
+            for fl in self.flights.on_landing(rep):
+                self._on_flight(fl)
             self.hub.publish("landing", rep)
             log.info("Landing #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
@@ -271,6 +295,21 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json(engine.achievements.summary())
             if path == "/api/app":
                 return self._json(app.info() if app else {"version": __version__, "update": None})
+            if path == "/api/flights":
+                return self._json(logbook.list_flights())
+            if path == "/api/flights/stats":
+                return self._json(logbook.flight_stats())
+            if path == "/api/flights.csv":
+                return self._send(200, logbook.export_flights_csv().encode(), "text/csv",
+                                  {"Content-Disposition": 'attachment; filename="flights.csv"'})
+            if path.startswith("/api/flights/"):
+                tail = path.rsplit("/", 1)[1]
+                if tail == "latest":
+                    rows = logbook.list_flights(1)
+                    rep = logbook.get_flight(rows[0]["id"]) if rows else None
+                else:
+                    rep = logbook.get_flight(int(tail)) if tail.isdigit() else None
+                return self._json(rep) if rep else self._json({"error": "not found"}, 404)
             if path == "/api/departures.csv":
                 return self._send(200, logbook.export_departures_csv().encode(), "text/csv",
                                   {"Content-Disposition": 'attachment; filename="departures.csv"'})
@@ -382,6 +421,9 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
             tail = self.path.rsplit("/", 1)[1]
             if self.path.startswith("/api/landings/") and tail.isdigit():
                 ok = logbook.delete(int(tail))
+                return self._json({"deleted": ok}, 200 if ok else 404)
+            if self.path.startswith("/api/flights/") and tail.isdigit():
+                ok = logbook.delete_flight(int(tail))
                 return self._json({"deleted": ok}, 200 if ok else 404)
             if self.path.startswith("/api/departures/") and tail.isdigit():
                 ok = logbook.delete_departure(int(tail))

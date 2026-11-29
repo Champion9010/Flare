@@ -24,6 +24,15 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
 
 - **Auto-update:** Flare checks GitHub for new releases at start-up and every 6 hours. It downloads them in the background and verifies their SHA-256. New versions are installed when you restart Flare, or straight away if you click **Restart now**. It never restarts by itself mid-flight. You can turn this off in ⚙ Settings. Keep `Flare.exe` in a folder you can write to (e.g. Desktop or Documents, not Program Files) so it can replace itself.
 - **SimBrief:** enter your SimBrief username in ⚙ Settings and click **Import latest flight**. Each landing is then tagged with your flight number, route, aircraft and planned landing weight, and checked against the planned destination and runway (including diversions to the alternate). Re-import after generating a new OFP; Flare also re-imports automatically at start-up.
+- **Flights:** each departure is paired with its landing into one flight, from block-off to block-on. A flight shows:
+  - **Times:** taxi-out, air time, taxi-in and block time.
+  - **Distance:** flown and great-circle.
+  - **Altitude, speed and fuel:** cruise altitude, max ground speed, and fuel used and remaining.
+  - **Grade:** a combined flight grade (40% departure, 60% landing).
+  - **Charts:** altitude, speed and fuel, plus a route map.
+  - **SimBrief comparison:** route, trip burn and block time against the plan.
+
+  Spawning on approach still logs a flight, and slewing in the air doesn't break one. The logbook has a **Flights** tab with totals (block hours, distance, airports) and CSV export.
 - **Departures:** every takeoff is analysed and logged automatically, alongside your landings. You get:
   - **Runway and roll:** departure runway, intersection departures, ground-roll distance and time, runway remaining at liftoff, and centerline tracking.
   - **Rotation and liftoff:** Vr, liftoff speed and rotation rate (°/s). Pitch at liftoff is shown as a tail-strike check.

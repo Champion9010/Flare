@@ -215,6 +215,43 @@ def fly_departure(end: RunwayEnd, sc: TakeoffScenario, hz: float = 30.0, t0: flo
             return
 
 
+def gate_and_taxi(end: RunwayEnd, sc: TakeoffScenario, hz: float = 30.0, t0: float = 0.0,
+                  parked_s: float = 70.0, aircraft: str = "Demo Jet") -> Iterator[Sample]:
+    """Parked at a stand beside the runway, then a 15 kt taxi to the take-off position."""
+    dt = 1.0 / hz
+    elev = end.elevation_ft or 0.0
+    rlat, rlon = destination(end.lat, end.lon, end.heading, sc.start_ft)
+    glat, glon = destination(rlat, rlon, (end.heading + 90) % 360, 1200)
+    dist = 1200.0
+    gs_fts = 15 * KT
+    t, moved = t0, 0.0
+    hdg = (end.heading - 90) % 360
+    while True:
+        moving = t - t0 >= parked_s
+        if moving:
+            moved = min(dist, moved + gs_fts * dt)
+        lat, lon = destination(glat, glon, hdg, moved)
+        yield Sample(t=t, lat=lat, lon=lon, alt_ft=elev + 8, agl_ft=8, on_ground=True, vs_fpm=0,
+                     ias_kt=15 if moving else 0, gs_kt=15 if moving and moved < dist else 0, pitch_deg=0,
+                     bank_deg=0, heading_deg=hdg, track_deg=hdg, g_force=1.0, wind_dir_deg=sc.wind_dir,
+                     wind_kt=sc.wind_kt, gear_down=True, aircraft=aircraft, weight_lb=sc.weight_lb)
+        if moved >= dist:
+            return
+        t += dt
+
+
+def with_fuel(samples: Iterator[Sample], rng: random.Random) -> Iterator[Sample]:
+    """Adds a fuel quantity that burns slowly on the ground and faster in the air."""
+    fuel, last_t = None, None
+    for s in samples:
+        if fuel is None or (last_t is not None and s.t - last_t > 2.0 and s.on_ground and s.gs_kt == 0):
+            fuel = fuel if fuel is not None and fuel > 9000 else rng.uniform(15000, 22000)
+        elif last_t is not None and s.t > last_t:
+            fuel -= (0.7 if s.on_ground else 2.6) * (s.t - last_t)
+        last_t = s.t
+        yield replace(s, fuel_lb=round(fuel, 1))
+
+
 class DemoSource:
     """Endless stream of random landings at the bundled demo runways."""
     name = "demo"
@@ -229,24 +266,32 @@ class DemoSource:
         self.status = "Demo mode (synthetic flights)"
 
     def __iter__(self) -> Iterator[Sample]:
+        for s in with_fuel(self._flights(), self.rng):
+            yield self._pace(s)
+
+    def _flights(self) -> Iterator[Sample]:
+        """Gate, taxi, takeoff, climb; (slew to) final approach, landing, stop at the gate. Repeat."""
         t = 0.0
         while True:
             dep_end = self.rng.choice(self.runways.ends)
-            for s in fly_departure(dep_end, TakeoffScenario.random(self.rng, dep_end.heading),
-                                   hz=self.hz, t0=t, rng=self.rng):
+            tsc = TakeoffScenario.random(self.rng, dep_end.heading)
+            for s in gate_and_taxi(dep_end, tsc, hz=self.hz, t0=t):
                 t = s.t
-                yield self._pace(s)
-            t += 1.0          # the approach below starts elsewhere: a teleport, like a new flight
+                yield s
+            for s in fly_departure(dep_end, tsc, hz=self.hz, t0=t + 1.0 / self.hz, rng=self.rng):
+                t = s.t
+                yield s
+            t += 1.0          # the approach below starts elsewhere: an in-air slew, as in the sim
             end = self.rng.choice(self.runways.ends)
             sc = Scenario.random(self.rng, end.heading)
             last = None
             for s in fly(end, sc, hz=self.hz, t0=t, rng=self.rng):
                 last = s
-                yield self._pace(s)
-            # sit stopped for a few seconds, then "take off" (teleport resets the detector)
-            for _ in range(int(self.hz * 4)):
+                yield s
+            # parked at the gate (block-on), then the next flight starts at another airport
+            for _ in range(int(self.hz * 20)):
                 last = replace(last, t=last.t + 1.0 / self.hz)
-                yield self._pace(last)
+                yield last
             t = last.t + 1.0
 
     def _pace(self, s: Sample) -> Sample:
