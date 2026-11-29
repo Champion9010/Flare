@@ -29,7 +29,8 @@ def run_window(url: str, app, title: str = "Flare") -> None:
                 return
             except Exception:
                 overlay["w"] = None
-        w = webview.create_window("Flare overlay", url + "overlay?hold=1", width=460, height=230,
+        # Same compact view as the in-sim panel: live data plus the last landing.
+        w = webview.create_window("Flare overlay", url + "panel", width=380, height=350,
                                   on_top=True, resizable=True, background_color="#0d1117")
         w.events.closed += lambda: overlay.update(w=None)
         overlay["w"] = w

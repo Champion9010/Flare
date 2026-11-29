@@ -27,7 +27,7 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
 - **Home screen:** Flare opens to a Home screen instead of your previous landing. It shows your next SimBrief flight (or a prompt to import one), a ready check (sim connection, runway data, SimBrief, in-sim panel), your stats and recent landings. When you touch down it switches to the analysis automatically. Click **⌂ Home** or the Flare logo to go back.
 - **Share card:** the **Share** button on any landing makes a 1200×630 image of the landing, with the rate, grade, G, wind, touchdown distance, centerline and a runway strip. **Copy image** puts it on the clipboard to paste into Discord. **Save PNG** saves it to `Pictures\Flare`. **Copy text** gives a one-line summary.
 - **In-sim panel:** open ⚙ Settings → **In-sim panel** → **Install**, then restart MSFS. A Flare button appears in the MSFS toolbar. It shows live AGL, V/S, IAS and G, plus your last landing (rate, grade, G, wind, runway, touchdown distance and centerline). It works in VR and on a single monitor. The panel shows whatever Flare serves, so it updates along with Flare. It supports MSFS 2020 and 2024 (Microsoft Store and Steam).
-- **Overlay:** the **Overlay** button opens a small always-on-top touchdown window.
+- **Overlay:** the **Overlay** button opens a small always-on-top window with live data and your last landing. It shows the same view as the in-sim panel. For OBS, use `http://localhost:8765/overlay?bg=transparent`, which appears only on touchdown.
 - **Runway database:** downloaded automatically on first start. You can refresh it from Settings.
 
 Your logbook, settings and log file (`flare.log`) are kept in `%USERPROFILE%\.flare`.
