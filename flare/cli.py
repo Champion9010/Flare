@@ -80,6 +80,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     app = AppContext(HOME, updater, settings, detector=detector, runways_path=runways_path,
                      publish=hub.publish)
     engine.annotate = app.annotate
+    engine.profile_override = lambda: settings.get("aircraft_profile")
     try:
         from .achievements import Achievements
         engine.achievements = Achievements(logbook, publish=hub.publish)

@@ -68,6 +68,7 @@ class Engine:
         self.last_touchdown: Optional[dict] = None
         self.last_report: Optional[dict] = None   # newest touchdown/landing, for the in-sim panel
         self.achievements = None        # optional Achievements tracker
+        self.profile_override = lambda: None   # aircraft class chosen in Settings ("auto" = detect)
         from .flights import FlightBuilder
         self.flights = FlightBuilder()
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
@@ -130,6 +131,13 @@ class Engine:
                 self.annotate(rep)
             except Exception:
                 log.exception("annotate failed")
+        try:
+            from . import coaching
+            ov = self.profile_override()
+            ov = None if ov in (None, "", "auto") else ov
+            (coaching.apply_departure if ev == "departure" else coaching.apply_landing)(rep, ov)
+        except Exception:
+            log.exception("coaching failed")
         if ev == "touchdown":
             self.last_touchdown = rep
             self.last_report = rep
@@ -183,6 +191,12 @@ def save_share_image(data_url: str, name: str) -> dict:
     return {"path": str(path), "folder": str(folder), "can_open": sys.platform == "win32"}
 
 
+def _first_tip(rep: dict) -> Optional[str]:
+    tips = rep.get("coaching") or []
+    tip = next((t for t in tips if t["level"] != "good"), None) or (tips[0] if tips else None)
+    return tip["text"] if tip else None
+
+
 def departure_summary(rep: dict) -> dict:
     lo, rw, rot, cl, f = rep["liftoff"], rep.get("runway") or {}, rep["rotation"], rep["climb"], rep.get("flight") or {}
     return {
@@ -193,7 +207,7 @@ def departure_summary(rep: dict) -> dict:
         "pitch_at_liftoff_deg": rot["pitch_at_liftoff_deg"], "centerline_ft": rw.get("max_centerline_dev_ft"),
         "headwind_kt": lo["headwind_kt"], "crosswind_kt": lo["crosswind_kt"], "gear_up_s": cl["gear_up_s"],
         "plan": f"<b>{f.get('flight') or f.get('callsign') or ''}</b> {f.get('origin', '')}→{f.get('destination', '')}"
-        if f else None,
+        if f else None, "tip": _first_tip(rep),
     }
 
 
@@ -219,7 +233,7 @@ def panel_summary(rep: Optional[dict]) -> Optional[dict]:
         "score": score.get("total") if rep["kind"] != "preliminary" else None, "grade": score.get("grade"),
         "runway": f"{rw['airport']} {rw['ident']}" if rw else None,
         "td_distance_ft": rw.get("touchdown_distance_ft"), "centerline_ft": rw.get("centerline_offset_ft"),
-        "in_tdz": rw.get("in_tdz"), "plan": plan,
+        "in_tdz": rw.get("in_tdz"), "plan": plan, "tip": _first_tip(rep),
     }
 
 

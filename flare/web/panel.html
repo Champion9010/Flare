@@ -87,6 +87,7 @@ function render(d) {
   }
   h += '</div>';
   if (L.plan) h += '<div class="flight">' + L.plan + '</div>';
+  if (L.tip) h += '<div class="flight" style="color:#eaf2ff">💡 ' + esc(L.tip) + '</div>';
   if (L.kind === "preliminary") h += '<div class="flight">Rollout in progress…</div>';
   $("card").innerHTML = h;
   if (isNew) { $("card").className = ""; void $("card").offsetWidth; $("card").className = "flash"; }
@@ -104,6 +105,7 @@ function renderDeparture(L, isNew) {
     cell(L.headwind_kt < 0 ? "Tailwind" : "Headwind", num(Math.abs(L.headwind_kt)) + " kt", L.headwind_kt < -5 ? "warn" : "") +
     cell("Gear up", L.gear_up_s === null ? "—" : num(L.gear_up_s, 1) + " s") + '</div>';
   if (L.plan) h += '<div class="flight">' + L.plan + '</div>';
+  if (L.tip) h += '<div class="flight" style="color:#eaf2ff">💡 ' + esc(L.tip) + '</div>';
   $("card").innerHTML = h;
   if (isNew) { $("card").className = ""; void $("card").offsetWidth; $("card").className = "flash"; }
 }

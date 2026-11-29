@@ -187,6 +187,9 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 .tab { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 8px; padding: 4px 12px; cursor: pointer; font: inherit; font-size: 13px; }
 .tab:hover { color: var(--text); }
 .tab.sel { color: var(--text); border-color: var(--line); background: var(--panel2); }
+.gate.tip-warn { border-left: 3px solid var(--warn); }
+.gate.tip-good { border-left: 3px solid var(--good); }
+.gate.tip-tip { border-left: 3px solid var(--accent); }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
 </style>
 </head>
@@ -286,6 +289,15 @@ body.view-badges #home, body.view-badges .rview { display: none; }
     <div id="sb-flight"></div>
   </section>
   <section>
+    <h3>Aircraft class</h3>
+    <div class="row"><select id="ac-profile" style="background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit">
+      <option value="auto">Detect automatically</option><option value="ga">Light aircraft (GA)</option>
+      <option value="turboprop">Turboprop</option><option value="bizjet">Business jet</option>
+      <option value="narrowbody">Narrow-body airliner</option><option value="widebody">Wide-body airliner</option></select></div>
+    <div class="msg">Scores and coaching use targets for the class of aircraft (landing rate, flare height, rotation rate,
+      tail-strike pitch). Flare detects it from the aircraft and your SimBrief plan; override it here if it guesses wrong.</div>
+  </section>
+  <section>
     <h3>In-sim panel</h3>
     <div class="msg" style="margin:0 0 8px">Adds a Flare button to the MSFS toolbar, showing live data and your last landing inside the sim (works in VR).
       Restart MSFS after installing.</div>
@@ -346,6 +358,7 @@ function renderReport(r) {
       <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div>
   </div>
   ${flightLine(r)}
+  ${coachingSection(r)}
   <div class="grid">
     <div><small>Peak G</small><b>${fmt(t.g_peak, 2)}</b></div>
     <div><small>IAS / GS</small><b>${fmt(t.ias_kt)} / ${fmt(t.gs_kt)} kt</b></div>
@@ -686,6 +699,7 @@ function renderDeparture(r) {
         stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
       <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div></div>
   ${depPlanLine(r)}
+  ${coachingSection(r)}
   <div class="grid">
     <div><small>Vr (rotate)</small><b>${fmt(rot.vr_kt)} kt</b></div>
     <div><small>Liftoff speed</small><b>${fmt(lo.ias_kt)} kt</b></div>
@@ -1011,6 +1025,7 @@ function renderApp(info) {
   $("up-text").textContent = texts[u.status] || `Flare ${info.version}`;
   $("up-text").style.color = u.status === "error" ? "var(--bad)" : "";
   $("up-auto").checked = !!info.settings.auto_update;
+  $("ac-profile").value = info.settings.aircraft_profile || "auto";
   const canInstall = u.can_install && (u.status === "ready" || u.status === "available");
   $("up-install").style.display = canInstall ? "" : "none";
   $("up-install").textContent = u.status === "ready" ? "Restart to update" : "Download & restart";
@@ -1054,6 +1069,7 @@ $("sb-user").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sb-f
 $("up-check").onclick = async () => renderApp(await post("/api/update/check"));
 $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
+$("ac-profile").onchange = async () => renderApp(await post("/api/settings", { aircraft_profile: $("ac-profile").value }));
 $("rw-update").onclick = async () => renderApp(await post("/api/runways/update"));
 
 // ------------------------------------------------------------------ views: home & report
@@ -1237,6 +1253,15 @@ function badgeToast(list) {
     $("btoast").appendChild(el);
     setTimeout(() => el.remove(), 9000);
   }, 2500 + i * 900));
+}
+const TIP_ICON = { good: "✅", tip: "💡", warn: "⚠️" };
+function coachingSection(r) {
+  const tips = r.coaching || [];
+  const ac = r.aircraft_class;
+  if (!tips.length && !ac) return "";
+  return `<div class="section"><h3>Coaching${ac ? ` · ${esc(ac.label)}${ac.auto ? "" : " (set in Settings)"}` : ""}</h3>
+    <div class="gates">${tips.length ? tips.map((t) => `<div class="gate tip-${t.level}"><span style="flex:none">${TIP_ICON[t.level] || "💡"}</span><div>${esc(t.text)}</div></div>`).join("")
+      : `<div class="gate"><span>✅</span><div>Nothing to improve on this one — well flown.</div></div>`}</div></div>`;
 }
 function earnedSection(r) {
   const list = r.badges_earned || [];
