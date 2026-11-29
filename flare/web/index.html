@@ -281,6 +281,7 @@ body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map 
 .leaflet-popup-content { margin: 10px 12px; font-size: 13px; line-height: 1.4; }
 .leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 80%, transparent) !important; color: var(--muted) !important; }
 .leaflet-control-attribution a { color: var(--muted) !important; }
+.mbx-logo { font-weight: 800; letter-spacing: -.02em; color: var(--text) !important; margin-right: 4px; }
 .leaflet-bar a { background: var(--panel); color: var(--text); border-color: var(--line); }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
 </style>
@@ -333,7 +334,9 @@ body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map 
         <div class="map-h">Map style</div>
         <select id="map-style" class="wiz-input" style="width:100%">
           <option value="auto">Match the theme</option><option value="dark">Dark</option><option value="light">Light</option>
+          <option value="streets" class="mbx">Streets</option><option value="satellite" class="mbx">Satellite</option>
           <option value="osm">OpenStreetMap</option></select>
+        <div class="map-sub" id="map-tiles-msg"></div>
         <div class="map-h">Altitude</div>
         <div class="alt-legend"><span></span><div><small>0</small><small>10k</small><small>20k</small><small>30k</small><small>40k ft</small></div></div>
       </div>
@@ -456,6 +459,11 @@ body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map 
       <input type="text" id="xp-host" placeholder="X-Plane address" style="width:170px"></div>
     <div class="msg">X-Plane needs no plugin: Flare reads it over the network (UDP port 49000). For X-Plane on another PC, enter its address.
       Restart Flare after changing these.</div>
+  </section>
+  <section>
+    <h3>Map</h3>
+    <div class="row"><input type="text" id="mapbox-token" class="wiz-input" style="flex:1" placeholder="Mapbox access token (optional)"></div>
+    <div class="msg" id="mapbox-msg">Flare's map uses Mapbox. You can use your own free Mapbox public token (starts with pk.) instead of the built-in one.</div>
   </section>
   <section>
     <h3>Language</h3>
@@ -1219,6 +1227,11 @@ function renderApp(info) {
   $("ac-profile").value = info.settings.aircraft_profile || "auto";
   $("lang-select").value = info.settings.language || "auto";
   $("sim-select").value = info.settings.simulator || "auto";
+  if (document.activeElement !== $("mapbox-token")) $("mapbox-token").value = info.settings.mapbox_token || "";
+  const mi = info.map || {};
+  $("mapbox-msg").textContent = t(mi.own_token ? (mi.mapbox_token ? "Using your own Mapbox token." : "That doesn't look like a Mapbox public token (it should start with pk.).")
+    : mi.built_in ? "Using Flare's built-in Mapbox map. You can paste your own public token (starts with pk.) instead."
+    : "No Mapbox token yet — the map uses free OpenStreetMap-based tiles. Paste a Mapbox public token (starts with pk.) to switch.");
   if (document.activeElement !== $("xp-host")) $("xp-host").value = info.settings.xplane_host || "127.0.0.1";
   const canInstall = u.can_install && (u.status === "ready" || u.status === "available");
   $("up-install").style.display = canInstall ? "" : "none";
@@ -1263,6 +1276,7 @@ $("sb-user").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sb-f
 $("up-check").onclick = async () => renderApp(await post("/api/update/check"));
 $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
+$("mapbox-token").onchange = async () => { mapboxFailed = false; renderApp(await post("/api/settings", { mapbox_token: $("mapbox-token").value.trim() })); if (MAP.map) mapTiles(); };
 $("sim-select").onchange = async () => renderApp(await post("/api/settings", { simulator: $("sim-select").value }));
 $("xp-host").onchange = async () => renderApp(await post("/api/settings", { xplane_host: $("xp-host").value.trim() || "127.0.0.1" }));
 $("lang-select").onchange = async () => { await post("/api/settings", { language: $("lang-select").value }); location.reload(); };
@@ -1764,6 +1778,11 @@ function loadLeaflet() {
     const js = document.createElement("script"); js.src = "/vendor/leaflet/leaflet.js"; js.onload = res; js.onerror = rej; document.head.appendChild(js);
   });
 }
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const MAPBOX_ATTR = '<a href="https://www.mapbox.com/about/maps/" class="mbx-logo">mapbox</a> &copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> ' +
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> <a href="https://www.mapbox.com/map-feedback/" target="_blank"><b>Improve this map</b></a>';
+const MAPBOX_STYLES = { dark: "mapbox/dark-v11", light: "mapbox/light-v11", streets: "mapbox/streets-v12", satellite: "mapbox/satellite-streets-v12" };
+let mapboxFailed = false;
 const TILES = {
   dark: ["https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'],
   light: ["https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'],
@@ -1771,9 +1790,27 @@ const TILES = {
 };
 function mapTiles() {
   const st = ((appInfo && appInfo.settings) || {}).map_style || "auto";
-  const key = st === "auto" ? (isDark() ? "dark" : "light") : st;
+  let key = st === "auto" ? (isDark() ? "dark" : "light") : st;
+  const token = ((appInfo && appInfo.map) || {}).mapbox_token;
+  document.querySelectorAll("#map-style .mbx").forEach((o) => o.disabled = !token || mapboxFailed);
   if (MAP.tiles) MAP.map.removeLayer(MAP.tiles);
-  MAP.tiles = L.tileLayer(TILES[key][0], { attribution: TILES[key][1], maxZoom: 18, subdomains: "abcd", detectRetina: true }).addTo(MAP.map);
+  $("map-tiles-msg").textContent = "";
+  if (token && !mapboxFailed && MAPBOX_STYLES[key]) {
+    // Mapbox raster tiles (512px tiles, so zoomOffset -1)
+    MAP.tiles = L.tileLayer(`https://api.mapbox.com/styles/v1/${MAPBOX_STYLES[key]}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
+      { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 19 }).addTo(MAP.map);
+    let errors = 0, loaded = 0;
+    MAP.tiles.on("tileload", () => loaded++);
+    MAP.tiles.on("tileerror", () => {
+      if (++errors >= 6 && loaded === 0 && !mapboxFailed) {           // token rejected / no access: fall back
+        mapboxFailed = true; mapTiles();
+        $("map-tiles-msg").textContent = t("Mapbox didn't accept the map token — showing the free map instead.");
+      }
+    });
+  } else {
+    if (key === "streets" || key === "satellite") key = isDark() ? "dark" : "light";
+    MAP.tiles = L.tileLayer(TILES[key][0], { attribution: TILES[key][1], maxZoom: 18, subdomains: "abcd", detectRetina: true }).addTo(MAP.map);
+  }
   MAP.tiles.bringToBack();
 }
 // altitude colour scale, ground (green) to 40,000 ft+ (purple)

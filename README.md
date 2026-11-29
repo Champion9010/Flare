@@ -29,7 +29,9 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
   - any logged flight, with playback and departure and landing markers;
   - optional VATSIM, IVAO and POSCON traffic and online ATC sectors.
 
-  Map tiles are © OpenStreetMap contributors, © CARTO, and the ATC sector data comes from the VATSpy data project.
+  Maps come from **Mapbox** (Dark, Light, Streets and Satellite) when a token is available, otherwise from free CARTO/OpenStreetMap tiles. Map data is © OpenStreetMap contributors, and the ATC sector data comes from the VATSpy data project.
+
+  To build the Mapbox map into releases, create a free account at mapbox.com. Then add a **public** token (it starts with `pk.`) as a repository secret named `MAPBOX_TOKEN` (GitHub → Settings → Secrets and variables → Actions). Restrict the token's scopes to reading styles and tiles.
 - **Themes:** light and dark (neutral greys, or white), with Flare orange as the accent.
 - **Setup wizard and auto-start:** on first start, a short wizard helps you:
   - pick your language and simulator;

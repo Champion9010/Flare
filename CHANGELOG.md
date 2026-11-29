@@ -2,6 +2,15 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.15.0] - 2026-11-29
+
+### Added
+- **Mapbox maps**, the same map provider Volanta uses. There are Dark, Light, Streets and Satellite styles, with Mapbox and OpenStreetMap credits.
+- **Mapbox token:**
+  - the release build can include a Mapbox token, so the map works out of the box;
+  - users can paste their own public token in Settings → Map instead;
+  - without a token, or if Mapbox rejects it, Flare falls back to the free OpenStreetMap-based map automatically.
+
 ## [0.14.0] - 2026-11-29
 
 ### Added

@@ -57,6 +57,16 @@ jobs:
           (Get-Content pyproject.toml) -replace '^version = ".*"', "version = `"$v`"" | Set-Content pyproject.toml
           Get-Content flare/__init__.py
 
+      - name: Built-in Mapbox token (optional repository secret MAPBOX_TOKEN)
+        shell: pwsh
+        env:
+          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+        run: |
+          if ($env:MAPBOX_TOKEN) {
+            "MAPBOX_TOKEN = `"$($env:MAPBOX_TOKEN.Trim())`"" | Set-Content -Encoding utf8 flare/_build.py
+            "Mapbox token built in"
+          } else { "No MAPBOX_TOKEN secret: the map uses the free CARTO/OpenStreetMap tiles" }
+
       - name: Locate SimConnect.dll to bundle
         shell: pwsh
         run: |

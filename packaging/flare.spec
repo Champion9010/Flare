@@ -11,7 +11,7 @@ datas = [
     (str(root / "CHANGELOG.md"), "flare"),
 ]
 binaries = []
-hiddenimports = ["flare.sources.simconnect", "flare.sources.demo", "flare.gui"]
+hiddenimports = ["flare.sources.simconnect", "flare.sources.demo", "flare.gui", "flare._build"]
 
 dll = os.environ.get("FLARE_SIMCONNECT_DLL")
 if dll and Path(dll).is_file():

@@ -776,3 +776,22 @@ Object.assign(I18N.es, { "🗺 Map": "🗺 Mapa", "Live map": "Mapa en directo",
   "Altitude": "Altitud", "Elapsed": "Transcurrido", "Back to live": "Volver al directo", "🗺 Map & playback": "🗺 Mapa y reproducción",
   "pilots": "pilotos", "offline": "sin conexión", "The map couldn't load.": "No se pudo cargar el mapa.",
   "Theme: automatic": "Tema: automático", "Theme: light": "Tema: claro", "Theme: dark": "Tema: oscuro" });
+
+Object.assign(I18N.de, { "Map": "Karte", "Streets": "Straßen", "Satellite": "Satellit", "Mapbox access token (optional)": "Mapbox-Zugangstoken (optional)",
+  "Mapbox didn't accept the map token — showing the free map instead.": "Mapbox hat das Token nicht akzeptiert — es wird die freie Karte angezeigt.",
+  "Using your own Mapbox token.": "Dein eigenes Mapbox-Token wird verwendet.",
+  "Using Flare's built-in Mapbox map. You can paste your own public token (starts with pk.) instead.": "Flare nutzt seine eingebaute Mapbox-Karte. Du kannst stattdessen dein eigenes öffentliches Token (beginnt mit pk.) einfügen.",
+  "That doesn't look like a Mapbox public token (it should start with pk.).": "Das sieht nicht nach einem öffentlichen Mapbox-Token aus (es beginnt mit pk.).",
+  "No Mapbox token yet — the map uses free OpenStreetMap-based tiles. Paste a Mapbox public token (starts with pk.) to switch.": "Noch kein Mapbox-Token — die Karte nutzt freie OpenStreetMap-Kacheln. Füge ein öffentliches Mapbox-Token (beginnt mit pk.) ein, um zu wechseln." });
+Object.assign(I18N.fr, { "Map": "Carte", "Streets": "Rues", "Satellite": "Satellite", "Mapbox access token (optional)": "Jeton d'accès Mapbox (facultatif)",
+  "Mapbox didn't accept the map token — showing the free map instead.": "Mapbox a refusé le jeton — affichage de la carte gratuite.",
+  "Using your own Mapbox token.": "Votre propre jeton Mapbox est utilisé.",
+  "Using Flare's built-in Mapbox map. You can paste your own public token (starts with pk.) instead.": "Flare utilise sa carte Mapbox intégrée. Vous pouvez coller votre propre jeton public (commence par pk.).",
+  "That doesn't look like a Mapbox public token (it should start with pk.).": "Ce n'est pas un jeton public Mapbox (il doit commencer par pk.).",
+  "No Mapbox token yet — the map uses free OpenStreetMap-based tiles. Paste a Mapbox public token (starts with pk.) to switch.": "Pas encore de jeton Mapbox — la carte utilise des tuiles gratuites basées sur OpenStreetMap. Collez un jeton public Mapbox (commence par pk.) pour changer." });
+Object.assign(I18N.es, { "Map": "Mapa", "Streets": "Calles", "Satellite": "Satélite", "Mapbox access token (optional)": "Token de acceso de Mapbox (opcional)",
+  "Mapbox didn't accept the map token — showing the free map instead.": "Mapbox no aceptó el token — se muestra el mapa gratuito.",
+  "Using your own Mapbox token.": "Usando tu propio token de Mapbox.",
+  "Using Flare's built-in Mapbox map. You can paste your own public token (starts with pk.) instead.": "Flare usa su mapa de Mapbox integrado. Puedes pegar tu propio token público (empieza por pk.).",
+  "That doesn't look like a Mapbox public token (it should start with pk.).": "Eso no parece un token público de Mapbox (debe empezar por pk.).",
+  "No Mapbox token yet — the map uses free OpenStreetMap-based tiles. Paste a Mapbox public token (starts with pk.) to switch.": "Aún no hay token de Mapbox — el mapa usa teselas gratuitas basadas en OpenStreetMap. Pega un token público de Mapbox (empieza por pk.) para cambiar." });

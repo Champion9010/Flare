@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False,
                     "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": "",
-                    "theme": "auto", "map_style": "auto", "map_layers": ""}
+                    "theme": "auto", "map_style": "auto", "map_layers": "", "mapbox_token": ""}
 
 
 class Settings:
@@ -74,6 +74,7 @@ class AppContext:
             "can_overlay": self.open_overlay is not None,
             "can_update_runways": self.runways_path is not None,
             "flight": self.flight,
+            "map": self.map_info(),
             "simbrief_status": self.simbrief_status,
             "msfs_panel": self.msfs_panel_info(),
         }
@@ -152,6 +153,14 @@ class AppContext:
                     log.info("Updated in-sim panel in %s to %s", p, __version__)
                 except OSError as e:
                     log.warning("Couldn't update in-sim panel in %s: %s", p, e)
+
+    def map_info(self) -> dict:
+        """Mapbox public token: the user's own (Settings) or the one built into the release."""
+        from . import _build
+        own = (self.settings.get("mapbox_token") or "").strip()
+        token = own or _build.MAPBOX_TOKEN
+        return {"mapbox_token": token if token.startswith("pk.") else "", "own_token": bool(own),
+                "built_in": bool(_build.MAPBOX_TOKEN)}
 
     def annotate(self, report: dict) -> None:
         """Attach the imported SimBrief flight to a landing or departure report."""

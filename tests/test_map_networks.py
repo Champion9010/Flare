@@ -180,3 +180,17 @@ def test_live_and_vendor_endpoints(tmp_path):
             urllib.request.urlopen(base + "/vendor/leaflet/../../server.py")
     finally:
         srv.shutdown()
+
+
+def test_mapbox_token_choice(tmp_path, monkeypatch):
+    from flare import _build
+    from flare.app import AppContext, Settings
+    from flare.updater import Updater
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
+    assert app.map_info() == {"mapbox_token": "", "own_token": False, "built_in": False}       # free map
+    monkeypatch.setattr(_build, "MAPBOX_TOKEN", "pk.built.in")
+    assert app.map_info()["mapbox_token"] == "pk.built.in" and app.map_info()["built_in"]
+    app.settings.update({"mapbox_token": " pk.mine "})
+    assert app.map_info()["mapbox_token"] == "pk.mine" and app.map_info()["own_token"]        # user's own wins
+    app.settings.update({"mapbox_token": "sk.secret-token"})
+    assert app.map_info()["mapbox_token"] == ""                                               # never a secret token
