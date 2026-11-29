@@ -243,3 +243,15 @@ def test_ground_layout(tmp_path):
     assert g2.tile(x, y)["error"]
     with pytest.raises(ValueError):
         g.tile(5000, 1)
+
+
+def test_simbrief_empty_sections_are_lists():
+    """SimBrief sends [] for empty sections; that mustn't break the import."""
+    base = {"fetch": {"status": "Success"}, "origin": {"icao_code": "EGJJ", "pos_lat": "49.2", "pos_long": "-2.2"},
+            "destination": {"icao_code": "EGLL", "pos_lat": "51.47", "pos_long": "-0.46"}}
+    assert len(parse_ofp({**base, "navlog": []})["route_points"]) == 2
+    assert len(parse_ofp({**base, "navlog": {"fix": []}})["route_points"]) == 2
+    assert parse_ofp({**base, "navlog": {"fix": {"ident": "X", "pos_lat": "50", "pos_long": "-1"}}})["route_points"][1][0] == "X"
+    assert parse_ofp({**base, "general": [], "times": [], "weights": [], "aircraft": []})["origin"] == "EGJJ"
+    with pytest.raises(ValueError):
+        parse_ofp([])

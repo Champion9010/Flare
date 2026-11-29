@@ -29,6 +29,8 @@ def _num(v: str) -> Optional[float]:
 
 def parse_ofp(ofp: dict) -> dict:
     """Reduce SimBrief's large OFP JSON to the fields Flare uses."""
+    if not isinstance(ofp, dict):
+        raise ValueError("SimBrief sent an unexpected response")
     status = _s(ofp, "fetch", "status")
     if status and status.lower() != "success":
         raise ValueError(status)
@@ -87,11 +89,16 @@ def _route_points(ofp: dict) -> list:
         la, lo = _num(lat), _num(lon)
         if la is not None and lo is not None and (not pts or pts[-1][1:] != [la, lo]):
             pts.append([ident or "", la, lo])
-    o, d = ofp.get("origin") or {}, ofp.get("destination") or {}
+    def dct(v):                # SimBrief sends [] (not {}) for empty sections
+        return v if isinstance(v, dict) else {}
+    o, d = dct(ofp.get("origin")), dct(ofp.get("destination"))
     add(o.get("icao_code"), o.get("pos_lat"), o.get("pos_long"))
-    fixes = ((ofp.get("navlog") or {}).get("fix")) or []
+    navlog = ofp.get("navlog")
+    fixes = navlog.get("fix") if isinstance(navlog, dict) else navlog if isinstance(navlog, list) else []
     if isinstance(fixes, dict):
         fixes = [fixes]
+    if not isinstance(fixes, list):
+        fixes = []
     for f in fixes[:400]:
         if isinstance(f, dict):
             add(f.get("ident"), f.get("pos_lat"), f.get("pos_long"))

@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.18.1] - 2026-11-29
+
+### Fixed
+- Importing from SimBrief failed with "'list' object has no attribute 'get'" when parts of the flight plan were empty, for example a plan without a route list.
+
 ## [0.18.0] - 2026-11-29
 
 ### Added
