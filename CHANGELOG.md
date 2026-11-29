@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.17.3] - 2026-11-29
+
+### Changed
+- The Flare live service has a new address. Update to keep seeing Flare pilots on the map.
+
 ## [0.17.2] - 2026-11-29
 
 ### Added
