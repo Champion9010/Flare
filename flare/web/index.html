@@ -119,6 +119,34 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 /* views */
 body.view-home .rview { display: none; }
 body.view-report #home { display: none; }
+#badges { display: none; grid-column: 1 / -1; padding: 24px; }
+body.view-badges #badges { display: block; }
+body.view-badges #home, body.view-badges .rview { display: none; }
+.bprog { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; margin: 10px 0 4px; max-width: 420px; }
+.bprog div { height: 100%; background: linear-gradient(90deg, #cd7f32, #ffd700); }
+.bcat { margin-top: 22px; }
+.bcat h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.badge { position: relative; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 12px 64px; min-height: 64px; }
+.badge .bi { position: absolute; left: 10px; top: 10px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 22px; border: 3px solid var(--tier); background: var(--panel); }
+.badge b { display: block; font-size: 14px; }
+.badge .bd { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.badge .bm { font-size: 11px; color: var(--muted); margin-top: 6px; }
+.badge .bm a { color: var(--accent); cursor: pointer; }
+.badge.locked .bi { filter: grayscale(1); opacity: .45; border-color: var(--line); }
+.badge.locked b { color: var(--muted); }
+.badge .bp { height: 4px; background: var(--panel); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+.badge .bp div { height: 100%; background: var(--accent); }
+.bmini { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.bmini span { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; border: 2px solid var(--tier);
+  background: var(--panel); }
+#btoast { position: fixed; right: 16px; bottom: 16px; z-index: 25; display: grid; gap: 8px; }
+.bt { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--tier); border-radius: 12px; padding: 10px 14px 10px 10px;
+  display: flex; gap: 10px; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,.35); animation: bin .4s ease-out; max-width: 340px; }
+.bt .bi { font-size: 26px; }
+.bt small { color: var(--muted); display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+@keyframes bin { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
 .brand { cursor: pointer; }
 #home { grid-column: 1 / -1; padding: 24px; }
 .home-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-top: 16px; }
@@ -157,6 +185,7 @@ body.view-report #home { display: none; }
 <header>
   <div class="brand" id="brand" title="Home">FL<span>A</span>RE</div>
   <button class="hbtn" id="btn-home">⌂ Home</button>
+  <button class="hbtn" id="btn-badges">🏆 Badges</button>
   <span id="status" class="pill">Connecting…</span>
   <span id="phase" class="pill">—</span>
   <span id="flight-chip" class="flight-chip"></span>
@@ -176,6 +205,7 @@ body.view-report #home { display: none; }
 
 <main>
   <section class="card" id="home"></section>
+  <section class="card" id="badges"></section>
 
   <section class="card rview" id="report">
     <div class="rhead"><h2 id="r-title">Latest landing</h2>
@@ -221,6 +251,7 @@ body.view-report #home { display: none; }
 </main>
 
 <div class="toast" id="toast"></div>
+<div id="btoast"></div>
 
 <div class="modal" id="share"><div class="sheet share-sheet" role="dialog" aria-labelledby="share-title">
   <div class="flex"><h2 class="grow" id="share-title">Share landing</h2><button class="btn" id="share-close">Close</button></div>
@@ -362,6 +393,7 @@ function renderReport(r) {
   h += `<div class="section"><h3>Score breakdown</h3><div class="bars">${Object.entries(sc.breakdown).map(([k, v]) =>
     `<div class="bar"><span>${names[k] || k}</span><div class="track"><div class="fill" style="width:${100 * v.points / v.max}%;background:${scoreColor(100 * v.points / v.max)}"></div></div><span>${fmt(v.points, 1)}/${fmt(v.max)}</span></div>`).join("")}</div></div>`;
 
+  h += earnedSection(r);
   $("r-body").innerHTML = h;
   drawCharts();
 }
@@ -580,6 +612,7 @@ function renderDeparture(r) {
   const names = { centerline: "Centerline", rotation: "Rotation rate", liftoff_attitude: "Liftoff attitude", initial_climb: "Initial climb", gear: "Gear retraction" };
   h += `<div class="section"><h3>Score breakdown</h3><div class="bars">${Object.entries(sc.breakdown).map(([k, v]) =>
     `<div class="bar"><span>${names[k] || k}</span><div class="track"><div class="fill" style="width:${100 * v.points / v.max}%;background:${scoreColor(100 * v.points / v.max)}"></div></div><span>${fmt(v.points, 1)}/${fmt(v.max)}</span></div>`).join("")}</div></div>`;
+  h += earnedSection(r);
   $("r-body").innerHTML = h;
   drawCharts();
 }
@@ -888,7 +921,9 @@ let homeStats = null, simStatus = "";
 function showView(v) {
   document.body.classList.toggle("view-home", v === "home");
   document.body.classList.toggle("view-report", v === "report");
+  document.body.classList.toggle("view-badges", v === "badges");
   if (v === "report") requestAnimationFrame(drawCharts);
+  else if (v === "badges") renderBadges();
   else { selectedId = null; renderLog(); renderHome(); }
   window.scrollTo(0, 0);
 }
@@ -898,6 +933,7 @@ async function openLanding(id) {
   showView("report"); renderReport(r);
 }
 $("btn-home").onclick = () => showView("home");
+$("btn-badges").onclick = async () => { await loadBadges(); showView("badges"); };
 $("brand").onclick = () => showView("home");
 
 function greeting() {
@@ -982,7 +1018,7 @@ function renderHome() {
     <div class="hello-sub">${last ? "Ready for your next flight? Your last landing is below." : "Welcome to Flare — fly an approach and touch down to get your first landing analysis."}</div>
     <div class="home-grid">
       <div style="display:grid;gap:16px;align-content:start">${next}${lastTile}${depTile}</div>
-      <div style="display:grid;gap:16px;align-content:start">${ready}${stats}${rec}</div>
+      <div style="display:grid;gap:16px;align-content:start">${ready}${badgesTile()}${stats}${rec}</div>
     </div>`;
   $("home").querySelectorAll("[data-open]").forEach((b) => b.onclick = () => openLanding(+b.dataset.open));
   $("home").querySelectorAll("[data-opendep]").forEach((b) => b.onclick = () => openDeparture(+b.dataset.opendep));
@@ -992,8 +1028,73 @@ function renderHome() {
     await post("/api/settings", { simbrief_user: $("home-sb").value.trim() });
     renderApp(await post("/api/simbrief/fetch"));
   };
+  const hb = $("home-badges"); if (hb) hb.onclick = () => showView("badges");
   const hp = $("home-panel"); if (hp) hp.onclick = (e) => { e.preventDefault(); $("modal").classList.add("show"); };
   const hs = $("home-share"); if (hs) hs.onclick = async () => openShare(await (await fetch(`/api/landings/${hs.dataset.id}`)).json());
+}
+
+// ------------------------------------------------------------------ badges
+const TIER = { bronze: "#cd7f32", silver: "#c0c7d0", gold: "#ffd34d", platinum: "#8be9ff" };
+let badges = { earned: 0, total: 0, items: [] };
+async function loadBadges() {
+  try { badges = await (await fetch("/api/achievements")).json(); } catch (e) {}
+  renderHome();
+  if (document.body.classList.contains("view-badges")) renderBadges();
+}
+function badgeCard(b) {
+  const pct = b.target && !b.unlocked_at ? Math.round(100 * (b.progress || 0) / b.target) : null;
+  const src = b.ev_id ? ` · <a data-src="${b.ev_type}:${b.ev_id}">${b.ev_type === "departure" ? "departure" : "landing"} #${b.ev_id}</a>` : "";
+  return `<div class="badge ${b.unlocked_at ? "" : "locked"}" style="--tier:${TIER[b.tier]}" title="${esc(b.tier)}">
+    <div class="bi">${b.icon}</div><b>${esc(b.name)}</b><div class="bd">${esc(b.desc)}</div>
+    ${b.unlocked_at ? `<div class="bm">Earned ${esc(b.unlocked_at.replace("T", " ").slice(0, 16))}${src}</div>`
+      : pct !== null ? `<div class="bp"><div style="width:${pct}%"></div></div><div class="bm">${b.progress || 0} / ${b.target}</div>` : ""}
+  </div>`;
+}
+function renderBadges() {
+  const cats = [];
+  badges.items.forEach((b) => { if (!cats.includes(b.category)) cats.push(b.category); });
+  const pct = badges.total ? Math.round(100 * badges.earned / badges.total) : 0;
+  $("badges").innerHTML = `<div class="hello">Badges</div>
+    <div class="hello-sub">${badges.earned} of ${badges.total} earned — earned automatically from your landings and departures.</div>
+    <div class="bprog"><div style="width:${pct}%"></div></div>
+    ${cats.map((c) => {
+      const list = badges.items.filter((b) => b.category === c).sort((a, b) => (!!b.unlocked_at) - (!!a.unlocked_at));
+      return `<div class="bcat"><h3>${esc(c)} · ${list.filter((b) => b.unlocked_at).length}/${list.length}</h3>
+        <div class="bgrid">${list.map(badgeCard).join("")}</div></div>`;
+    }).join("")}`;
+  $("badges").querySelectorAll("[data-src]").forEach((a) => a.onclick = () => {
+    const [k, id] = a.dataset.src.split(":");
+    k === "departure" ? openDeparture(+id) : openLanding(+id);
+  });
+}
+function badgesTile() {
+  if (!badges.total) return "";
+  const earned = badges.items.filter((b) => b.unlocked_at).sort((a, b) => (b.unlocked_at > a.unlocked_at ? 1 : -1));
+  const next = badges.items.filter((b) => !b.unlocked_at && b.target)
+    .map((b) => ({ ...b, f: (b.progress || 0) / b.target })).sort((a, b) => b.f - a.f)[0];
+  return `<div class="tile"><h3>Badges</h3>
+    <div class="flex"><div class="grow"><b style="font-size:22px">${badges.earned}</b> <span class="sub">of ${badges.total} earned</span></div>
+      <button class="btn" id="home-badges">View all</button></div>
+    ${earned.length ? `<div class="bmini">${earned.slice(0, 8).map((b) => `<span style="--tier:${TIER[b.tier]}" title="${esc(b.name)} — ${esc(b.desc)}">${b.icon}</span>`).join("")}</div>`
+      : `<div class="msg" style="margin-top:6px">Land or take off to earn your first badge.</div>`}
+    ${next ? `<div class="msg" style="margin-top:10px">Next up: <b>${next.icon} ${esc(next.name)}</b> — ${next.progress || 0} / ${next.target}</div>` : ""}
+  </div>`;
+}
+function badgeToast(list) {
+  list.forEach((b, i) => setTimeout(() => {
+    const el = document.createElement("div");
+    el.className = "bt"; el.style.setProperty("--tier", TIER[b.tier]);
+    el.innerHTML = `<div class="bi">${b.icon}</div><div><small>Badge unlocked · ${esc(b.tier)}</small><b>${esc(b.name)}</b><div class="sub">${esc(b.desc)}</div></div>`;
+    el.onclick = async () => { await loadBadges(); showView("badges"); };
+    $("btoast").appendChild(el);
+    setTimeout(() => el.remove(), 9000);
+  }, 2500 + i * 900));
+}
+function earnedSection(r) {
+  const list = r.badges_earned || [];
+  if (!list.length) return "";
+  return `<div class="section"><h3>Badges earned</h3><div class="bmini">${list.map((b) =>
+    `<span style="--tier:${TIER[b.tier]};width:auto;border-radius:18px;padding:0 10px 0 6px;gap:6px;display:flex;font-size:13px">${b.icon} ${esc(b.name)}</span>`).join("")}</div></div>`;
 }
 
 // ------------------------------------------------------------------ shareable landing card
@@ -1184,6 +1285,7 @@ function connect() {
     showView("report"); renderReport(r); loadLog(); });
   es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); selectedId = r.id; showView("report"); renderReport(r); loadLog(); });
   es.addEventListener("app", (e) => renderApp(JSON.parse(e.data)));
+  es.addEventListener("achievement", (e) => { badgeToast(JSON.parse(e.data).badges); loadBadges(); });
   es.onopen = () => loadApp();
   es.onerror = () => { $("status").textContent = "Disconnected — retrying"; $("status").classList.remove("live"); };
 }
@@ -1191,6 +1293,7 @@ function connect() {
 (async () => {
   showView("home");
   await loadApp();
+  await loadBadges();
   await loadLog();
   connect();
 })();

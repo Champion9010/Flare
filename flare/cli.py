@@ -80,6 +80,11 @@ def cmd_run(a: argparse.Namespace) -> int:
     app = AppContext(HOME, updater, settings, detector=detector, runways_path=runways_path,
                      publish=hub.publish)
     engine.annotate = app.annotate
+    try:
+        from .achievements import Achievements
+        engine.achievements = Achievements(logbook, publish=hub.publish)
+    except Exception:
+        log.exception("Achievements unavailable")
     app.port = a.port
     try:
         srv = serve(engine, logbook, hub, a.host, a.port, app=app, retry_s=15)

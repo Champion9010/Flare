@@ -51,6 +51,9 @@ class Logbook:
             vs_fpm REAL, g_peak REAL, score INTEGER, grade TEXT, report TEXT)""")
         self._db.commit()
         self._init_departures()
+        self._db.execute("""CREATE TABLE IF NOT EXISTS achievements (
+            id TEXT PRIMARY KEY, unlocked_at TEXT, ev_type TEXT, ev_id INTEGER)""")
+        self._db.commit()
 
     def add(self, report: dict) -> int:
         rwy = report.get("runway") or {}
@@ -90,6 +93,31 @@ class Logbook:
             return cur.rowcount > 0
 
     # ------------------------------------------------------------- departures
+    # ----------------------------------------------------------- achievements
+    def list_achievements(self) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT id, unlocked_at, ev_type, ev_id FROM achievements").fetchall()
+        return [dict(r) for r in rows]
+
+    def add_achievement(self, row: dict) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR IGNORE INTO achievements (id, unlocked_at, ev_type, ev_id) VALUES (?,?,?,?)",
+                             (row["id"], row["unlocked_at"], row["ev_type"], row["ev_id"]))
+            self._db.commit()
+
+    def history_for_achievements(self):
+        """All landings and departures, oldest first, without the bulky chart data."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT 'landing' AS kind, id, created_at, json_remove(report, '$.profile') AS report FROM landings "
+                "WHERE kind != 'preliminary' UNION ALL "
+                "SELECT 'departure', id, created_at, json_remove(report, '$.profile') FROM departures "
+                "ORDER BY created_at, kind DESC, id").fetchall()
+        for r in rows:
+            rep = json.loads(r["report"])
+            rep["id"] = r["id"]
+            yield r["kind"], rep
+
     def _init_departures(self) -> None:
         self._db.execute("""CREATE TABLE IF NOT EXISTS departures (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

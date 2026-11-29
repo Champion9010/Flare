@@ -67,6 +67,7 @@ class Engine:
         self.last_sample: Optional[Sample] = None
         self.last_touchdown: Optional[dict] = None
         self.last_report: Optional[dict] = None   # newest touchdown/landing, for the in-sim panel
+        self.achievements = None        # optional Achievements tracker
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
 
@@ -94,6 +95,15 @@ class Engine:
                 log.exception("Data source failed; restarting in 5 s")
                 time.sleep(5)
 
+    def _badges(self, kind: str, rep: dict) -> None:
+        if self.achievements is None:
+            return
+        try:
+            new = self.achievements.record(kind, rep)
+            rep["badges_earned"] = new
+        except Exception:
+            log.exception("Achievement update failed")
+
     def _on_event(self, ev: str, rep: dict) -> None:
         if self.annotate:
             try:
@@ -113,6 +123,7 @@ class Engine:
                 log.exception("Couldn't save departure")
                 return
             self.last_report = rep
+            self._badges("departure", rep)
             self.hub.publish("departure", rep)
             log.info("Departure #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
@@ -123,6 +134,7 @@ class Engine:
                 log.exception("Couldn't save landing")
                 return
             self.last_report = rep
+            self._badges("landing", rep)
             self.hub.publish("landing", rep)
             log.info("Landing #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
@@ -244,6 +256,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                                    "runways": len(engine.detector.runways or [])})
             if path == "/api/landings":
                 return self._json(logbook.list())
+            if path == "/api/achievements":
+                if not engine.achievements:
+                    return self._json({"earned": 0, "total": 0, "items": []})
+                return self._json(engine.achievements.summary())
             if path == "/api/app":
                 return self._json(app.info() if app else {"version": __version__, "update": None})
             if path == "/api/departures.csv":
@@ -262,6 +278,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                         return self._json({"error": "No departures logged yet"}, 404)
                 else:
                     rep = logbook.get_departure(int(tail)) if tail.isdigit() else None
+                if rep and engine.achievements:
+                    rep["badges_earned"] = engine.achievements.for_report("departure", rep["id"])
                 return self._json(rep) if rep else self._json({"error": "not found"}, 404)
             if path.startswith("/api/landings/"):
                 tail = path.rsplit("/", 1)[1]
@@ -270,6 +288,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     rep = logbook.get(rows[0]["id"]) if rows else None
                 else:
                     rep = logbook.get(int(tail)) if tail.isdigit() else None
+                if rep and engine.achievements:
+                    rep["badges_earned"] = engine.achievements.for_report("landing", rep["id"])
                 return self._json(rep) if rep else self._json({"error": "not found"}, 404)
             if path == "/api/export.csv":
                 return self._send(200, logbook.export_csv().encode(), "text/csv",
