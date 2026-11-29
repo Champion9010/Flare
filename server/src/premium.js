@@ -9,7 +9,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const ICAO = /^[A-Z0-9]{3,4}$/;
 const PARTY_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 const MAX_CLOUD_FLIGHTS = 5000;
-const MAX_CLOUD_BYTES = 48 * 1024;
+const MAX_CLOUD_BYTES = 256 * 1024;
 const MAX_PARTY = 50;
 
 function hasColumn(sql, table, col) {
@@ -31,6 +31,7 @@ export function migrate(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS licences (lkey TEXT PRIMARY KEY, fid INTEGER, until INTEGER DEFAULT 0, checked INTEGER DEFAULT 0)`);
   sql.exec(`CREATE TABLE IF NOT EXISTS cloud_flights (fid INTEGER, uid TEXT, ended INTEGER, data TEXT, PRIMARY KEY (fid, uid))`);
   sql.exec(`CREATE TABLE IF NOT EXISTS parties (code TEXT PRIMARY KEY, owner INTEGER, name TEXT, created INTEGER)`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS saves (fid INTEGER, sid TEXT, created INTEGER, meta TEXT, data TEXT, PRIMARY KEY (fid, sid))`);
 }
 
 // ------------------------------------------------------------------ identity
@@ -314,6 +315,42 @@ export function cloudList(sql, fid, offset = 0, limit = 50, now = Date.now()) {
   const total = sql.exec("SELECT COUNT(*) AS c FROM cloud_flights WHERE fid = ?", fid).one().c;
   const items = sql.exec("SELECT uid, ended, data FROM cloud_flights WHERE fid = ? ORDER BY ended LIMIT ? OFFSET ?", fid, limit, offset).toArray();
   return { total, items };
+}
+
+// ------------------------------------------------------------------ cloud flight saves (crash recovery)
+const MAX_SAVES = 5, MAX_SAVE_BYTES = 950 * 1024, SID = /^\d{8}-\d{6}$/;
+
+export function savePut(sql, fid, sid, meta, data, now = Date.now()) {
+  if (!isPremium(user(sql, fid), now)) return { error: "premium required" };
+  if (!SID.test(String(sid)) || typeof data !== "string" || !data || data.length > MAX_SAVE_BYTES || !/^[A-Za-z0-9+/=]+$/.test(data)) {
+    return { error: "bad save" };
+  }
+  const m = JSON.stringify(meta && typeof meta === "object" ? meta : {}).slice(0, 4000);
+  sql.exec(`INSERT INTO saves (fid, sid, created, meta, data) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(fid, sid) DO UPDATE SET meta = excluded.meta, data = excluded.data`, fid, sid, now, m, data);
+  const old = sql.exec("SELECT sid FROM saves WHERE fid = ? ORDER BY sid DESC", fid).toArray().slice(MAX_SAVES);
+  for (const o of old) sql.exec("DELETE FROM saves WHERE fid = ? AND sid = ?", fid, o.sid);
+  return { ok: true };
+}
+
+export function saveList(sql, fid, now = Date.now()) {
+  if (!isPremium(user(sql, fid), now)) return { error: "premium required", saves: [] };
+  return { saves: sql.exec("SELECT sid, created, meta FROM saves WHERE fid = ? ORDER BY sid DESC", fid).toArray()
+    .map((r) => { let meta = {}; try { meta = JSON.parse(r.meta); } catch { /* ignore */ } return { sid: r.sid, created: r.created, meta }; }) };
+}
+
+export function saveGet(sql, fid, sid, now = Date.now()) {
+  if (!isPremium(user(sql, fid), now)) return { error: "premium required" };
+  const r = sql.exec("SELECT meta, data FROM saves WHERE fid = ? AND sid = ?", fid, String(sid)).toArray()[0];
+  if (!r) return { error: "That save isn't in the cloud any more" };
+  let meta = {};
+  try { meta = JSON.parse(r.meta); } catch { /* ignore */ }
+  return { meta, data: r.data };
+}
+
+export function saveDelete(sql, fid, sid) {
+  sql.exec("DELETE FROM saves WHERE fid = ? AND sid = ?", fid, String(sid));
+  return { ok: true };
 }
 
 // ------------------------------------------------------------------ flight parties

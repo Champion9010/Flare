@@ -244,6 +244,13 @@ body.view-lb #home, body.view-lb .rview, body.view-lb #badges, body.view-lb #sta
 .lb-me .stats small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
 .lb-empty { text-align: center; color: var(--muted); padding: 30px; }
 .prem { display: inline-flex; vertical-align: middle; flex: none; }
+.notes-text { width: 100%; min-height: 260px; margin-top: 12px; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 10px; padding: 12px; font: 14px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
+.save-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel2); margin-top: 8px; }
+.save-row b { display: block; } .save-row .sub { color: var(--muted); font-size: 12px; }
+.save-row .tag { font-size: 10px; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); margin-left: 4px; }
+.notice-toast { background: var(--panel); border: 1px solid var(--brand); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: 340px; }
 .vis-toggle { width: 100%; display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 7px 10px; border-radius: 9px;
   border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
 .vis-toggle i { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px #22c55e33; flex: none; }
@@ -385,6 +392,8 @@ body.view-map { overflow: hidden; }
   <span id="flight-chip" class="flight-chip"></span>
   <button class="hbtn" id="btn-overlay" style="display:none" title="Open a small always-on-top window with live data and your last landing">Overlay</button>
   <button class="pill private-pill" id="private-pill" title="Private mode: other Flare pilots can't see you. Click to become visible." style="display:none">🕶 Private</button>
+  <button class="hbtn" id="btn-saves" title="Flight saves: resume after a simulator crash">💾 Saves</button>
+  <button class="hbtn" id="btn-notes" title="Scratchpad notes for this flight">📝 Notes</button>
   <button class="hbtn" id="btn-settings" title="Settings, SimBrief and updates">⚙ Settings</button>
   <button class="hbtn" id="btn-theme" title="Theme: automatic / light / dark">🌓</button>
   <div class="live-tiles">
@@ -433,6 +442,7 @@ body.view-map { overflow: hidden; }
         <label class="mrow"><input type="checkbox" id="ml-plan" checked> SimBrief route</label>
         <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
         <label class="mrow"><input type="checkbox" id="ml-trails" checked> Traffic trails</label>
+        <label class="mrow"><input type="checkbox" id="ml-radar"> Weather radar</label>
         <div class="map-h">Online networks</div>
         <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"><i class="ndot" data-dot="flare"></i> <span>Flare pilots</span><b class="cnt" data-cnt="flare:pilots"></b></label>
         <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="pilots"><i class="ndot" data-dot="vatsim"></i> <span>VATSIM traffic</span><b class="cnt" data-cnt="vatsim:pilots"></b></label>
@@ -554,6 +564,16 @@ body.view-map { overflow: hidden; }
   <div class="msg" id="share-msg"></div>
 </div></div>
 
+<div class="modal" id="saves-modal"><div class="sheet" role="dialog" aria-labelledby="saves-title" style="max-width:680px">
+  <div class="flex"><h2 class="grow" id="saves-title">Flight saves</h2><button class="btn" id="saves-close">Close</button></div>
+  <div id="saves-body"><div class="msg">Loading…</div></div>
+</div></div>
+<div class="modal" id="notes-modal"><div class="sheet" role="dialog" aria-labelledby="notes-title">
+  <div class="flex"><h2 class="grow" id="notes-title">Flight notes</h2><button class="btn" id="notes-close">Close</button></div>
+  <textarea id="notes-text" class="notes-text" placeholder="Clearances, frequencies, gate, ATIS letter, anything…"></textarea>
+  <div class="msg" id="notes-msg">Saved as you type. When the flight is logged, these notes are kept with it and the pad is cleared.</div>
+</div></div>
+
 <div class="modal" id="modal"><div class="sheet" role="dialog" aria-labelledby="set-title">
   <div class="flex"><h2 class="grow" id="set-title">Settings</h2><button class="btn" id="set-close">Close</button></div>
   <section id="prem-section">
@@ -566,6 +586,12 @@ body.view-map { overflow: hidden; }
       <button class="btn primary" id="sb-fetch">Import latest flight</button></div>
     <div class="msg" id="sb-msg">Flare tags each landing with your planned flight and checks destination &amp; runway.</div>
     <div id="sb-flight"></div>
+  </section>
+  <section>
+    <h3>In flight</h3>
+    <label class="row"><input type="checkbox" id="pause-tod"> Pause the sim at top of descent (uses your SimBrief destination)</label>
+    <label class="row"><input type="checkbox" id="discord-on"> Show my flight on Discord</label>
+    <div class="msg" id="discord-msg"></div>
   </section>
   <section>
     <h3>Simulator</h3>
@@ -952,7 +978,10 @@ function renderFlight(r) {
       : `<div class="gate"><span class="dot" style="background:var(--muted)"></span><div>No departure — this flight started in the air</div></div>`}
     ${r.landing_id ? `<div class="gate" style="cursor:pointer" data-fland="${r.landing_id}"><span class="dot" style="background:${scoreColor(r.landing_score)}"></span>
       <div class="grow"><b>Landing</b> ${esc([r.destination, r.destination_rwy].filter(Boolean).join(" "))} — ${fmt(r.landing_vs_fpm)} fpm, score ${r.landing_score}</div><span class="sub">View →</span></div>` : ""}
-  </div><div class="msg" style="margin-top:6px">Flight grade = 40% departure + 60% landing.</div></div>`;
+  </div><div class="msg" style="margin-top:6px">Flight grade = 40% departure + 60% landing.</div></div>
+  ${r.stand_out || r.stand_in ? `<div class="section"><h3>Stands</h3><div>${r.stand_out ? `${t("Departed from stand")} <b>${esc(r.stand_out)}</b>` : ""}
+    ${r.stand_out && r.stand_in ? " · " : ""}${r.stand_in ? `${t("arrived at stand")} <b>${esc(r.stand_in)}</b>` : ""}</div></div>` : ""}
+  ${r.notes ? `<div class="section"><h3>${t("Notes")}</h3><div style="white-space:pre-wrap">${esc(r.notes)}</div></div>` : ""}`;
   $("r-body").innerHTML = h;
   $("r-body").querySelectorAll("[data-fdep]").forEach((el) => el.onclick = () => openDeparture(+el.dataset.fdep));
   $("r-body").querySelectorAll("[data-fland]").forEach((el) => el.onclick = () => openLanding(+el.dataset.fland));
@@ -1367,6 +1396,11 @@ function renderApp(info) {
   $("sim-select").value = info.settings.simulator || "auto";
   if (document.activeElement !== $("mapbox-token")) $("mapbox-token").value = info.settings.mapbox_token || "";
   $("share-position").checked = info.settings.share_position !== false;
+  $("pause-tod").checked = !!info.settings.pause_tod;
+  $("discord-on").checked = info.settings.discord !== false;
+  $("discord-on").disabled = !info.discord_available;
+  $("discord-msg").textContent = info.discord_available ? t("Shows your route, aircraft and flight phase on your Discord profile while the Discord app is running.")
+    : t("Discord status isn't available in this build yet.");
   renderVisibility(info.settings.share_position !== false);
   $("my-fid").textContent = info.flare_id || "—";
   $("lb-on").checked = info.settings.leaderboard !== false;
@@ -1413,6 +1447,7 @@ $("banner-btn").onclick = () => {
 $("banner-later").onclick = () => { bannerHidden = appInfo.update.latest; $("banner").classList.remove("show"); };
 $("btn-settings").onclick = () => { $("modal").classList.add("show"); loadApp(); loadPremium(); };
 $("set-close").onclick = () => $("modal").classList.remove("show");
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("saves-modal").classList.remove("show"); $("notes-modal").classList.remove("show"); } });
 $("modal").onclick = (e) => { if (e.target === $("modal")) $("modal").classList.remove("show"); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("modal").classList.remove("show"); });
 $("btn-overlay").onclick = () => post("/api/overlay");
@@ -1445,6 +1480,8 @@ async function setVisible(on) {
 }
 $("vis-toggle").onclick = () => setVisible(!(appInfo && appInfo.settings && appInfo.settings.share_position !== false));
 $("private-pill").onclick = () => setVisible(true);
+$("pause-tod").onchange = async () => renderApp(await post("/api/settings", { pause_tod: $("pause-tod").checked }));
+$("discord-on").onchange = async () => renderApp(await post("/api/settings", { discord: $("discord-on").checked }));
 $("share-position").onchange = async () => renderApp(await post("/api/settings", { share_position: $("share-position").checked }));
 $("callsign").onchange = async () => renderApp(await post("/api/settings", { callsign: $("callsign").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 10) }));
 $("mapbox-token").onchange = async () => { mapboxFailed = false; renderApp(await post("/api/settings", { mapbox_token: $("mapbox-token").value.trim() })); if (MAP.map) mapTiles(); };
@@ -2034,6 +2071,9 @@ async function openMap() {
       wheelDebounceTime: 25 }).setView([51.5, -0.1], 5);
     MAP.traffic = new (trafficLayerClass())().addTo(MAP.map);
     MAP.selTrail = L.layerGroup().addTo(MAP.map);
+    $("ml-radar").checked = localStorage.getItem("flare.radar") === "1";
+    $("ml-radar").onchange = () => { try { localStorage.setItem("flare.radar", $("ml-radar").checked ? "1" : "0"); } catch (e) {} radarLayer(); };
+    radarLayer();
     $("ml-trails").checked = localStorage.getItem("flare.trails") !== "0";
     MAP.traffic.trails = $("ml-trails").checked;
     $("ml-trails").onchange = () => { try { localStorage.setItem("flare.trails", $("ml-trails").checked ? "1" : "0"); } catch (e) {}
@@ -2175,6 +2215,20 @@ function drawPlayback() {
 async function openFlightMap(id) {
   const f = await (await fetch(`/api/flights/${id}`)).json();
   MAP.flight = f; showView("map");
+}
+// weather radar: RainViewer's free composite of national radars, refreshed every 10 minutes
+async function radarLayer() {
+  clearTimeout(MAP.radarTimer);
+  if (MAP.radar) { MAP.map.removeLayer(MAP.radar); MAP.radar = null; }
+  if (!$("ml-radar").checked) return;
+  try {
+    const d = await (await fetch("https://api.rainviewer.com/public/weather-maps.json")).json();
+    const f = (d.radar && d.radar.past || []).slice(-1)[0];
+    if (!f) return;
+    MAP.radar = L.tileLayer(`${d.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: .6, maxNativeZoom: 7, maxZoom: 20, zIndex: 250,
+      attribution: '<a href="https://www.rainviewer.com/api.html" target="_blank">RainViewer</a>' }).addTo(MAP.map);
+  } catch (e) { /* offline: no radar */ }
+  MAP.radarTimer = setTimeout(radarLayer, 600000);
 }
 function fitMapHeight() {
   document.documentElement.style.setProperty("--hdr", document.querySelector("header").offsetHeight + "px");
@@ -2628,6 +2682,67 @@ async function partyAction(b) {
   PREM = r; renderParty(); pollNetworks();
 }
 
+// ------------------------------------------------------------------ flight saves (crash recovery)
+function ago(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? t("just now") : m < 60 ? `${m} ${t("min ago")}` : m < 1440 ? `${Math.round(m / 60)} ${t("h ago")}` : new Date(ms).toLocaleString();
+}
+async function renderSaves() {
+  const box = $("saves-body");
+  let d;
+  try { d = await (await fetch("/api/saves")).json(); } catch (e) { box.innerHTML = `<div class="msg">${t("Flare isn't responding.")}</div>`; return; }
+  if (!d.premium) {
+    box.innerHTML = `<div class="prem-card"><h4>${premiumBadge(22)} ${t("Autosave and crash recovery")}</h4>
+      <div class="msg">${t("With Flare Premium, Flare saves your MSFS flight every few minutes and keeps copies in the cloud. If the sim crashes, start any flight, come back here and load your last save.")}</div>
+      <div class="row" style="margin-top:10px"><button class="btn gold" id="saves-upgrade">${t("Get Flare Premium")}</button></div></div>`;
+    $("saves-upgrade").onclick = () => { $("saves-modal").classList.remove("show"); $("modal").classList.add("show"); loadApp(); loadPremium(); };
+    return;
+  }
+  const rows = (d.saves || []).map((m) => `<div class="save-row"><div class="grow">
+      <b>${esc(m.dep && m.arr ? `${m.dep} → ${m.arr}` : m.title || "Flight")} ${m.callsign ? `<span class="sub">${esc(m.callsign)}</span>` : ""}</b>
+      <div class="sub">${m.created ? ago(m.created) : ""} · ${m.on_ground ? t("on the ground") : `${Number(m.alt || 0).toLocaleString()} ft · ${m.gs || 0} kt`}
+        ${m.aircraft ? " · " + esc(String(m.aircraft).slice(0, 40)) : ""}
+        ${m.local ? `<span class="tag">${t("this PC")}</span>` : ""}${m.cloud ? `<span class="tag">☁ ${t("cloud")}</span>` : ""}
+        ${m.reason === "manual" ? `<span class="tag">${t("manual")}</span>` : ""}</div></div>
+      <button class="btn primary" data-load="${esc(m.sid)}">${t("Load into sim")}</button>
+      <button class="btn" data-del="${esc(m.sid)}" title="${t("Delete")}">✕</button></div>`).join("");
+  box.innerHTML = `<div class="msg">${t("After a crash: start MSFS, begin a free flight anywhere, then click Load into sim. Your aircraft, position, fuel and settings come back as they were saved.")}</div>
+    <div class="row" style="margin-top:10px">
+      <label class="row" style="margin:0"><input type="checkbox" id="as-on" ${d.enabled ? "checked" : ""}> ${t("Autosave every")}</label>
+      <select id="as-every" class="wiz-input" style="width:auto">${[2, 5, 10, 15, 30].map((n) => `<option value="${n}" ${n === d.every ? "selected" : ""}>${n} min</option>`).join("")}</select>
+      <button class="btn" id="as-now">${t("Save now")}</button></div>
+    <div class="msg" id="as-msg">${esc(d.status || "")}${d.sim === "xplane" ? " " + t("Autosave works with MSFS only.") : ""}${d.cloud_error ? " · " + esc(t(d.cloud_error)) : ""}</div>
+    ${rows || `<div class="msg" style="margin-top:12px">${t("No saves yet — they start once you're flying.")}</div>`}
+    <div class="msg" style="margin-top:10px">${t("Some complex add-on aircraft don't restore every system from a save. Flare keeps several saves in case the newest one caught the problem.")}</div>`;
+  $("as-on").onchange = async () => { renderApp(await post("/api/settings", { autosave: $("as-on").checked })); };
+  $("as-every").onchange = async () => { renderApp(await post("/api/settings", { autosave_every: Number($("as-every").value) })); };
+  $("as-now").onclick = async () => { $("as-msg").textContent = t("Saving…"); const r = await post("/api/saves/save", {});
+    $("as-msg").textContent = r.error ? t(r.error) : t("Saved."); if (!r.error) renderSaves(); };
+  box.querySelectorAll("[data-load]").forEach((b) => b.onclick = async () => {
+    b.disabled = true; b.textContent = t("Loading…");
+    const r = await post("/api/saves/load", { sid: b.dataset.load });
+    $("as-msg").textContent = r.error ? t(r.error) : t("Loaded — the sim is restoring your flight.");
+    b.disabled = false; b.textContent = t("Load into sim");
+  });
+  box.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    if (!confirm(t("Delete this save?"))) return;
+    await post("/api/saves/delete", { sid: b.dataset.del }); renderSaves();
+  });
+}
+$("btn-saves").onclick = () => { $("saves-modal").classList.add("show"); renderSaves(); };
+$("saves-close").onclick = () => $("saves-modal").classList.remove("show");
+
+// ------------------------------------------------------------------ flight notes
+let notesTimer = null;
+$("btn-notes").onclick = () => { $("notes-modal").classList.add("show");
+  $("notes-text").value = ((appInfo && appInfo.settings) || {}).flight_notes || ""; $("notes-text").focus(); };
+$("notes-close").onclick = () => $("notes-modal").classList.remove("show");
+$("notes-text").oninput = () => {
+  clearTimeout(notesTimer);
+  notesTimer = setTimeout(async () => { const v = $("notes-text").value.slice(0, 5000);
+    renderApp(await post("/api/settings", { flight_notes: v })); $("notes-msg").textContent = t("Saved."); }, 600);
+};
+
 // ------------------------------------------------------------------ leaderboard
 const LB = { board: "users", offset: 0 };
 function fmtMin(m) { m = Math.round(m || 0); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; }
@@ -3039,6 +3154,13 @@ function connect() {
     selectedDep = r.id; selectedId = null; showView("report"); renderReport(r); });
   es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); pbToast(r); loadLog(); if (onMap()) return; selectedId = r.id; showView("report"); renderReport(r); });
   es.addEventListener("app", (e) => renderApp(JSON.parse(e.data)));
+  es.addEventListener("notice", (e) => {
+    const n = JSON.parse(e.data), el = document.createElement("div");
+    el.className = "notice-toast";
+    el.innerHTML = `<b>${n.kind === "tod" ? "⏸ " : ""}${esc(t(n.kind === "tod" ? "Top of descent" : "Flare"))}</b><div class="sub">${esc(n.text)}</div>`;
+    el.onclick = () => el.remove();
+    $("btoast").appendChild(el); setTimeout(() => el.remove(), 60000);
+  });
   es.addEventListener("flight", (e) => {
     const r = JSON.parse(e.data);
     $("toast").innerHTML = `<div class="vs" style="font-size:30px">${esc(r.origin || "—")} → ${esc(r.destination || "—")} · <span style="color:${scoreColor(r.score.total)}">${r.score.grade}</span></div>

@@ -127,3 +127,17 @@ test("premium-only features", { skip }, async () => {
   assert.equal(premium.partyInfo(sql, p.code), null);                                    // empty parties disappear
   assert.equal(stats.board(sql, { board: "users" }, now).rows.length, 0);
 });
+
+test("cloud flight saves: premium only, newest five kept", { skip }, async () => {
+  const sql = db(), now = Date.now(), fid = await flareId(A);
+  assert.equal(premium.savePut(sql, fid, "20261129-120000", {}, "QUJD", now).error, "premium required");
+  stats.setPremium(sql, fid, true, 0, now);
+  for (let i = 0; i < 7; i++) assert.equal(premium.savePut(sql, fid, `20261129-12000${i}`, { dep: "EGJJ" }, "QUJD", now).ok, true);
+  const list = premium.saveList(sql, fid, now).saves;
+  assert.deepEqual(list.map((s) => s.sid), ["20261129-120006", "20261129-120005", "20261129-120004", "20261129-120003", "20261129-120002"]);
+  assert.equal(premium.saveGet(sql, fid, "20261129-120006", now).data, "QUJD");
+  assert.equal(premium.savePut(sql, fid, "../etc", {}, "QUJD", now).error, "bad save");
+  assert.equal(premium.savePut(sql, fid, "20261129-130000", {}, "not base64!", now).error, "bad save");
+  premium.saveDelete(sql, fid, "20261129-120006");
+  assert.equal(premium.saveList(sql, fid, now).saves.length, 4);
+});

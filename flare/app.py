@@ -23,7 +23,8 @@ DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile"
                     "share_position": True, "callsign": "", "presence_key": "", "friends": "",
                     "leaderboard": True, "pilot_name": "", "lb_synced": 0, "lb_profile_sent": "",
                     "premium_cache": {}, "account_fid": 0, "licence_key": "", "licence_instance": "", "cloud_synced": 0,
-                    "early_access": False}
+                    "early_access": False, "autosave": True, "autosave_every": 5, "autosave_keep": 6,
+                    "pause_tod": False, "discord": True, "flight_notes": ""}
 
 
 # kept out of the UI and never settable through /api/settings
@@ -89,6 +90,7 @@ class AppContext:
             "flight": self.flight,
             "map": self.map_info(),
             "flare_id": self.flare_id(),
+            "discord_available": self._discord(),
             "simbrief_status": self.simbrief_status,
             "msfs_panel": self.msfs_panel_info(),
         }
@@ -167,6 +169,11 @@ class AppContext:
                     log.info("Updated in-sim panel in %s to %s", p, __version__)
                 except OSError as e:
                     log.warning("Couldn't update in-sim panel in %s: %s", p, e)
+
+    @staticmethod
+    def _discord() -> bool:
+        from .discord import client_id
+        return sys.platform == "win32" and bool(client_id())
 
     def flare_id(self) -> Optional[int]:
         """This copy's Flare ID: the number friends add to see you in green."""

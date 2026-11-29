@@ -68,7 +68,7 @@ def test_cloud_backup_and_restore_on_new_pc(tmp_path):
     p.refresh()
     assert p.cloud_sync() == 2 and p.cloud_sync() == 0
     data = json.loads(next(iter(svc.cloud.values())))
-    assert len(data["track"]) == 300                                    # tracks thinned for the cloud
+    assert len(data["track"]) == 1000                                   # up to 3,600 points kept (1-second paths)
     # a new PC: empty logbook, activate the licence -> flights come back with their original ids
     p2, s2, lb2 = make(tmp_path / "pc2", svc, flights=0)
     p2.settings.update({})
@@ -94,7 +94,8 @@ def test_free_user_cannot_back_up(tmp_path):
 
 
 def test_thin_and_internal_settings(tmp_path):
-    assert len(_thin(list(range(1000)))) == 300 and _thin(list(range(1000)))[-1] == 999 and _thin([1, 2]) == [1, 2]
+    assert len(_thin(list(range(1000)), 300)) == 300 and _thin(list(range(1000)), 300)[-1] == 999 and _thin([1, 2]) == [1, 2]
+    assert len(_thin(list(range(10000)))) == 3600
     s = Settings(tmp_path / "s.json")
     s.update({"premium_cache": {"premium": True}})
     assert s.get("premium_cache") == {"premium": True}

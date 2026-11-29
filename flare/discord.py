@@ -1,0 +1,126 @@
+"""Discord Rich Presence: shows what you're flying on your Discord profile.
+
+Talks to the Discord desktop app over its local IPC pipe (Windows only). Needs a Discord
+application ID, built into release builds from the DISCORD_CLIENT_ID repository secret.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import struct
+import sys
+import threading
+import time
+import uuid
+from typing import Callable, Optional
+
+log = logging.getLogger(__name__)
+
+UPDATE_S = 15
+
+
+def client_id() -> str:
+    from . import _build
+    v = os.environ.get("FLARE_DISCORD_ID") or getattr(_build, "DISCORD_CLIENT_ID", "") or ""
+    return v if v.isdigit() else ""
+
+
+def phase_text(s, last_landing: Optional[dict] = None) -> str:
+    """Short status line for the current moment of the flight."""
+    if s is None:
+        return "Getting ready"
+    if last_landing and time.time() - last_landing.get("at", 0) < 600 and s.on_ground:
+        return f"Landed {last_landing.get('fpm')} fpm · {last_landing.get('grade', '')}".strip(" ·")
+    if s.on_ground:
+        return "At the gate" if s.gs_kt < 3 else "Taxiing" if s.gs_kt < 45 else "Taking off"
+    fl = f"FL{round(s.alt_ft / 100):03d}" if s.alt_ft >= 18000 else f"{round(s.alt_ft / 100) * 100:,} ft"
+    if s.agl_ft < 3000 and s.vs_fpm < -200:
+        return f"On approach · {round(s.ias_kt)} kt"
+    if s.vs_fpm > 500:
+        return f"Climbing · {fl}"
+    if s.vs_fpm < -500:
+        return f"Descending · {fl}"
+    return f"Cruising · {fl} · {round(s.gs_kt)} kt"
+
+
+class DiscordPresence:
+    def __init__(self, settings, engine, flight: Callable[[], Optional[dict]] = lambda: None):
+        self.settings, self.engine, self.flight = settings, engine, flight
+        self.pipe = None
+        self.started = int(time.time())
+        self.last_landing: Optional[dict] = None
+        self.connected = False
+
+    # ------------------------------------------------------------------ IPC
+    def _send(self, op: int, payload: dict) -> dict:
+        data = json.dumps(payload).encode()
+        self.pipe.write(struct.pack("<II", op, len(data)) + data)
+        self.pipe.flush()
+        head = self.pipe.read(8)
+        if len(head) < 8:
+            raise OSError("Discord closed the connection")
+        _op, n = struct.unpack("<II", head)
+        return json.loads(self.pipe.read(n) or b"{}")
+
+    def _connect(self, cid: str) -> bool:
+        for i in range(10):
+            try:
+                self.pipe = open(rf"\\?\pipe\discord-ipc-{i}", "r+b", buffering=0)
+            except OSError:
+                continue
+            try:
+                self._send(0, {"v": 1, "client_id": cid})
+                self.connected = True
+                log.info("Connected to Discord")
+                return True
+            except (OSError, ValueError):
+                self._close()
+        return False
+
+    def _close(self) -> None:
+        try:
+            if self.pipe:
+                self.pipe.close()
+        except OSError:
+            pass
+        self.pipe, self.connected = None, False
+
+    # ------------------------------------------------------------------ activity
+    def activity(self) -> Optional[dict]:
+        s = self.engine.last_sample
+        if s is None or time.time() - getattr(self.engine, "last_sample_wall", 0) > 30:
+            return None
+        plan = self.flight() or {}
+        rep = getattr(self.engine, "last_report", None) or {}
+        if rep.get("kind") == "final" and rep.get("type") != "departure" and rep.get("vs_fpm") is not None:
+            tid = rep.get("id")
+            if not self.last_landing or self.last_landing.get("id") != tid:
+                self.last_landing = {"id": tid, "fpm": rep.get("vs_fpm"), "grade": (rep.get("score") or {}).get("grade", ""),
+                                     "at": time.time()}
+        route = f"{plan.get('origin')} → {plan.get('destination')}" if plan.get("origin") else ""
+        craft = plan.get("aircraft") or (s.aircraft or "")[:40]
+        details = " · ".join(x for x in (route, craft) if x) or "Flying"
+        return {"details": details[:120], "state": phase_text(s, self.last_landing)[:120],
+                "timestamps": {"start": self.started},
+                "assets": {"large_image": "flare", "large_text": "Flare — landing analysis & flight tracking"}}
+
+    def update(self, cid: str) -> None:
+        act = self.activity() if self.settings.get("discord") else None
+        if not self.connected and not self._connect(cid):
+            return
+        self._send(1, {"cmd": "SET_ACTIVITY", "args": {"pid": os.getpid(), "activity": act}, "nonce": str(uuid.uuid4())})
+
+    def run(self) -> None:
+        cid = client_id()
+        while True:
+            try:
+                self.update(cid)
+            except (OSError, ValueError) as e:
+                log.debug("Discord presence: %s", e)
+                self._close()
+            time.sleep(UPDATE_S)
+
+    def start(self) -> None:
+        if sys.platform == "win32" and client_id():
+            threading.Thread(target=self.run, daemon=True, name="flare-discord").start()

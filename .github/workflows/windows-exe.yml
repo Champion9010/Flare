@@ -114,6 +114,7 @@ jobs:
       - name: Built-in Mapbox token and live service address
         env:
           MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
         run: python packaging/stamp_build.py
 
       - name: Locate SimConnect.dll to bundle

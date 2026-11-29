@@ -87,6 +87,35 @@ class Ground:
         self._failed: dict[str, float] = {}
         self._lock = threading.Lock()               # one Overpass request at a time (fair use)
 
+    @staticmethod
+    def tile_xy(lat: float, lon: float) -> tuple[int, int]:
+        n = 2 ** TILE_Z
+        r = math.radians(lat)
+        return int((lon + 180) / 360 * n), int((1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * n)
+
+    def tile_key(self, lat: float, lon: float) -> str:
+        x, y = self.tile_xy(lat, lon)
+        return f"{TILE_Z}_{x}_{y}"
+
+    def nearest_stand(self, lat: Optional[float], lon: Optional[float], max_m: float = 60.0) -> Optional[str]:
+        """Name of the stand or gate you're parked at, from the cached airport layout (never fetches)."""
+        if lat is None or lon is None:
+            return None
+        p = self.dir / f"{self.tile_key(lat, lon)}.json"
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        best, best_m = None, max_m
+        for kind in ("stands", "gates"):
+            for ref, la, lo in d.get(kind) or []:
+                if not ref:
+                    continue
+                m = math.hypot((la - lat) * 111_320, (lo - lon) * 111_320 * math.cos(math.radians(lat)))
+                if m < best_m:
+                    best, best_m = str(ref), m
+        return best
+
     def has_airport(self, s: float, w: float, n: float, e: float) -> bool:
         ends = getattr(self.runways(), "ends", None)
         if not ends:

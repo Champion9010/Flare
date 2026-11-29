@@ -14,6 +14,7 @@ import time
 from typing import Iterator, Optional
 
 from ..models import Sample
+from .control import Command, Controllable
 
 log = logging.getLogger(__name__)
 
@@ -69,7 +70,7 @@ def parse_rref(packet: bytes) -> dict[int, float]:
     return out
 
 
-class XPlaneSource:
+class XPlaneSource(Controllable):
     name = "xplane"
 
     def __init__(self, host: str = "127.0.0.1", port: int = 49000, hz: int = 30, timeout_s: float = 3.0):
@@ -86,6 +87,13 @@ class XPlaneSource:
                 self.sock.sendto(rref_request(i, ref, freq), self.addr)
             except OSError:
                 pass
+
+    def do_command(self, c: Command) -> None:
+        if c.kind == "pause":
+            self.sock.sendto(b"CMND\x00sim/operation/pause_on", self.addr)
+            c.finish(ok=True)
+        else:
+            c.finish(error="Saving and loading flights works with MSFS only")
 
     def close(self) -> None:
         if self.sock:
@@ -136,6 +144,7 @@ class XPlaneSource:
                     self.status = "Waiting for X-Plane"
                     self._subscribe(self.hz)
                     last_sub = now
+                self.run_commands()
                 try:
                     packet, _ = self.sock.recvfrom(4096)
                 except socket.timeout:

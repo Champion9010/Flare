@@ -33,6 +33,7 @@ def _grade(total: int) -> str:
 
 class FlightBuilder:
     def __init__(self):
+        self.track_every_s = TRACK_EVERY_S          # 1 s for Flare Premium (set by the copilot)
         self.flight: Optional[dict] = None
         self.last: Optional[Sample] = None
         self.still_since: Optional[float] = None
@@ -85,7 +86,7 @@ class FlightBuilder:
             f["_prev"] = s
             f["max_alt_ft"] = max(f["max_alt_ft"], s.alt_ft)
             f["max_gs_kt"] = max(f["max_gs_kt"], s.gs_kt)
-            if s.t - f["_track_t"] >= TRACK_EVERY_S:
+            if s.t - f["_track_t"] >= self.track_every_s:
                 self._track(s)
             if f.get("landing") and s.on_ground and self.still_since is not None and \
                     s.t - self.still_since >= BLOCK_ON_STILL_S:

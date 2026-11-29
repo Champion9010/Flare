@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 from ..models import Sample
+from .control import Command, Controllable
 
 log = logging.getLogger(__name__)
 
@@ -94,7 +95,12 @@ def find_dll() -> Optional[Path]:
     return next((p for p in cands if p.is_file()), None)
 
 
-class SimConnectSource:
+EVT_PAUSE_ON = 1
+GROUP_PRIORITY_HIGHEST = 1
+EVENT_FLAG_GROUPID_IS_PRIORITY = 0x10
+
+
+class SimConnectSource(Controllable):
     name = "simconnect"
 
     def __init__(self, dll_path: Optional[Path] = None, retry_s: float = 5.0):
@@ -120,8 +126,13 @@ class SimConnectSource:
         d.SimConnect_RequestDataOnSimObject.argtypes = [c_void_p, c_uint32, c_uint32, c_uint32, c_uint32,
                                                         c_uint32, c_uint32, c_uint32, c_uint32]
         d.SimConnect_GetNextDispatch.argtypes = [c_void_p, POINTER(c_void_p), POINTER(c_uint32)]
+        d.SimConnect_FlightSave.argtypes = [c_void_p, c_char_p, c_char_p, c_char_p, c_uint32]
+        d.SimConnect_FlightLoad.argtypes = [c_void_p, c_char_p]
+        d.SimConnect_MapClientEventToSimEvent.argtypes = [c_void_p, c_uint32, c_char_p]
+        d.SimConnect_TransmitClientEvent.argtypes = [c_void_p, c_uint32, c_uint32, c_uint32, c_uint32, c_uint32]
         for f in ("SimConnect_Open", "SimConnect_Close", "SimConnect_AddToDataDefinition",
-                  "SimConnect_RequestDataOnSimObject", "SimConnect_GetNextDispatch"):
+                  "SimConnect_RequestDataOnSimObject", "SimConnect_GetNextDispatch", "SimConnect_FlightSave",
+                  "SimConnect_FlightLoad", "SimConnect_MapClientEventToSimEvent", "SimConnect_TransmitClientEvent"):
             getattr(d, f).restype = ctypes.c_long  # HRESULT
 
     def _connect(self) -> bool:
@@ -136,7 +147,24 @@ class SimConnectSource:
                                                    PERIOD_SIM_FRAME, 0, 0, 0, 0)
         self.dll.SimConnect_RequestDataOnSimObject(self.h, REQ_TITLE, DEF_TITLE, OBJECT_ID_USER,
                                                    4, 0, 0, 0, 0)  # PERIOD_SECOND
+        self.dll.SimConnect_MapClientEventToSimEvent(self.h, EVT_PAUSE_ON, b"PAUSE_ON")
         return True
+
+    def do_command(self, c: Command) -> None:
+        enc = lambda s: str(s).encode("mbcs" if sys.platform == "win32" else "utf-8", "replace")
+        if c.kind == "save":
+            hr = self.dll.SimConnect_FlightSave(self.h, enc(c.args["path"]), enc(c.args.get("title", "Flare autosave")),
+                                                enc(c.args.get("description", "")), 0)
+            c.finish(ok=hr == 0, error=None if hr == 0 else f"MSFS refused the save (0x{hr & 0xFFFFFFFF:08X})")
+        elif c.kind == "load":
+            hr = self.dll.SimConnect_FlightLoad(self.h, enc(c.args["path"]))
+            c.finish(ok=hr == 0, error=None if hr == 0 else f"MSFS refused to load the flight (0x{hr & 0xFFFFFFFF:08X})")
+        elif c.kind == "pause":
+            hr = self.dll.SimConnect_TransmitClientEvent(self.h, OBJECT_ID_USER, EVT_PAUSE_ON, 0,
+                                                         GROUP_PRIORITY_HIGHEST, EVENT_FLAG_GROUPID_IS_PRIORITY)
+            c.finish(ok=hr == 0, error=None if hr == 0 else "MSFS didn't pause")
+        else:
+            c.finish(error="not supported")
 
     def _close(self) -> None:
         if self.h:
@@ -162,6 +190,7 @@ class SimConnectSource:
         p, n = c_void_p(), c_uint32()
         idle = 0.0
         while True:
+            self.run_commands()
             hr = self.dll.SimConnect_GetNextDispatch(self.h, byref(p), byref(n))
             if hr != 0 or not p.value:
                 time.sleep(0.002)

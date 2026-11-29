@@ -21,6 +21,12 @@ class AutoSource:
         self.active = None
         self.last_from: dict[int, float] = {}
 
+    def command(self, kind: str, timeout: float = 10.0, **args) -> dict:
+        src = self.active
+        if src is None or time.monotonic() - self.last_from.get(id(src), 0) > 5 or not hasattr(src, "command"):
+            return {"error": "No simulator is connected"}
+        return src.command(kind, timeout=timeout, **args)
+
     @property
     def status(self) -> str:
         if self.active is not None and time.monotonic() - self.last_from.get(id(self.active), 0) < 5:

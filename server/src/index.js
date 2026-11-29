@@ -84,7 +84,7 @@ export class Presence {
 
   async body(request) {
     const text = await request.text();
-    if (text.length > 64 * 1024) throw new Error("too large");
+    if (text.length > 1024 * 1024) throw new Error("too large");
     return JSON.parse(text);
   }
 
@@ -201,6 +201,10 @@ export class Presence {
       this.dirty();
       return json(r, r.error ? 402 : 200);
     }
+    if (path === "/v1/saves/put") { const r = premium.savePut(this.sql, fid, b.sid, b.meta, b.data); return json(r, r.error ? 402 : 200); }
+    if (path === "/v1/saves/list") return json(premium.saveList(this.sql, fid));
+    if (path === "/v1/saves/get") { const r = premium.saveGet(this.sql, fid, b.sid); return json(r, r.error ? 404 : 200); }
+    if (path === "/v1/saves/delete") return json(premium.saveDelete(this.sql, fid, b.sid));
     if (path === "/v1/cloud/put") { const r = premium.cloudPut(this.sql, fid, b.flights); return json(r, r.error ? 402 : 200); }
     if (path === "/v1/cloud/list") { const r = premium.cloudList(this.sql, fid, b.offset, b.limit); return json(r, r.error ? 402 : 200); }
     if (path === "/v1/party") {

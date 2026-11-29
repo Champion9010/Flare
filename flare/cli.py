@@ -113,6 +113,21 @@ def cmd_run(a: argparse.Namespace) -> int:
     engine.premium = Premium(settings, logbook, key=engine.presence.key, enabled=not a.demo)
     engine.premium.start()
     updater.beta = lambda: bool(settings.get("early_access")) and engine.premium.active
+    from .autosave import AutoSaver
+    engine.autosaver = AutoSaver(HOME if not a.demo else HOME / "demo", settings, engine, engine.premium,
+                                 flight=lambda: app.flight)
+    engine.autosaver.start()
+    from .copilot import Copilot
+    Copilot(settings, engine, flight=lambda: app.flight, premium=engine.premium, publish=hub.publish).start()
+    from .discord import DiscordPresence
+    DiscordPresence(settings, engine, flight=lambda: app.flight).start()
+
+    def take_notes():
+        notes = (settings.get("flight_notes") or "").strip()
+        if notes:
+            settings.update({"flight_notes": ""})
+        return notes
+    engine.take_notes = take_notes
     threading.Thread(target=srv.serve_forever, daemon=True, name="flare-http").start()
 
     if runways_path is not None and not len(runways):

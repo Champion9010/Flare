@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 
 REFRESH_S = 6 * 3600
 CLOUD_EVERY_S = 900
-TRACK_POINTS = 300
+TRACK_POINTS = 3600            # a 1-second path for flights up to an hour; longer ones are thinned
 FEATURES = [
     ("badge", "Premium badge and your own colour on the map and leaderboard"),
     ("profile", "Public pilot profile with live flight tracking to share with anyone"),
@@ -160,8 +160,8 @@ class Premium:
                         continue
                     rep["track"] = _thin(rep.get("track"))
                     data = json.dumps(rep, separators=(",", ":"))
-                    if len(data) > 48 * 1024:
-                        rep["track"] = _thin(rep.get("track"), 100)
+                    if len(data) > 240 * 1024:
+                        rep["track"] = _thin(rep.get("track"), 1500)
                         data = json.dumps(rep, separators=(",", ":"))
                     batch.append({"uid": flight_uid(r["id"], rep), "ended": int(time.time() * 1000), "data": data})
                 d = self._call("/v1/cloud/put", {"flights": batch})

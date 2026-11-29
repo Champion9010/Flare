@@ -78,7 +78,9 @@ class Engine:
         self.ground = None              # airport ground layout (OpenStreetMap), set by the app
         self.presence = None
         self.leaderboard = None
-        self.premium = None             # Flare Premium (status, cloud logbook, parties), set by the app         # Flare leaderboard (uploads flights, fetches rankings), set by the app            # Flare live traffic (other Flare pilots), set by the app
+        self.premium = None             # Flare Premium (status, cloud logbook, parties), set by the app
+        self.autosaver = None           # flight autosave / crash recovery, set by the app
+        self.take_notes = None          # returns (and clears) the pilot's notes for the flight just finished         # Flare leaderboard (uploads flights, fetches rankings), set by the app            # Flare live traffic (other Flare pilots), set by the app
         self.last_sample_wall = 0.0     # wall-clock time of the newest sample
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
@@ -86,6 +88,17 @@ class Engine:
     @property
     def status(self) -> str:
         return getattr(self.source, "status", "")
+
+    @property
+    def sim_name(self) -> str:
+        st = self.status
+        return "msfs" if "MSFS" in st else "xplane" if "X-Plane" in st else "demo" if "Demo" in st else ""
+
+    def sim_command(self, kind: str, timeout: float = 10.0, **args) -> dict:
+        """Save/load a flight or pause the sim (see sources/control.py)."""
+        if not hasattr(self.source, "command"):
+            return {"error": "No simulator is connected"}
+        return self.source.command(kind, timeout=timeout, **args)
 
     def start(self) -> None:
         self._thread.start()
@@ -113,6 +126,17 @@ class Engine:
 
     def _on_flight(self, rep: dict) -> None:
         rep["type"] = "flight"
+        trk = rep.get("track") or []
+        if self.ground is not None and trk:
+            try:
+                rep["stand_out"] = self.ground.nearest_stand(trk[0][1], trk[0][2]) if rep.get("departure_id") else None
+                rep["stand_in"] = self.ground.nearest_stand(trk[-1][1], trk[-1][2]) if rep.get("landing_id") else None
+            except Exception:
+                log.exception("Stand lookup failed")
+        if self.take_notes is not None:
+            notes = self.take_notes()
+            if notes:
+                rep["notes"] = notes
         if self.annotate:
             try:
                 self.annotate(rep)
@@ -365,6 +389,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                                    "state": engine.detector.state,
                                    "trail": engine.live.snapshot(float(since) if since else None),
                                    "plan": (app.flight or {}).get("route_points") if app else None})
+            if path == "/api/saves":
+                if engine.autosaver is None:
+                    return self._json({"saves": [], "error": "not available"})
+                return self._json(engine.autosaver.all())
             if path == "/api/premium":
                 if engine.premium is None:
                     return self._json({"error": "not available", "active": False})
@@ -513,6 +541,24 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 import webbrowser
                 webbrowser.open(url)
                 return self._json({"ok": True})
+            if path.startswith("/api/saves/"):
+                sv = engine.autosaver
+                if sv is None:
+                    return self._json({"error": "not available"}, 404)
+                try:
+                    b = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                action = path.rsplit("/", 1)[1]
+                if action == "save":
+                    if not (engine.premium and engine.premium.active):
+                        return self._json({"error": "premium required"})
+                    return self._json(sv.save("manual"))
+                if action == "load":
+                    return self._json(sv.load(str(b.get("sid") or "")))
+                if action == "delete":
+                    return self._json(sv.delete(str(b.get("sid") or "")))
+                return self._json({"error": "not found"}, 404)
             if path.startswith("/api/premium/"):
                 pr = engine.premium
                 if pr is None:

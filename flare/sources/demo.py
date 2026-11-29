@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 import random
 import time
 from dataclasses import dataclass, replace
@@ -261,7 +262,10 @@ def with_fuel(samples: Iterator[Sample], rng: random.Random) -> Iterator[Sample]
         yield replace(s, fuel_lb=round(fuel, 1))
 
 
-class DemoSource:
+from .control import Command, Controllable
+
+
+class DemoSource(Controllable):
     """Endless stream of random landings at the bundled demo runways."""
     name = "demo"
 
@@ -274,8 +278,20 @@ class DemoSource:
         self.hz = hz
         self.status = "Demo mode (synthetic flights)"
 
+    def do_command(self, c: Command) -> None:
+        """Pretend simulator: writes a small .FLT file so saving and resuming can be tried without MSFS."""
+        if c.kind == "save":
+            p = Path(c.args["path"]).with_suffix(".FLT")
+            p.write_text(f"[Main]\nTitle={c.args.get('title', '')}\nDescription={c.args.get('description', '')}\n", encoding="utf-8")
+            c.finish(ok=True)
+        elif c.kind in ("load", "pause"):
+            c.finish(ok=True)
+        else:
+            c.finish(error="not supported")
+
     def __iter__(self) -> Iterator[Sample]:
         for s in with_fuel(self._flights(), self.rng):
+            self.run_commands()
             yield self._pace(s)
 
     def _flights(self) -> Iterator[Sample]:
