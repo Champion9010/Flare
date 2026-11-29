@@ -73,6 +73,7 @@ jobs:
           LS_WEBHOOK_SECRET: ${{ secrets.LS_WEBHOOK_SECRET }}
           LS_STORE_ID: ${{ secrets.LS_STORE_ID }}
           LS_PRODUCT_ID: ${{ secrets.LS_PRODUCT_ID }}
+          LS_TEST_MODE: ${{ secrets.LS_TEST_MODE }}
           LS_CHECKOUT_MONTHLY: ${{ secrets.LS_CHECKOUT_MONTHLY }}
           LS_CHECKOUT_YEARLY: ${{ secrets.LS_CHECKOUT_YEARLY }}
           LS_PRICE_MONTHLY: ${{ secrets.LS_PRICE_MONTHLY }}
@@ -89,7 +90,7 @@ jobs:
           # Service secrets: premium admin password and Lemon Squeezy settings (each optional)
           $sec = @{}
           if ($env:FLARE_ADMIN_TOKEN) { $sec["ADMIN_TOKEN"] = $env:FLARE_ADMIN_TOKEN }
-          foreach ($n in "LS_WEBHOOK_SECRET","LS_STORE_ID","LS_PRODUCT_ID","LS_CHECKOUT_MONTHLY","LS_CHECKOUT_YEARLY","LS_PRICE_MONTHLY","LS_PRICE_YEARLY") {
+          foreach ($n in "LS_WEBHOOK_SECRET","LS_STORE_ID","LS_PRODUCT_ID","LS_TEST_MODE","LS_CHECKOUT_MONTHLY","LS_CHECKOUT_YEARLY","LS_PRICE_MONTHLY","LS_PRICE_YEARLY") {
             $v = [Environment]::GetEnvironmentVariable($n)
             if ($v) { $sec[$n] = $v.Trim() }
           }

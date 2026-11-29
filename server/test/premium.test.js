@@ -36,42 +36,77 @@ test("webhook signatures", async () => {
 
 test("subscription lifecycle drives premium", { skip }, async () => {
   const sql = db(), fid = await flareId(A), now = Date.UTC(2026, 10, 29);
-  const sub = (status, extra = {}) => ({ meta: { event_name: "subscription_updated", custom_data: { fid: String(fid) } },
-    data: { type: "subscriptions", id: "77", attributes: { store_id: 1, status, renews_at: "2026-12-29T00:00:00Z", ends_at: null,
+  const claim = premium.claimFor(sql, fid, now);
+  const sub = (status, extra = {}, meta = {}) => ({ meta: { event_name: "subscription_updated", custom_data: { claim }, ...meta },
+    data: { type: "subscriptions", id: "77", attributes: { store_id: 1, product_id: 9, status, renews_at: "2026-12-29T00:00:00Z", ends_at: null,
       urls: { customer_portal: "https://flaresim.lemonsqueezy.com/billing?sig=x" }, ...extra } } });
   assert.equal(premium.applyWebhook(sql, sub("active"), ENV, now), fid);
   let st = premium.status(sql, fid, ENV, now);
   assert.equal(st.premium, true); assert.equal(st.source, "subscription");
   assert.ok(st.portal.includes("sig=x"));
-  assert.ok(st.checkout.monthly.url.includes("checkout%5Bcustom%5D%5Bfid%5D=" + fid));
+  assert.ok(st.checkout.monthly.url.includes("checkout%5Bcustom%5D%5Bclaim%5D=" + claim));
+  assert.ok(!st.checkout.monthly.url.includes(String(fid)));                       // the public Flare ID is never used
   premium.applyWebhook(sql, sub("cancelled", { ends_at: "2026-12-29T00:00:00Z" }), ENV, now);
-  assert.equal(premium.status(sql, fid, ENV, now).premium, true);                       // paid to the end of the period
+  assert.equal(premium.status(sql, fid, ENV, now).premium, true);                  // paid to the end of the period
   assert.equal(premium.status(sql, fid, ENV, Date.UTC(2026, 11, 30)).premium, false);
-  premium.applyWebhook(sql, { ...sub("expired"), meta: { event_name: "subscription_expired" } }, ENV, now);   // no custom data: found by id
+  premium.applyWebhook(sql, sub("expired", {}, { custom_data: {} }), ENV, now);    // later events found by subscription id
   assert.equal(premium.status(sql, fid, ENV, now).premium, false);
-  assert.equal(premium.applyWebhook(sql, { ...sub("active"), data: { ...sub("active").data, attributes: { store_id: 2 } } }, ENV, now), null);
 });
 
-test("licence key moves the account to a new PC", { skip }, async () => {
+test("ATTACK: attaching a purchase to someone else's public Flare ID", { skip }, async () => {
+  const sql = db(), now = Date.now(), victim = await flareId(A);
+  premium.claimFor(sql, victim, now);
+  const forged = (custom) => ({ meta: { event_name: "subscription_created", custom_data: custom },
+    data: { type: "subscriptions", id: "1", attributes: { store_id: 1, product_id: 9, status: "active", renews_at: "2027-01-01T00:00:00Z" } } });
+  assert.equal(premium.applyWebhook(sql, forged({ fid: String(victim) }), ENV, now), null);          // Flare IDs are ignored
+  assert.equal(premium.applyWebhook(sql, forged({ claim: "f".repeat(36) }), ENV, now), null);        // unknown claim
+  const key = { meta: { event_name: "license_key_created", custom_data: { fid: String(victim) } },
+    data: { type: "license-keys", id: "5", attributes: { store_id: 1, product_id: 9, key: "STOLEN-KEY-0001" } } };
+  assert.equal(premium.applyWebhook(sql, key, ENV, now), null);
+  assert.equal(sql.exec("SELECT COUNT(*) AS c FROM licences").one().c, 0);                         // key not bound to the victim
+});
+
+test("ATTACK: test-mode purchases, other products and other shops", { skip }, async () => {
+  const sql = db(), now = Date.now(), fid = await flareId(A), claim = premium.claimFor(sql, fid, now);
+  const w = (attrs, meta = {}) => ({ meta: { event_name: "subscription_created", custom_data: { claim }, ...meta },
+    data: { type: "subscriptions", id: String(Math.random()), attributes: { store_id: 1, product_id: 9, status: "active",
+      renews_at: "2027-01-01T00:00:00Z", ...attrs } } });
+  assert.equal(premium.applyWebhook(sql, w({}, { test_mode: true }), ENV, now), null);                // free test card purchase
+  assert.equal(premium.applyWebhook(sql, w({ product_id: 5 }), ENV, now), null);                      // another product
+  assert.equal(premium.applyWebhook(sql, w({ store_id: 2 }), ENV, now), null);                        // another shop
+  assert.equal(premium.applyWebhook(sql, w({}), { ...ENV, LS_PRODUCT_ID: "" }, now), null);           // not configured: nothing counts
+  assert.equal(premium.status(sql, fid, ENV, now).premium, false);
+  assert.equal(premium.applyWebhook(sql, w({}, { test_mode: true }), { ...ENV, LS_TEST_MODE: "1" }, now), fid);   // only while testing
+  const ok = async () => ({ activated: true, license_key: { status: "active", activation_limit: 2 }, instance: { id: "i" }, meta: { store_id: 1, product_id: 9 } });
+  assert.match((await premium.activateLicence(sql, A, "SOME-KEY-1234", { LS_STORE_ID: "1" }, ok, now)).error, /aren't available/);
+  const testKey = async () => ({ activated: true, license_key: { status: "active", test_mode: true }, meta: { store_id: 1, product_id: 9 } });
+  assert.match((await premium.activateLicence(sql, A, "TEST-KEY-1234", ENV, testKey, now)).error, /isn't for Flare Premium/);
+});
+
+test("licence key moves the account to a new PC; disabled keys unlink", { skip }, async () => {
   const sql = db(), now = Date.now();
-  const fidA = await flareId(A), fidB = await flareId(B);
-  stats.addFlights(sql, fidA, [{ uid: "1", block_min: 60, distance_nm: 300 }], now);
+  const fidA = await flareId(A), fidB = await flareId(B), C = "c".repeat(32), D = "d".repeat(32);
   const ls = async (action, form) => action === "activate"
-    ? { activated: true, license_key: { status: "active", expires_at: null }, instance: { id: "inst-" + form.instance_name },
+    ? { activated: true, license_key: { status: "active", expires_at: null, activation_limit: 2 }, instance: { id: "inst-" + form.instance_name },
         meta: { store_id: 1, product_id: 9 } }
-    : { valid: true, license_key: { status: "active" }, meta: { store_id: 1, product_id: 9 } };
+    : action === "deactivate" ? { deactivated: true } : { valid: true, license_key: { status: "active" }, meta: { store_id: 1, product_id: 9 } };
   const r1 = await premium.activateLicence(sql, A, "LIC-1234-5678", ENV, ls, now);
   assert.equal(r1.fid, fidA); assert.equal(r1.moved, false);
   assert.equal(premium.status(sql, fidA, ENV, now).source, "licence");
-  const r2 = await premium.activateLicence(sql, B, "LIC-1234-5678", ENV, ls, now);         // same key on a new PC
+  const r2 = await premium.activateLicence(sql, B, "LIC-1234-5678", ENV, ls, now + 1);        // same key on a new PC
   assert.equal(r2.fid, fidA); assert.equal(r2.moved, true);
-  assert.equal((await premium.resolve(sql, B)).fid, fidA);                              // PC B now is account A
-  const wrong = await premium.activateLicence(sql, B, "OTHER-PRODUCT", ENV, async () => ({ activated: true,
-    license_key: { status: "active" }, meta: { store_id: 1, product_id: 5 } }), now);
-  assert.match(wrong.error, /isn't for Flare Premium/);
-  // the licence lapses: re-check after 12 h turns premium off
+  assert.equal((await premium.resolve(sql, B)).fid, fidA);
+  await premium.activateLicence(sql, C, "LIC-1234-5678", ENV, ls, now + 2);
+  await premium.activateLicence(sql, D, "LIC-1234-5678", ENV, ls, now + 3);
+  assert.equal(sql.exec("SELECT COUNT(*) AS c FROM aliases WHERE lkey = ?", "LIC-1234-5678").one().c, 2);   // capped at the key's limit
+  assert.equal((await premium.resolve(sql, B)).fid, fidB);                                   // oldest link dropped
+  assert.equal((await premium.deactivateLicence(sql, D, "LIC-1234-5678", "inst-x", ls)).ok, true);
+  assert.equal((await premium.resolve(sql, D)).fid, await flareId(D));                        // deactivated PC is its own account again
+  // the owner disables the key (leaked/refunded): after the re-check nobody is linked and premium ends
   await premium.recheckLicences(sql, fidA, ENV, async () => ({ valid: false }), now + 13 * 3600000);
   assert.equal(premium.status(sql, fidA, ENV, now + 13 * 3600000).premium, false);
+  assert.equal(sql.exec("SELECT COUNT(*) AS c FROM aliases").one().c, 0);
+  assert.equal((await premium.resolve(sql, C)).fid, await flareId(C));
 });
 
 test("premium-only features", { skip }, async () => {

@@ -2,6 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.19.2] - 2026-11-29
+
+### Security
+- **Checkout links use a secret token.** Each checkout link now carries a private, unguessable token for your account instead of your public Flare ID. Before this, a purchase could have been linked to someone else's account.
+- **Only real Flare Premium purchases count.** Payments and licence keys are accepted only for the live Flare Premium product. Test-mode purchases, keys from other products or shops, and anything arriving before the store is configured are all refused.
+- **Licence keys can't be shared indefinitely.** A key links at most as many PCs as it allows. Links are removed when you deactivate a PC, and when a key is disabled, refunded or expires.
+- **Repeated guessing is limited.** The server now limits licence attempts and admin password attempts per hour.
+
 ## [0.19.1] - 2026-11-29
 
 ### Added

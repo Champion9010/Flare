@@ -18,10 +18,14 @@ function hasColumn(sql, table, col) {
 
 export function migrate(sql) {
   for (const [col, def] of [["paid_until", "INTEGER DEFAULT 0"], ["color", "TEXT"], ["bio", "TEXT"], ["home", "TEXT"],
-                            ["public", "INTEGER DEFAULT 0"], ["party", "TEXT"]]) {
+                            ["public", "INTEGER DEFAULT 0"], ["party", "TEXT"], ["claim", "TEXT"]]) {
     if (!hasColumn(sql, "users", col)) sql.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
   }
+  sql.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_claim ON users (claim)`);
   sql.exec(`CREATE TABLE IF NOT EXISTS aliases (id TEXT PRIMARY KEY, fid INTEGER)`);
+  for (const [col, def] of [["lkey", "TEXT"], ["created", "INTEGER DEFAULT 0"]]) {
+    if (!hasColumn(sql, "aliases", col)) sql.exec(`ALTER TABLE aliases ADD COLUMN ${col} ${def}`);
+  }
   sql.exec(`CREATE TABLE IF NOT EXISTS subscriptions (sub_id TEXT PRIMARY KEY, fid INTEGER, status TEXT, until INTEGER,
     renews_at INTEGER, ends_at INTEGER, portal TEXT, portal_at INTEGER, variant TEXT, updated INTEGER)`);
   sql.exec(`CREATE TABLE IF NOT EXISTS licences (lkey TEXT PRIMARY KEY, fid INTEGER, until INTEGER DEFAULT 0, checked INTEGER DEFAULT 0)`);
@@ -44,6 +48,35 @@ export function user(sql, fid) {
 export function ensureUser(sql, fid, now = Date.now()) {
   if (!user(sql, fid)) sql.exec("INSERT INTO users (fid, name, hidden, created, seen) VALUES (?, '', 0, ?, ?)", fid, now, now);
   return user(sql, fid);
+}
+
+/**
+ * Secret per-pilot token put in checkout links. Payments are matched to pilots by this token, never by
+ * Flare ID: Flare IDs are public, so trusting them would let someone attach a purchase (and then a
+ * licence key) to another pilot's account.
+ */
+export function claimFor(sql, fid, now = Date.now()) {
+  const u = ensureUser(sql, fid, now);
+  if (u.claim) return u.claim;
+  const b = crypto.getRandomValues(new Uint8Array(18));
+  const claim = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  sql.exec("UPDATE users SET claim = ? WHERE fid = ?", claim, fid);
+  return claim;
+}
+
+function fidForClaim(sql, claim) {
+  if (!/^[0-9a-f]{36}$/.test(String(claim || ""))) return null;
+  const u = sql.exec("SELECT fid FROM users WHERE claim = ?", String(claim)).toArray()[0];
+  return u ? u.fid : null;
+}
+
+/** Payments and licences only count for your own live product (and test mode only while testing). */
+export function productOk(attrOrMeta, env, testMode = false) {
+  if (!env.LS_STORE_ID || !env.LS_PRODUCT_ID) return false;                  // not configured: nothing counts
+  if (String(attrOrMeta.store_id) !== String(env.LS_STORE_ID)) return false;
+  if (String(attrOrMeta.product_id) !== String(env.LS_PRODUCT_ID)) return false;
+  if (testMode && env.LS_TEST_MODE !== "1") return false;
+  return true;
 }
 
 export function isPremium(u, now = Date.now()) {
@@ -93,12 +126,12 @@ export function subscriptionUntil(attr, now = Date.now()) {
 export function applyWebhook(sql, payload, env = {}, now = Date.now()) {
   const meta = payload.meta || {}, data = payload.data || {}, attr = data.attributes || {};
   const event = meta.event_name || "";
-  const customFid = Number((meta.custom_data || {}).fid);
-  const okStore = !env.LS_STORE_ID || String(attr.store_id) === String(env.LS_STORE_ID);
-  if (!okStore) return null;
+  const test = !!(meta.test_mode || attr.test_mode);
+  const claimed = fidForClaim(sql, (meta.custom_data || {}).claim);
   if (data.type === "subscriptions") {
+    if (!productOk(attr, env, test)) return null;
     const prev = sql.exec("SELECT fid FROM subscriptions WHERE sub_id = ?", String(data.id)).toArray()[0];
-    const fid = prev ? prev.fid : (Number.isInteger(customFid) && customFid >= 10000000 ? customFid : null);
+    const fid = prev ? prev.fid : claimed;
     if (!fid) return null;
     const until = subscriptionUntil(attr, now);
     const portal = (attr.urls || {}).customer_portal || null;
@@ -111,15 +144,19 @@ export function applyWebhook(sql, payload, env = {}, now = Date.now()) {
     recompute(sql, fid, now);
     return fid;
   }
-  if (data.type === "license-keys" && attr.key && Number.isInteger(customFid) && customFid >= 10000000) {
-    // remember which account bought this key, so activating it on another PC moves that account over
-    sql.exec(`INSERT INTO licences (lkey, fid, until, checked) VALUES (?, ?, 0, 0) ON CONFLICT(lkey) DO NOTHING`, attr.key, customFid);
-    return customFid;
+  if (data.type === "license-keys" && attr.key && claimed && productOk(attr, env, test)) {
+    // the buyer's account owns this key, so activating it on their next PC moves that account over
+    sql.exec(`INSERT INTO licences (lkey, fid, until, checked) VALUES (?, ?, 0, 0) ON CONFLICT(lkey) DO NOTHING`, attr.key, claimed);
+    return claimed;
   }
-  if (event === "order_refunded" && Number.isInteger(customFid)) {
-    sql.exec("UPDATE subscriptions SET until = 0, status = 'refunded', updated = ? WHERE fid = ?", now, customFid);
-    recompute(sql, customFid, now);
-    return customFid;
+  if (event === "order_refunded" && claimed) {
+    const items = (attr.first_order_item || {});
+    if (items.product_id !== undefined && String(items.product_id) !== String(env.LS_PRODUCT_ID)) return null;
+    sql.exec("UPDATE subscriptions SET until = 0, status = 'refunded', updated = ? WHERE fid = ?", now, claimed);
+    sql.exec("UPDATE licences SET until = 0, checked = 0 WHERE fid = ?", claimed);
+    removeAliases(sql, { fid: claimed });
+    recompute(sql, claimed, now);
+    return claimed;
   }
   return null;
 }
@@ -133,10 +170,14 @@ export async function lsLicence(action, form) {
 }
 
 function licenceMatches(res, env) {
-  const m = res.meta || {};
-  if (env.LS_STORE_ID && String(m.store_id) !== String(env.LS_STORE_ID)) return false;
-  if (env.LS_PRODUCT_ID && String(m.product_id) !== String(env.LS_PRODUCT_ID)) return false;
-  return true;
+  return productOk(res.meta || {}, env, !!((res.license_key || {}).test_mode || (res.meta || {}).test_mode));
+}
+
+/** Remove PC links made with a licence key (or all links into an account). */
+export function removeAliases(sql, { lkey, fid, id } = {}) {
+  if (id) sql.exec("DELETE FROM aliases WHERE id = ?", id);
+  if (lkey) sql.exec("DELETE FROM aliases WHERE lkey = ?", lkey);
+  if (fid) sql.exec("DELETE FROM aliases WHERE fid = ?", fid);
 }
 
 function licenceUntil(lk, now) {
@@ -151,6 +192,7 @@ function licenceUntil(lk, now) {
  */
 export async function activateLicence(sql, key, licenceKey, env, ls = lsLicence, now = Date.now()) {
   licenceKey = String(licenceKey || "").trim();
+  if (!env.LS_STORE_ID || !env.LS_PRODUCT_ID) return { error: "Flare Premium licences aren't available yet" };
   if (!/^[A-Za-z0-9-]{8,80}$/.test(licenceKey)) return { error: "That doesn't look like a licence key" };
   const me = await resolve(sql, key);
   const res = await ls("activate", { license_key: licenceKey, instance_name: `Flare ${me.fid}` });
@@ -161,7 +203,12 @@ export async function activateLicence(sql, key, licenceKey, env, ls = lsLicence,
   const row = sql.exec("SELECT fid FROM licences WHERE lkey = ?", licenceKey).toArray()[0];
   const account = row ? row.fid : me.fid;
   if (account !== me.fid) {
-    sql.exec("INSERT INTO aliases (id, fid) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET fid = excluded.fid", me.id, account);
+    sql.exec(`INSERT INTO aliases (id, fid, lkey, created) VALUES (?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET fid = excluded.fid, lkey = excluded.lkey, created = excluded.created`, me.id, account, licenceKey, now);
+    // never more linked PCs than the key allows: the oldest links drop off
+    const limit = Math.max(1, Number((res.license_key || {}).activation_limit) || 2);
+    const links = sql.exec("SELECT id FROM aliases WHERE lkey = ? ORDER BY created DESC", licenceKey).toArray();
+    for (const old of links.slice(limit)) sql.exec("DELETE FROM aliases WHERE id = ?", old.id);
   }
   sql.exec(`INSERT INTO licences (lkey, fid, until, checked) VALUES (?, ?, ?, ?)
     ON CONFLICT(lkey) DO UPDATE SET until = excluded.until, checked = excluded.checked`, licenceKey, account, until, now);
@@ -172,7 +219,11 @@ export async function activateLicence(sql, key, licenceKey, env, ls = lsLicence,
 export async function deactivateLicence(sql, key, licenceKey, instanceId, ls = lsLicence) {
   if (!licenceKey || !instanceId) return { error: "missing licence" };
   const res = await ls("deactivate", { license_key: String(licenceKey), instance_id: String(instanceId) });
-  return res && res.deactivated ? { ok: true } : { error: (res && res.error) || "Couldn't deactivate" };
+  if (!res || !res.deactivated) return { error: (res && res.error) || "Couldn't deactivate" };
+  // this PC goes back to its own Flare ID
+  const me = await resolve(sql, key);
+  sql.exec("DELETE FROM aliases WHERE id = ? AND lkey = ?", me.id, String(licenceKey));
+  return { ok: true };
 }
 
 /** Re-check the account's licences with Lemon Squeezy at most every 12 hours. */
@@ -185,15 +236,16 @@ export async function recheckLicences(sql, fid, env, ls = lsLicence, now = Date.
       if (res && res.valid && licenceMatches(res, env)) until = licenceUntil(res.license_key, now);
     } catch { continue; }                  // Lemon Squeezy unreachable: keep what we had
     sql.exec("UPDATE licences SET until = ?, checked = ? WHERE lkey = ?", until, now, lkey);
+    if (!until) removeAliases(sql, { lkey });            // disabled / refunded / expired key: unlink its PCs
   }
   if (due.length) recompute(sql, fid, now);
 }
 
 // ------------------------------------------------------------------ status for the app
-export function checkoutLinks(env, fid) {
+export function checkoutLinks(env, claim) {
   const link = (url) => {
-    if (!url) return null;
-    try { const u = new URL(url); u.searchParams.set("checkout[custom][fid]", String(fid)); return u.toString(); } catch { return null; }
+    if (!url || !env.LS_STORE_ID || !env.LS_PRODUCT_ID) return null;
+    try { const u = new URL(url); u.searchParams.set("checkout[custom][claim]", String(claim)); return u.toString(); } catch { return null; }
   };
   const monthly = link(env.LS_CHECKOUT_MONTHLY), yearly = link(env.LS_CHECKOUT_YEARLY);
   let store = null;
@@ -210,7 +262,7 @@ export function status(sql, fid, env, now = Date.now()) {
   const lic = sql.exec("SELECT until FROM licences WHERE fid = ? ORDER BY until DESC LIMIT 1", fid).toArray()[0];
   const manual = u.premium && (!u.premium_until || u.premium_until > now);
   const source = manual ? "manual" : sub && sub.until > now ? "subscription" : lic && lic.until > now ? "licence" : null;
-  const links = checkoutLinks(env, fid);
+  const links = checkoutLinks(env, claimFor(sql, fid, now));
   const portal = sub && sub.portal && now - (sub.portal_at || 0) < 20 * 3600000 ? sub.portal : links.billing;
   return { fid, premium: isPremium(u, now), source,
     until: manual ? (u.premium_until || null) : (u.paid_until || null),

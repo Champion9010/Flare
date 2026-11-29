@@ -48,6 +48,7 @@ export class Presence {
     this._parties = null;
     this._premiumAt = 0;
     this._boardCache = new Map();
+    this._limits = new Map();          // "what|ip" -> {hour, count}
   }
 
   premium() {
@@ -58,6 +59,18 @@ export class Presence {
     }
     return this._premium;
   }
+
+  /** Per-IP hourly limits for sensitive actions (licence activation, admin password attempts). */
+  limited(what, ip, max) {
+    const hour = Math.floor(Date.now() / 3600000), k = what + "|" + ip;
+    const e = this._limits.get(k);
+    if (!e || e.hour !== hour) {
+      if (this._limits.size > 5000) this._limits.clear();
+      this._limits.set(k, { hour, count: 0 });
+    }
+    return this._limits.get(k).count >= max;
+  }
+  hit(what, ip) { const e = this._limits.get(what + "|" + ip); if (e) e.count++; }
 
   dirty() { this._premium = null; this._boardCache.clear(); }
 
@@ -124,8 +137,12 @@ export class Presence {
     }
 
     if (path === "/v1/admin/premium" && method === "POST") {
+      if (this.limited("admin", ip, 5)) return json({ error: "too many attempts" }, 429);
       const auth = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-      if (!this.env.ADMIN_TOKEN || !sameSecret(auth, this.env.ADMIN_TOKEN)) return json({ error: "forbidden" }, 403);
+      if (!this.env.ADMIN_TOKEN || this.env.ADMIN_TOKEN.length < 16 || !sameSecret(auth, this.env.ADMIN_TOKEN)) {
+        this.hit("admin", ip);
+        return json({ error: "forbidden" }, 403);
+      }
       let b;
       try { b = await this.body(request); } catch { return json({ error: "bad json" }, 400); }
       const fid = Number(b.fid);
@@ -169,6 +186,8 @@ export class Presence {
       return json(premium.status(this.sql, fid, this.env));
     }
     if (path === "/v1/premium/activate") {
+      if (this.limited("activate", ip, 10)) return json({ error: "Too many licence attempts — try again in an hour" }, 429);
+      this.hit("activate", ip);
       const r = await premium.activateLicence(this.sql, b.key, b.licence, this.env);
       this.dirty();
       return json(r.error ? r : { ...r, status: premium.status(this.sql, r.fid, this.env) }, r.error ? 400 : 200);

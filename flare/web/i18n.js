@@ -970,3 +970,9 @@ Object.assign(I18N.es, { "Visible to Flare pilots": "Visible para pilotos de Fla
   "Show me to other Flare pilots on the live map (off = private mode)": "Mostrarme a otros pilotos de Flare en el mapa en directo (desactivado = modo privado)",
   "Private mode: other Flare pilots can't see you. Click to become visible.": "Modo privado: otros pilotos de Flare no te ven. Haz clic para ser visible.",
   "Private mode hides you from other Flare pilots": "El modo privado te oculta de otros pilotos de Flare" });
+Object.assign(I18N.de, { "Flare Premium licences aren't available yet": "Flare-Premium-Lizenzen sind noch nicht verfügbar",
+  "Too many licence attempts — try again in an hour": "Zu viele Lizenzversuche — versuche es in einer Stunde erneut" });
+Object.assign(I18N.fr, { "Flare Premium licences aren't available yet": "Les licences Flare Premium ne sont pas encore disponibles",
+  "Too many licence attempts — try again in an hour": "Trop de tentatives de licence — réessayez dans une heure" });
+Object.assign(I18N.es, { "Flare Premium licences aren't available yet": "Las licencias de Flare Premium aún no están disponibles",
+  "Too many licence attempts — try again in an hour": "Demasiados intentos de licencia: vuelve a intentarlo en una hora" });
