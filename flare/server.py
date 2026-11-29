@@ -72,6 +72,9 @@ class Engine:
         self.profile_override = lambda: None   # aircraft class chosen in Settings ("auto" = detect)
         from .flights import FlightBuilder
         self.flights = FlightBuilder()
+        from .livetrack import LiveTrack
+        self.live = LiveTrack()
+        self.networks = None            # Networks service (online traffic/ATC), set by the app
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
 
@@ -92,6 +95,7 @@ class Engine:
                         self._on_event(ev, rep)
                     for fl in self.flights.feed(s):
                         self._on_flight(fl)
+                    self.live.feed(s)
                     now = time.monotonic()
                     if now >= next_pub:
                         next_pub = now + self.period
@@ -341,6 +345,29 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 if since is not None:
                     entries = changelog.since(entries, since, __version__)
                 return self._json({"current": __version__, "entries": entries})
+            if path == "/api/live":
+                q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                since = q.get("since", [None])[0]
+                s = engine.last_sample
+                return self._json({"sample": s.to_dict() if s else None, "status": engine.status,
+                                   "state": engine.detector.state,
+                                   "trail": engine.live.snapshot(float(since) if since else None),
+                                   "plan": (app.flight or {}).get("route_points") if app else None})
+            if path.startswith("/api/net/"):
+                net = path.rsplit("/", 1)[1]
+                if engine.networks is None:
+                    return self._json({"error": "not available"}, 404)
+                try:
+                    return self._json(engine.networks.online(net))
+                except ValueError:
+                    return self._json({"error": "unknown network"}, 404)
+            if path.startswith("/vendor/leaflet/"):
+                name = path.rsplit("/", 1)[1]
+                f = WEB / "vendor" / "leaflet" / name
+                if name not in ("leaflet.js", "leaflet.css") or not f.is_file():
+                    return self._json({"error": "not found"}, 404)
+                ctype = "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8"
+                return self._send(200, f.read_bytes(), ctype, {"Cache-Control": "max-age=86400"})
             if path == "/api/bests":
                 from .insights import bests_summary
                 return self._json(bests_summary(logbook))

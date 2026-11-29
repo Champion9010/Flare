@@ -2,6 +2,23 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.14.0] - 2026-11-29
+
+### Added
+- **Live map** built on OpenStreetMap data:
+  - your aircraft and its trail, coloured by altitude from green on the ground to purple above FL400;
+  - your SimBrief route as a dashed line with waypoint names;
+  - follow mode, and dark, light and OpenStreetMap styles.
+- **Flight maps with playback:** any flight can be opened on the map. You get:
+  - the trail coloured by altitude, the planned route, and departure and landing markers with their stats;
+  - playback from 10× to 300×, showing elapsed time, altitude, ground speed, distance and fuel.
+- **Online networks:** VATSIM, IVAO and POSCON traffic and ATC, each switchable on and off. Online centre and FSS sectors are drawn as outlines from the VATSpy data, and airport controllers (delivery, ground, tower, approach, ATIS) as badges. Feeds refresh every 30 s.
+- **Light and dark themes:** neutral greys and blacks, or clean white, with Flare orange as the only accent. Switch between automatic, light and dark from the header.
+
+### Changed
+- The flight track is recorded every 5 s, instead of every 10 s.
+- A landing or takeoff no longer switches away from the map page; it just shows its pop-up.
+
 ## [0.13.0] - 2026-11-29
 
 ### Added

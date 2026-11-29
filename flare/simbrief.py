@@ -72,10 +72,31 @@ def parse_ofp(ofp: dict) -> dict:
         "block_min": round(_num(_s(ofp, "times", "est_block")) / 60) if _num(_s(ofp, "times", "est_block")) else None,
         "distance_nm": _num(_s(ofp, "general", "route_distance")) or _num(_s(ofp, "general", "air_distance")),
         "ete_min": round(ete / 60) if ete else None,
+        "route_points": _route_points(ofp),
     }
     if not flight["origin"] or not flight["destination"]:
         raise ValueError("No flight plan found in the SimBrief response")
     return flight
+
+
+def _route_points(ofp: dict) -> list:
+    """[[ident, lat, lon], ...] from the OFP navlog, plus origin/destination airports."""
+    pts = []
+
+    def add(ident, lat, lon):
+        la, lo = _num(lat), _num(lon)
+        if la is not None and lo is not None and (not pts or pts[-1][1:] != [la, lo]):
+            pts.append([ident or "", la, lo])
+    o, d = ofp.get("origin") or {}, ofp.get("destination") or {}
+    add(o.get("icao_code"), o.get("pos_lat"), o.get("pos_long"))
+    fixes = ((ofp.get("navlog") or {}).get("fix")) or []
+    if isinstance(fixes, dict):
+        fixes = [fixes]
+    for f in fixes[:400]:
+        if isinstance(f, dict):
+            add(f.get("ident"), f.get("pos_lat"), f.get("pos_long"))
+    add(d.get("icao_code"), d.get("pos_lat"), d.get("pos_long"))
+    return pts
 
 
 def fetch_latest(username: str, timeout: float = 20, raw_path=None) -> dict:
@@ -142,7 +163,8 @@ def flight_context(flight: Optional[dict], rep: dict) -> Optional[dict]:
     if not flight:
         return None
     ctx = {k: flight.get(k) for k in ("flight", "callsign", "origin", "destination", "alternate", "aircraft",
-                                       "registration", "units", "id", "plan_burn", "block_min", "distance_nm")}
+                                       "registration", "units", "id", "plan_burn", "block_min", "distance_nm",
+                                       "route_points")}
     ctx["route_matches"] = (rep.get("origin") == flight.get("origin") or rep.get("origin") is None) and \
         rep.get("destination") == flight.get("destination")
     kg = (flight.get("units") or "kgs").lower().startswith("kg")

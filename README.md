@@ -24,6 +24,13 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
 
 - **Auto-update:** Flare checks GitHub for new releases at start-up and every 6 hours. It downloads them in the background and verifies their SHA-256. New versions are installed when you restart Flare, or straight away if you click **Restart now**. It never restarts by itself mid-flight. You can turn this off in ⚙ Settings. Keep `Flare.exe` in a folder you can write to (e.g. Desktop or Documents, not Program Files) so it can replace itself.
 - **SimBrief:** enter your SimBrief username in ⚙ Settings and click **Import latest flight**. Each landing is then tagged with your flight number, route, aircraft and planned landing weight, and checked against the planned destination and runway (including diversions to the alternate). Re-import after generating a new OFP; Flare also re-imports automatically at start-up.
+- **Map:** the 🗺 Map page shows:
+  - your aircraft live, with an altitude-coloured trail and your SimBrief route;
+  - any logged flight, with playback and departure and landing markers;
+  - optional VATSIM, IVAO and POSCON traffic and online ATC sectors.
+
+  Map tiles are © OpenStreetMap contributors, © CARTO, and the ATC sector data comes from the VATSpy data project.
+- **Themes:** light and dark (neutral greys, or white), with Flare orange as the accent.
 - **Setup wizard and auto-start:** on first start, a short wizard helps you:
   - pick your language and simulator;
   - import your SimBrief flight;

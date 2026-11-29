@@ -21,7 +21,7 @@ KT_TO_FTS = 1.68781
 STOP_GS_KT = 1.0
 BLOCK_ON_STILL_S = 15.0         # stopped this long after landing = block-on
 TAXI_START_GS_KT = 3.0
-TRACK_EVERY_S = 10.0
+TRACK_EVERY_S = 5.0
 GATE_STILL_S = 60.0             # stopped at least this long = parked at a gate/stand
 PARKED_S = 600.0
 

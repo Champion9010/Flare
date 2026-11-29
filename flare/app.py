@@ -18,7 +18,8 @@ from .updater import Updater
 log = logging.getLogger(__name__)
 
 DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False,
-                    "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": ""}
+                    "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": "",
+                    "theme": "auto", "map_style": "auto", "map_layers": ""}
 
 
 class Settings:

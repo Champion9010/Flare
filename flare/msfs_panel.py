@@ -142,10 +142,10 @@ _PANEL_CSS = """ingame-ui#FlarePanel { display: flex; flex-direction: column; wi
 ingame-ui#FlarePanel .ingameUiWrapper, ingame-ui#FlarePanel .ingameUiContent {
   display: flex !important; flex-direction: column !important; width: 100% !important; height: 100% !important;
   min-width: 0 !important; min-height: 0 !important; overflow: hidden !important; flex: 1 1 auto !important; }
-#FlareWrap { position: relative; display: flex; flex: 1 1 auto; width: 100%; height: 100%; overflow: hidden; background: #061733; }
+#FlareWrap { position: relative; display: flex; flex: 1 1 auto; width: 100%; height: 100%; overflow: hidden; background: #0f0f10; }
 #FlareFrame { flex: 1 1 auto; border: 0; width: 100%; height: 100%; }
 #FlareOffline { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: none; flex-direction: column;
-  align-items: center; justify-content: center; text-align: center; padding: 16px; color: #e6edf3; background: #061733; }
+  align-items: center; justify-content: center; text-align: center; padding: 16px; color: #e6edf3; background: #0f0f10; }
 #FlareOffline.show { display: flex; }
 #FlareOffline .t { font-size: 18px; font-weight: bold; margin-bottom: 6px; }
 #FlareOffline .s { font-size: 13px; color: #8b98a8; }

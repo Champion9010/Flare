@@ -1,0 +1,182 @@
+import json
+import random
+import threading
+import urllib.request
+from dataclasses import replace
+
+import pytest
+
+from flare.detector import LandingDetector
+from flare.livetrack import LiveTrack
+from flare.networks import (FEEDS, VATSPY_DAT, VATSPY_GEOJSON, Networks, VatSpy, kind_from_callsign,
+                            normalise_ivao, normalise_poscon, normalise_vatsim)
+from flare.runways import BUNDLED_DEMO, RunwayDB
+from flare.server import Engine, Hub, serve
+from flare.simbrief import parse_ofp
+from flare.sources.demo import Scenario, fly
+from flare.storage import Logbook
+
+DAT = """; VATSpy data
+[Countries]
+United Kingdom|EG|
+[Airports]
+EGLL|London Heathrow|51.4775|-0.4614|LHR|EGTT|0
+EGKK|London Gatwick|51.1481|-0.1903|LGW|EGTT|0
+KJFK|New York JFK|40.6398|-73.7789|JFK|KZNY|0
+[FIRs]
+EGTT|London|EGTT|EGTT
+EGPX|Scottish|SCO|EGPX
+EGPX|Scottish|EGPX|EGPX
+[UIRs]
+EURN|Eurocontrol North|EGTT,EGPX
+[IDL]
+"""
+SQUARE = {"type": "Polygon", "coordinates": [[[-6, 50], [2, 50], [2, 55], [-6, 55], [-6, 50]]]}
+GEO = {"type": "FeatureCollection", "features": [
+    {"type": "Feature", "properties": {"id": "EGTT"}, "geometry": SQUARE},
+    {"type": "Feature", "properties": {"id": "EGPX"}, "geometry": {"type": "Polygon", "coordinates": [[[-8, 55], [0, 55], [0, 60], [-8, 55]]]}}]}
+
+VATSIM = {"pilots": [
+    {"callsign": "BAW117", "latitude": 51.2, "longitude": -1.1, "altitude": 36000, "heading": 270, "groundspeed": 480,
+     "flight_plan": {"aircraft_short": "B77W", "departure": "EGLL", "arrival": "KJFK"}},
+    {"callsign": "NOPOS", "latitude": None, "longitude": None}],
+    "controllers": [
+        {"callsign": "EGTT_CTR", "frequency": "127.830", "facility": 6, "name": "Jo"},
+        {"callsign": "SCO_BDS_CTR", "frequency": "132.725", "facility": 6},
+        {"callsign": "EGLL_TWR", "frequency": "118.500", "facility": 4},
+        {"callsign": "EGLL_GND", "frequency": "121.900", "facility": 3},
+        {"callsign": "LON_OBS", "frequency": "199.998", "facility": 0}],
+    "atis": [{"callsign": "EGLL_ATIS", "frequency": "128.075"}]}
+IVAO = {"clients": {
+    "pilots": [{"callsign": "EZY12", "lastTrack": {"latitude": 51.5, "longitude": 0.1, "altitude": 12000, "heading": 90,
+                                                    "groundSpeed": 300},
+                "flightPlan": {"aircraft": {"icaoCode": "A320"}, "departureId": "EGKK", "arrivalId": "LFPG"}}],
+    "atcs": [{"callsign": "EGKK_APP", "atcSession": {"frequency": 126.825, "position": "APP"}},
+             {"callsign": "EGTT_N_CTR", "atcSession": {"frequency": 133.7, "position": "CTR"}}]}}
+POSCON = {"flights": [{"callsign": "PCN1", "ac_type": "C172", "position": {"lat": 52, "long": 1, "alt_amsl": 3500,
+                                                                         "true_hdg": 10, "gs_kt": 100}}],
+          "atc": [{"position": "EGKK_TWR", "vhfFreq": "124.225"}]}
+
+
+@pytest.fixture
+def spy():
+    return VatSpy(DAT, GEO)
+
+
+def test_vatspy(spy):
+    assert spy.airports["EGLL"][:2] == (51.4775, -0.4614)
+    assert spy.fir_for("EGTT_CTR") == "EGTT"
+    assert spy.fir_for("EGTT_N_CTR") == "EGTT"
+    assert spy.fir_for("SCO_BDS_CTR") == "EGPX"
+    assert spy.fir_for("ZZZZ_CTR") is None
+    uir = spy.geometry(spy.fir_for("EURN_FSS"))
+    assert uir["type"] == "MultiPolygon" and len(uir["coordinates"]) == 2
+    assert kind_from_callsign("EGLL_DEP") == "APP" and kind_from_callsign("EGLL_OBS") is None
+
+
+def test_normalise_vatsim(spy):
+    d = normalise_vatsim(VATSIM, spy)
+    assert [p["callsign"] for p in d["pilots"]] == ["BAW117"]
+    assert d["pilots"][0]["type"] == "B77W" and d["pilots"][0]["arr"] == "KJFK"
+    by = {a["callsign"]: a for a in d["atc"]}
+    assert set(by) == {"EGTT_CTR", "SCO_BDS_CTR", "EGLL_TWR", "EGLL_GND", "EGLL_ATIS"}     # observer dropped
+    assert by["EGTT_CTR"]["fir"] == "EGTT" and by["SCO_BDS_CTR"]["fir"] == "EGPX"
+    assert by["EGLL_TWR"]["kind"] == "TWR" and by["EGLL_TWR"]["lat"] == 51.4775
+    assert by["EGLL_ATIS"]["kind"] == "ATIS"
+
+
+def test_normalise_ivao_and_poscon(spy):
+    d = normalise_ivao(IVAO, spy)
+    assert d["pilots"][0]["type"] == "A320" and d["pilots"][0]["alt"] == 12000
+    by = {a["callsign"]: a for a in d["atc"]}
+    assert by["EGKK_APP"]["lat"] == 51.1481 and by["EGTT_N_CTR"]["fir"] == "EGTT"
+    p = normalise_poscon(POSCON, spy)
+    assert p["pilots"][0]["alt"] == 3500 and p["atc"][0]["kind"] == "TWR" and p["atc"][0]["lat"] == 51.1481
+    assert normalise_poscon({}, spy) == {"pilots": [], "atc": []}
+
+
+def test_networks_service_caches_and_survives_errors(tmp_path):
+    calls = []
+    payload = {"ok": True}
+
+    def fetch(url):
+        calls.append(url)
+        if url == VATSPY_DAT:
+            return DAT.encode()
+        if url == VATSPY_GEOJSON:
+            return json.dumps(GEO).encode()
+        if url == FEEDS["vatsim"]:
+            if not payload["ok"]:
+                raise OSError("down")
+            return json.dumps(VATSIM).encode()
+        raise OSError("blocked")
+    n = Networks(tmp_path, fetch=fetch)
+    d = n.online("vatsim")
+    assert d["error"] is None and set(d["sectors"]) == {"EGTT", "EGPX"} and len(d["pilots"]) == 1
+    n.online("vatsim")
+    assert calls.count(FEEDS["vatsim"]) == 1                               # cached for 30 s
+    n._cache["vatsim"] = (0, n._cache["vatsim"][1])                         # expire
+    payload["ok"] = False
+    d = n.online("vatsim")
+    assert d["error"] and len(d["pilots"]) == 1                            # last good data kept
+    assert n.online("ivao")["error"]                                       # unreachable feed: clear message
+    with pytest.raises(ValueError):
+        n.online("nope")
+    assert (tmp_path / "networks" / "VATSpy.dat").exists()                  # cached on disk
+
+
+def test_livetrack_trail_breaks_and_resets():
+    lt = LiveTrack()
+    db = RunwayDB.load(BUNDLED_DEMO)
+    ss = list(fly(db.ends[0], Scenario(), rng=random.Random(1)))
+    for s in ss:
+        lt.feed(s)
+    pts = lt.snapshot()
+    assert 20 < len(pts) < 200 and all(p[0] - q[0] >= 3.9 for p, q in zip(pts[1:], pts) if p and q)
+    last = ss[-1]
+    lt2 = LiveTrack()                                                     # airborne, then slewed 60 nm in the air
+    for s_ in ss[:600]:
+        lt2.feed(s_)
+    n0 = len(lt2.snapshot())
+    a_ = ss[599]
+    lt2.feed(replace(a_, t=a_.t + 5, lat=a_.lat + 1))
+    lt2.feed(replace(a_, t=a_.t + 10, lat=a_.lat + 1.002))
+    snap = lt2.snapshot()
+    assert None in snap and len(snap) == n0 + 3                            # break, then the trail carries on
+    lt.feed(replace(last, t=last.t + 30, lat=last.lat - 2))                 # ground teleport: new trail
+    assert len(lt.snapshot()) <= 1
+
+
+def test_simbrief_route_points():
+    ofp = {"fetch": {"status": "Success"}, "origin": {"icao_code": "EGBJ", "pos_lat": "51.89", "pos_long": "-2.17"},
+           "destination": {"icao_code": "BIKF", "pos_lat": "63.98", "pos_long": "-22.60"},
+           "navlog": {"fix": [{"ident": "OSSEP", "pos_lat": "52.5", "pos_long": "-3.0"},
+                              {"ident": "BIKF", "pos_lat": "63.98", "pos_long": "-22.60"}]}}
+    f = parse_ofp(ofp)
+    assert f["route_points"] == [["EGBJ", 51.89, -2.17], ["OSSEP", 52.5, -3.0], ["BIKF", 63.98, -22.6]]
+
+
+def test_live_and_vendor_endpoints(tmp_path):
+    lb = Logbook(tmp_path / "l.db")
+    hub = Hub()
+    eng = Engine(iter(()), LandingDetector(), lb, hub)
+    db = RunwayDB.load(BUNDLED_DEMO)
+    for s in list(fly(db.ends[0], Scenario(), rng=random.Random(1)))[:3000]:
+        eng.last_sample = s
+        eng.live.feed(s)
+    eng.networks = Networks(tmp_path, fetch=lambda u: (_ for _ in ()).throw(OSError("offline")))
+    srv = serve(eng, lb, hub, "127.0.0.1", 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        d = json.load(urllib.request.urlopen(base + "/api/live"))
+        assert d["sample"] and len(d["trail"]) > 10
+        t = d["trail"][-3][0]
+        assert len(json.load(urllib.request.urlopen(base + f"/api/live?since={t}"))["trail"]) == 2
+        assert json.load(urllib.request.urlopen(base + "/api/net/vatsim"))["error"]
+        r = urllib.request.urlopen(base + "/vendor/leaflet/leaflet.js")
+        assert r.headers["Content-Type"].startswith("text/javascript") and b"Leaflet" in r.read(400)
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + "/vendor/leaflet/../../server.py")
+    finally:
+        srv.shutdown()

@@ -1,0 +1,273 @@
+"""Online-network traffic and ATC (VATSIM, IVAO, POSCON) for the map.
+
+Everything is normalised to:
+  pilots: [{callsign, lat, lon, alt, hdg, gs, type, dep, arr}]
+  atc:    [{callsign, freq, kind, name, lat, lon, fir}]   kind: DEL GND TWR APP CTR FSS ATIS
+plus the outlines of online CTR/FSS sectors, taken from the VATSpy data project
+(the same data VATSIM's own maps use), downloaded once and cached.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import threading
+import time
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+log = logging.getLogger(__name__)
+
+FEEDS = {
+    "vatsim": "https://data.vatsim.net/v3/vatsim-data.json",
+    "ivao": "https://api.ivao.aero/v2/tracker/whazzup",
+    "poscon": "https://hqapi.poscon.net/online.json",
+}
+VATSPY_DAT = "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/master/VATSpy.dat"
+VATSPY_GEOJSON = "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/master/Boundaries.geojson"
+FEED_TTL_S = 30
+VATSPY_TTL_S = 7 * 24 * 3600
+VATSIM_FACILITY = {1: "FSS", 2: "DEL", 3: "GND", 4: "TWR", 5: "APP", 6: "CTR"}
+
+
+def _get(url: str, timeout: float = 20) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "Flare-landing-analyzer", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def _num(v: Any) -> Optional[float]:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def kind_from_callsign(cs: str) -> Optional[str]:
+    suffix = (cs or "").upper().rsplit("_", 1)[-1]
+    if suffix in ("DEL", "GND", "TWR", "APP", "DEP", "CTR", "FSS", "ATIS"):
+        return "APP" if suffix == "DEP" else suffix
+    return None
+
+
+# ------------------------------------------------------------------------ VATSpy data
+class VatSpy:
+    """Airports (ICAO -> lat/lon) and FIR outlines keyed by callsign prefix."""
+
+    def __init__(self, dat_text: str = "", geojson: Optional[dict] = None):
+        self.airports: dict[str, tuple[float, float, str]] = {}
+        self.fir_prefix: dict[str, str] = {}          # callsign prefix -> boundary id
+        self.fir_name: dict[str, str] = {}
+        self.boundaries: dict[str, dict] = {}
+        if dat_text:
+            self._parse_dat(dat_text)
+        if geojson:
+            for f in geojson.get("features", []):
+                fid = (f.get("properties") or {}).get("id")
+                if fid and f.get("geometry"):
+                    self.boundaries.setdefault(fid, f["geometry"])
+
+    def _parse_dat(self, text: str) -> None:
+        section = None
+        for raw in text.splitlines():
+            line = raw.split(";", 1)[0].strip()
+            if not line:
+                continue
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1].lower()
+                continue
+            parts = line.split("|")
+            if section == "airports" and len(parts) >= 4:
+                lat, lon = _num(parts[2]), _num(parts[3])
+                if lat is not None and lon is not None:
+                    self.airports[parts[0].upper()] = (lat, lon, parts[1])
+            elif section == "firs" and len(parts) >= 4:
+                icao, name, prefix, boundary = (p.strip().upper() if i != 1 else p.strip() for i, p in enumerate(parts[:4]))
+                bid = boundary or icao
+                self.fir_name[bid] = name
+                for key in filter(None, (prefix, icao)):
+                    self.fir_prefix.setdefault(key, bid)
+            elif section == "uirs" and len(parts) >= 3:
+                uir, name, firs = parts[0].strip().upper(), parts[1].strip(), parts[2].strip().upper()
+                self.fir_prefix.setdefault(uir, "UIR:" + uir)
+                self.fir_name["UIR:" + uir] = name
+                self.boundaries.setdefault("UIR:" + uir, {"_firs": [x for x in firs.split(",") if x]})
+
+    def fir_for(self, callsign: str) -> Optional[str]:
+        """Boundary id for a CTR/FSS callsign like EGTT_CTR, EGTT_N_CTR, LON_S_CTR, EDGG_B_CTR."""
+        parts = (callsign or "").upper().split("_")[:-1]
+        for n in range(len(parts), 0, -1):
+            bid = self.fir_prefix.get("_".join(parts[:n]))
+            if bid:
+                return bid
+        return None
+
+    def geometry(self, bid: str) -> Optional[dict]:
+        g = self.boundaries.get(bid)
+        if g and "_firs" in g:                         # a UIR is the union of its FIRs
+            polys = []
+            for fir in g["_firs"]:
+                sub = self.boundaries.get(self.fir_prefix.get(fir, fir))
+                if sub and sub.get("type") == "MultiPolygon":
+                    polys.extend(sub["coordinates"])
+                elif sub and sub.get("type") == "Polygon":
+                    polys.append(sub["coordinates"])
+            return {"type": "MultiPolygon", "coordinates": polys} if polys else None
+        return g
+
+
+# ---------------------------------------------------------------------- normalisers
+def normalise_vatsim(d: dict, spy: VatSpy) -> dict:
+    pilots = []
+    for p in d.get("pilots") or []:
+        lat, lon = _num(p.get("latitude")), _num(p.get("longitude"))
+        if lat is None or lon is None:
+            continue
+        fp = p.get("flight_plan") or {}
+        pilots.append({"callsign": p.get("callsign"), "lat": lat, "lon": lon, "alt": _num(p.get("altitude")) or 0,
+                       "hdg": _num(p.get("heading")) or 0, "gs": _num(p.get("groundspeed")) or 0,
+                       "type": (fp.get("aircraft_short") or fp.get("aircraft") or "").split("/")[0],
+                       "dep": fp.get("departure"), "arr": fp.get("arrival"), "name": p.get("name")})
+    atc = []
+    for c in list(d.get("controllers") or []) + [dict(a, facility=-1) for a in (d.get("atis") or [])]:
+        cs = c.get("callsign") or ""
+        kind = "ATIS" if c.get("facility") == -1 else VATSIM_FACILITY.get(c.get("facility")) or kind_from_callsign(cs)
+        if not kind:
+            continue
+        atc.append(_place(cs, kind, c.get("frequency"), c.get("name"), spy))
+    return {"pilots": pilots, "atc": atc}
+
+
+def normalise_ivao(d: dict, spy: VatSpy) -> dict:
+    clients = d.get("clients") or {}
+    pilots = []
+    for p in clients.get("pilots") or []:
+        tr = p.get("lastTrack") or {}
+        lat, lon = _num(tr.get("latitude")), _num(tr.get("longitude"))
+        if lat is None or lon is None:
+            continue
+        fp = p.get("flightPlan") or {}
+        ac = fp.get("aircraft") or {}
+        pilots.append({"callsign": p.get("callsign"), "lat": lat, "lon": lon, "alt": _num(tr.get("altitude")) or 0,
+                       "hdg": _num(tr.get("heading")) or 0, "gs": _num(tr.get("groundSpeed")) or 0,
+                       "type": ac.get("icaoCode") if isinstance(ac, dict) else fp.get("aircraftId"),
+                       "dep": fp.get("departureId"), "arr": fp.get("arrivalId")})
+    atc = []
+    for c in (clients.get("atcs") or []) + (clients.get("atis") or []):
+        cs = c.get("callsign") or ""
+        sess = c.get("atcSession") or {}
+        kind = kind_from_callsign(cs) or (sess.get("position") or "").upper() or None
+        if kind not in ("DEL", "GND", "TWR", "APP", "CTR", "FSS", "ATIS"):
+            continue
+        a = _place(cs, kind, sess.get("frequency"), None, spy)
+        tr = c.get("lastTrack") or {}
+        if a["lat"] is None and _num(tr.get("latitude")) is not None:
+            a["lat"], a["lon"] = _num(tr.get("latitude")), _num(tr.get("longitude"))
+        atc.append(a)
+    return {"pilots": pilots, "atc": atc}
+
+
+def normalise_poscon(d: Any, spy: VatSpy) -> dict:
+    """POSCON's public feed; parsed defensively since its shape is less documented."""
+    flights = (d.get("flights") if isinstance(d, dict) else None) or (d if isinstance(d, list) else []) or []
+    pilots = []
+    for p in flights:
+        pos = p.get("position") or p
+        lat = _num(pos.get("lat") or pos.get("latitude"))
+        lon = _num(pos.get("long") or pos.get("lon") or pos.get("longitude"))
+        if lat is None or lon is None:
+            continue
+        fp = p.get("flightplan") or p.get("flightPlan") or {}
+        pilots.append({"callsign": p.get("callsign"), "lat": lat, "lon": lon,
+                       "alt": _num(pos.get("alt_amsl") or pos.get("altitude") or pos.get("alt")) or 0,
+                       "hdg": _num(pos.get("true_hdg") or pos.get("heading") or p.get("heading")) or 0,
+                       "gs": _num(pos.get("gs_kt") or pos.get("groundspeed") or p.get("groundspeed")) or 0,
+                       "type": p.get("ac_type") or fp.get("ac_type") or fp.get("aircraft"),
+                       "dep": fp.get("dep") or fp.get("departure"), "arr": fp.get("dest") or fp.get("arrival")})
+    atc = []
+    for c in (d.get("atc") or d.get("controllers") or []) if isinstance(d, dict) else []:
+        cs = c.get("position") or c.get("callsign") or c.get("telephony") or ""
+        kind = kind_from_callsign(cs)
+        if kind:
+            atc.append(_place(cs, kind, c.get("vhfFreq") or c.get("frequency"), c.get("telephony"), spy))
+    return {"pilots": pilots, "atc": atc}
+
+
+def _place(cs: str, kind: str, freq, name, spy: VatSpy) -> dict:
+    a = {"callsign": cs, "kind": kind, "freq": str(freq) if freq else None, "name": name,
+         "lat": None, "lon": None, "fir": None}
+    if kind in ("CTR", "FSS"):
+        a["fir"] = spy.fir_for(cs)
+        if a["fir"]:
+            a["name"] = a["name"] or spy.fir_name.get(a["fir"])
+    else:
+        icao = cs.upper().split("_")[0]
+        ap = spy.airports.get(icao) or (spy.airports.get("K" + icao) if len(icao) == 3 else None)
+        if ap:
+            a["lat"], a["lon"], a["name"] = ap[0], ap[1], a["name"] or ap[2]
+    return a
+
+
+NORMALISE: dict[str, Callable[[Any, VatSpy], dict]] = {
+    "vatsim": normalise_vatsim, "ivao": normalise_ivao, "poscon": normalise_poscon}
+
+
+# --------------------------------------------------------------------------- service
+class Networks:
+    def __init__(self, home: Path, fetch: Callable[[str], bytes] = _get):
+        self.dir = Path(home) / "networks"
+        self.fetch = fetch
+        self._cache: dict[str, tuple[float, dict]] = {}
+        self._spy: Optional[VatSpy] = None
+        self._lock = threading.Lock()
+
+    def _cached_file(self, name: str, url: str) -> Optional[bytes]:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        p = self.dir / name
+        if p.is_file() and time.time() - p.stat().st_mtime < VATSPY_TTL_S:
+            return p.read_bytes()
+        try:
+            data = self.fetch(url)
+            p.write_bytes(data)
+            return data
+        except Exception as e:
+            log.warning("Couldn't download %s: %s", url, e)
+            return p.read_bytes() if p.is_file() else None
+
+    def vatspy(self) -> VatSpy:
+        with self._lock:
+            if self._spy is None or (not self._spy.airports and not self._spy.boundaries):
+                dat = self._cached_file("VATSpy.dat", VATSPY_DAT)
+                geo = self._cached_file("Boundaries.geojson", VATSPY_GEOJSON)
+                self._spy = VatSpy(dat.decode("utf-8", "replace") if dat else "",
+                                   json.loads(geo) if geo else None)
+            return self._spy
+
+    def online(self, network: str) -> dict:
+        if network not in FEEDS:
+            raise ValueError("unknown network")
+        now = time.time()
+        hit = self._cache.get(network)
+        if hit and now - hit[0] < FEED_TTL_S:
+            return hit[1]
+        spy = self.vatspy()
+        try:
+            data = json.loads(self.fetch(FEEDS[network]))
+            out = NORMALISE[network](data, spy)
+            out["error"] = None
+        except Exception as e:
+            log.warning("%s feed failed: %s", network, e)
+            out = {"pilots": [], "atc": [], "error": f"Couldn't load {network.upper()} data"}
+            if hit:                                       # keep the last good data on a hiccup
+                out = {**hit[1], "error": out["error"]}
+        # outlines of online sectors only (keeps the response small)
+        out["sectors"] = {}
+        for a in out["atc"]:
+            if a.get("fir") and a["fir"] not in out["sectors"]:
+                g = spy.geometry(a["fir"])
+                if g:
+                    out["sectors"][a["fir"]] = g
+        out["fetched"] = now
+        self._cache[network] = (now, out)
+        return out
