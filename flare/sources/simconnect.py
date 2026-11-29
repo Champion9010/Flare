@@ -96,6 +96,7 @@ def find_dll() -> Optional[Path]:
 
 
 EVT_PAUSE_ON = 1
+EVT_ZULU = {"ZULU_YEAR_SET": 2, "ZULU_DAY_SET": 3, "ZULU_HOURS_SET": 4, "ZULU_MINUTES_SET": 5}
 GROUP_PRIORITY_HIGHEST = 1
 EVENT_FLAG_GROUPID_IS_PRIORITY = 0x10
 
@@ -148,6 +149,8 @@ class SimConnectSource(Controllable):
         self.dll.SimConnect_RequestDataOnSimObject(self.h, REQ_TITLE, DEF_TITLE, OBJECT_ID_USER,
                                                    4, 0, 0, 0, 0)  # PERIOD_SECOND
         self.dll.SimConnect_MapClientEventToSimEvent(self.h, EVT_PAUSE_ON, b"PAUSE_ON")
+        for name, eid in EVT_ZULU.items():
+            self.dll.SimConnect_MapClientEventToSimEvent(self.h, eid, name.encode())
         return True
 
     def do_command(self, c: Command) -> None:
@@ -159,6 +162,14 @@ class SimConnectSource(Controllable):
         elif c.kind == "load":
             hr = self.dll.SimConnect_FlightLoad(self.h, enc(c.args["path"]))
             c.finish(ok=hr == 0, error=None if hr == 0 else f"MSFS refused to load the flight (0x{hr & 0xFFFFFFFF:08X})")
+        elif c.kind == "sync_time":
+            import datetime
+            now = datetime.datetime.now(datetime.timezone.utc)
+            vals = {"ZULU_YEAR_SET": now.year, "ZULU_DAY_SET": now.timetuple().tm_yday,
+                    "ZULU_HOURS_SET": now.hour, "ZULU_MINUTES_SET": now.minute}
+            bad = [n for n, v in vals.items() if self.dll.SimConnect_TransmitClientEvent(
+                self.h, OBJECT_ID_USER, EVT_ZULU[n], v, GROUP_PRIORITY_HIGHEST, EVENT_FLAG_GROUPID_IS_PRIORITY) != 0]
+            c.finish(ok=not bad, time=now.strftime("%H:%MZ"), error="MSFS didn't accept the time" if bad else None)
         elif c.kind == "pause":
             hr = self.dll.SimConnect_TransmitClientEvent(self.h, OBJECT_ID_USER, EVT_PAUSE_ON, 0,
                                                          GROUP_PRIORITY_HIGHEST, EVENT_FLAG_GROUPID_IS_PRIORITY)

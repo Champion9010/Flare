@@ -93,7 +93,7 @@ class XPlaneSource(Controllable):
             self.sock.sendto(b"CMND\x00sim/operation/pause_on", self.addr)
             c.finish(ok=True)
         else:
-            c.finish(error="Saving and loading flights works with MSFS only")
+            c.finish(error="This works with MSFS only (in X-Plane, turn on “Always track real date and time”)")
 
     def close(self) -> None:
         if self.sock:

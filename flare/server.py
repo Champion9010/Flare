@@ -80,7 +80,8 @@ class Engine:
         self.leaderboard = None
         self.premium = None             # Flare Premium (status, cloud logbook, parties), set by the app
         self.autosaver = None           # flight autosave / crash recovery, set by the app
-        self.take_notes = None          # returns (and clears) the pilot's notes for the flight just finished         # Flare leaderboard (uploads flights, fetches rankings), set by the app            # Flare live traffic (other Flare pilots), set by the app
+        self.take_notes = None          # returns (and clears) the pilot's notes for the flight just finished
+        self.metars = None              # live METAR cache for the EFB         # Flare leaderboard (uploads flights, fetches rankings), set by the app            # Flare live traffic (other Flare pilots), set by the app
         self.last_sample_wall = 0.0     # wall-clock time of the newest sample
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
@@ -388,7 +389,32 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json({"sample": s.to_dict() if s else None, "status": engine.status,
                                    "state": engine.detector.state,
                                    "trail": engine.live.snapshot(float(since) if since else None),
-                                   "plan": (app.flight or {}).get("route_points") if app else None})
+                                   "plan": (app.flight or {}).get("route_points") if app else None,
+                                   "diversion": app.diversion if app else None})
+            if path == "/api/routes":
+                from .efb import airport_position
+                rows = logbook.query_all("""SELECT origin, destination, COUNT(*) AS n FROM flights
+                    WHERE origin IS NOT NULL AND destination IS NOT NULL AND origin != destination GROUP BY origin, destination""")
+                spy = engine.networks.vatspy() if engine.networks is not None else None
+                pos, out = {}, []
+                for r in rows:
+                    for icao in (r["origin"], r["destination"]):
+                        if icao not in pos:
+                            pos[icao] = airport_position(engine.detector.runways, icao, spy)
+                    a, b = pos[r["origin"]], pos[r["destination"]]
+                    if a and b:
+                        out.append({"from": r["origin"], "to": r["destination"], "n": r["n"], "a": a, "b": b})
+                return self._json({"routes": out})
+            if path == "/api/efb":
+                from .efb import hangar
+                return self._json({"flight": app.flight if app else None, "diversion": app.diversion if app else None,
+                                   "hangar": hangar(logbook), "sim": engine.sim_name})
+            if path == "/api/efb/metar":
+                q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                if engine.metars is None:
+                    from .efb import Metars
+                    engine.metars = Metars()
+                return self._json(engine.metars.get((q.get("ids", [""])[0]).split(",")))
             if path == "/api/saves":
                 if engine.autosaver is None:
                     return self._json({"saves": [], "error": "not available"})
@@ -535,12 +561,40 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 except ValueError:
                     url = ""
                 host = urllib.parse.urlparse(url).hostname or ""
+                allowed = ("github.com", "www.simbrief.com", "my.vatsim.net", "fpl.ivao.aero", "www.ivao.aero", "pilotedge.net",
+                           "www.pilotedge.net")
+                bookmarks = [b.rsplit("|", 1)[-1].strip() for b in (app.settings.get("bookmarks") or "").splitlines()]
                 if not url.startswith("https://") or not (host.endswith("lemonsqueezy.com") or host.endswith("workers.dev")
-                                                         or host in ("github.com", "www.simbrief.com")):
+                                                         or host in allowed or url in bookmarks):
                     return self._json({"error": "not allowed"}, 400)
                 import webbrowser
                 webbrowser.open(url)
                 return self._json({"ok": True})
+            if path == "/api/efb/divert":
+                try:
+                    icao = str(json.loads(body or b"{}").get("icao") or "").upper().strip()
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                if not icao:
+                    app.diversion = None
+                    return self._json({"ok": True, "diversion": None})
+                from .efb import airport_position
+                spy = engine.networks.vatspy() if engine.networks is not None else None
+                pos = airport_position(engine.detector.runways, icao, spy)
+                if not pos:
+                    return self._json({"error": f"Couldn't find {icao}"})
+                app.diversion = {"icao": icao, "lat": round(pos[0], 5), "lon": round(pos[1], 5)}
+                log.info("Diverting to %s", icao)
+                return self._json({"ok": True, "diversion": app.diversion})
+            if path == "/api/flight/manual":
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                spy = engine.networks.vatspy() if engine.networks is not None else None
+                return self._json(app.set_manual_flight(data, engine.detector.runways, spy))
+            if path == "/api/efb/sync_time":
+                return self._json(engine.sim_command("sync_time"))
             if path.startswith("/api/saves/"):
                 sv = engine.autosaver
                 if sv is None:

@@ -2,6 +2,34 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.20.0] - 2026-11-29
+
+### Added
+- **Autosave and crash recovery (Flare Premium, MSFS).**
+  - Flare saves your flight in the sim every few minutes (2–30, your choice) and keeps several recent saves plus copies in the cloud.
+  - After a crash, start any flight in MSFS, open 💾 Saves and click **Load into sim**. Cloud saves work on any PC.
+- **Pause at top of descent.** Flare can pause the sim when you reach the descent point for your destination. Turn it on in Settings → In flight.
+- **EFB page (📋 EFB).**
+  - **Your plan:** schedule, block and air time, distance, cruise level, step climbs, cost index, average wind and runways.
+  - **Fuel and weights** in full.
+  - **Live METARs** with VFR/MVFR/IFR/LIFR tags.
+  - **Tools:** bookmarks for your favourite sites, and "Sync sim time to real time" (MSFS).
+- **Set up a flight yourself.** Enter callsign, airports, alternate, aircraft type, registration, cruise level and route without SimBrief. You can also change your SimBrief plan here.
+- **Online networks.** Choose VATSIM, IVAO or PilotEdge and prefile in one click. SimBrief plans open the network's prefile page with everything filled in. For flights set up in Flare, the plan details are copied ready to paste.
+- **Diversions.** Divert to any airport from the EFB. The map draws the way there, and the top-of-descent pause switches to the new airport.
+- **Hangar and aircraft location.** Every aircraft you fly, by registration where known, with its flights, hours and where you last parked it, down to the stand. When you're set up somewhere else, Flare reminds you where you left that aircraft.
+- **On-time performance.** Flights compare your block times with the SimBrief schedule: on time if you arrive within 15 minutes.
+- **Stands.** Flights record the stand or gate you departed from and arrived at, using the airport layout data.
+- **Flight notes (📝 Notes).** A scratchpad for clearances, frequencies and anything else, saved with the flight when it's logged.
+- **Weather radar** on the map, from RainViewer.
+- **My routes** on the map: every airport pair you've flown, brighter the more often you've flown it.
+- **Busy airports** on the map, highlighted from VATSIM and IVAO traffic.
+- **Discord status.** Your route, aircraft and flight phase on your Discord profile. Available once the Discord app ID is added.
+- **1-second flight path** for Flare Premium, for smoother tracks and replays (5 seconds otherwise).
+
+### Changed
+- Header buttons show just their icons on narrower windows.
+
 ## [0.19.2] - 2026-11-29
 
 ### Security

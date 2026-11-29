@@ -75,10 +75,33 @@ def parse_ofp(ofp: dict) -> dict:
         "distance_nm": _num(_s(ofp, "general", "route_distance")) or _num(_s(ofp, "general", "air_distance")),
         "ete_min": round(ete / 60) if ete else None,
         "route_points": _route_points(ofp),
+        # EFB details
+        "alternate_name": _s(ofp, "alternate", "name"),
+        "sched_out": _num(_s(ofp, "times", "sched_out")), "sched_in": _num(_s(ofp, "times", "sched_in")),
+        "cost_index": _s(ofp, "general", "costindex"), "step_climbs": _s(ofp, "general", "stepclimb_string"),
+        "avg_wind": _s(ofp, "general", "avg_wind_comp"), "air_distance": _num(_s(ofp, "general", "air_distance")),
+        "fuel_plan": {k: _num(_s(ofp, "fuel", k)) for k in ("taxi", "enroute_burn", "contingency", "alternate_burn", "reserve",
+                                                             "extra", "min_takeoff", "plan_takeoff", "plan_ramp", "plan_landing")},
+        "zfw": _num(_s(ofp, "weights", "est_zfw")), "pax": _num(_s(ofp, "weights", "pax_count")),
+        "payload": _num(_s(ofp, "weights", "payload")),
+        "metar": {k: _s(ofp, k, "metar") for k in ("origin", "destination", "alternate")},
+        "prefile": _prefile(ofp),
     }
     if not flight["origin"] or not flight["destination"]:
         raise ValueError("No flight plan found in the SimBrief response")
     return flight
+
+
+def _prefile(ofp: dict) -> dict:
+    """Online-network prefile links SimBrief provides (VATSIM, IVAO, PilotEdge)."""
+    pf = ofp.get("prefile")
+    out = {}
+    if isinstance(pf, dict):
+        for net in ("vatsim", "ivao", "pilotedge"):
+            link = _s(pf, net, "link")
+            if link.startswith("https://"):
+                out[net] = link
+    return out
 
 
 def _route_points(ofp: dict) -> list:
@@ -183,7 +206,27 @@ def flight_context(flight: Optional[dict], rep: dict) -> Optional[dict]:
     block = (rep.get("times") or {}).get("block_min")
     if block is not None and flight.get("block_min"):
         ctx["block_vs_plan_min"] = round(block - flight["block_min"])
+    ctx.update(on_time(flight, rep))
     return ctx
+
+
+def on_time(flight: dict, rep: dict) -> dict:
+    """On-time performance against the SimBrief schedule (an arrival within 15 minutes counts as on time)."""
+    from datetime import datetime
+    out = {}
+    try:
+        started = datetime.strptime(rep.get("created_at") or "", "%Y-%m-%dT%H:%M:%S").timestamp()
+    except ValueError:
+        return out
+    block = (rep.get("times") or {}).get("block_min")
+    if flight.get("sched_out") and rep.get("departure_id"):
+        out["off_block_delay_min"] = round((started - flight["sched_out"]) / 60)
+    if flight.get("sched_in") and block is not None and rep.get("landing_id"):
+        delay = round((started + block * 60 - flight["sched_in"]) / 60)
+        if abs(delay) < 24 * 60:                      # a plan from another day says nothing about punctuality
+            out["arrival_delay_min"] = delay
+            out["on_time"] = delay <= 15
+    return out
 
 
 def departure_context(flight: Optional[dict], report: dict) -> Optional[dict]:

@@ -284,7 +284,7 @@ class DemoSource(Controllable):
             p = Path(c.args["path"]).with_suffix(".FLT")
             p.write_text(f"[Main]\nTitle={c.args.get('title', '')}\nDescription={c.args.get('description', '')}\n", encoding="utf-8")
             c.finish(ok=True)
-        elif c.kind in ("load", "pause"):
+        elif c.kind in ("load", "pause", "sync_time"):
             c.finish(ok=True)
         else:
             c.finish(error="not supported")

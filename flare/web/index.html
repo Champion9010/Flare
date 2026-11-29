@@ -211,6 +211,22 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 .rp-ctl input[type=range] { flex: 1; accent-color: var(--brand); }
 .rp-ctl select { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 8px; font: inherit; }
 #stats-view { display: none; grid-column: 1 / -1; padding: 24px; }
+#efb-view { display: none; grid-column: 1 / -1; padding: 24px; max-width: 1100px; width: 100%; justify-self: center; }
+body.view-efb #efb-view { display: block; }
+body.view-efb #home, body.view-efb .rview, body.view-efb #badges, body.view-efb #stats-view, body.view-efb section.log { display: none; }
+body.view-lb section.log { display: none; }
+@media (max-width: 1500px) { header .hbtn .lbl { display: none; } header .hbtn { padding-left: 9px; padding-right: 9px; } }
+.efb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }
+.efb-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.efb-card h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.efb-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; }
+.efb-kv span { color: var(--muted); } .efb-kv b { font-variant-numeric: tabular-nums; }
+.metar { font: 12px/1.45 ui-monospace, Consolas, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; margin-top: 6px; word-break: break-word; }
+.fltcat { font: 700 10px/1 system-ui; padding: 2px 6px; border-radius: 4px; color: #fff; margin-left: 6px; }
+.efb-route { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); margin-top: 8px; word-break: break-word; }
+.hangar-row { display: grid; grid-template-columns: 1.4fr 1fr .6fr .8fr 1.2fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.hangar-row.head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; border-top: 0; }
 #lb-view { display: none; grid-column: 1 / -1; padding: 24px; max-width: 900px; width: 100%; justify-self: center; }
 body.view-lb #lb-view { display: block; }
 body.view-lb #home, body.view-lb .rview, body.view-lb #badges, body.view-lb #stats-view { display: none; }
@@ -386,6 +402,7 @@ body.view-map { overflow: hidden; }
   <button class="hbtn" id="btn-badges">🏆 Badges</button>
   <button class="hbtn" id="btn-stats">📈 Stats</button>
   <button class="hbtn" id="btn-lb">🏅 Leaderboard</button>
+  <button class="hbtn" id="btn-efb">📋 EFB</button>
   <button class="hbtn" id="btn-map">🗺 Map</button>
   <span id="status" class="pill">Connecting…</span>
   <span id="phase" class="pill">—</span>
@@ -412,6 +429,7 @@ body.view-map { overflow: hidden; }
   <section class="card" id="home"></section>
   <section class="card" id="badges"></section>
   <section class="card" id="stats-view"></section>
+  <section class="card" id="efb-view"></section>
   <section class="card" id="lb-view">
     <div class="lb-head"><div class="hello">Leaderboard</div>
       <div class="muted">Rankings across Flare pilots, airports and aircraft.</div></div>
@@ -443,6 +461,8 @@ body.view-map { overflow: hidden; }
         <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
         <label class="mrow"><input type="checkbox" id="ml-trails" checked> Traffic trails</label>
         <label class="mrow"><input type="checkbox" id="ml-radar"> Weather radar</label>
+        <label class="mrow"><input type="checkbox" id="ml-routes"> My routes</label>
+        <label class="mrow"><input type="checkbox" id="ml-busy" checked> Busy airports</label>
         <div class="map-h">Online networks</div>
         <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"><i class="ndot" data-dot="flare"></i> <span>Flare pilots</span><b class="cnt" data-cnt="flare:pilots"></b></label>
         <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="pilots"><i class="ndot" data-dot="vatsim"></i> <span>VATSIM traffic</span><b class="cnt" data-cnt="vatsim:pilots"></b></label>
@@ -950,7 +970,10 @@ function renderFlight(r) {
   const plan = f ? `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> planned ${esc(f.origin)} → ${esc(f.destination)}
       ${f.route_matches ? `<b style="color:var(--good)">✓ flown as planned</b>` : `<b style="color:var(--warn)">✗ route differs</b>`}
       ${f.actual_burn ? `<div style="margin-top:4px">Trip burn ${f.actual_burn.toLocaleString()} ${esc(f.units)}${f.burn_vs_plan !== undefined ? ` (${f.burn_vs_plan >= 0 ? "+" : ""}${f.burn_vs_plan.toLocaleString()} vs plan)` : ""}` +
-        `${f.block_vs_plan_min !== undefined ? ` · block ${f.block_vs_plan_min >= 0 ? "+" : ""}${f.block_vs_plan_min} min vs plan` : ""}</div>` : ""}</div>` : "";
+        `${f.block_vs_plan_min !== undefined ? ` · block ${f.block_vs_plan_min >= 0 ? "+" : ""}${f.block_vs_plan_min} min vs plan` : ""}</div>` : ""}
+      ${f.arrival_delay_min !== undefined ? `<div style="margin-top:4px">${f.on_time ? `<b style="color:var(--good)">${t("On time")}</b>` : `<b style="color:var(--warn)">${t("Late")}</b>`}
+        · ${t("arrived")} ${Math.abs(f.arrival_delay_min)} min ${f.arrival_delay_min <= 0 ? t("early") : t("late")}${f.off_block_delay_min !== undefined
+          ? ` · ${t("off blocks")} ${f.off_block_delay_min >= 0 ? "+" : ""}${f.off_block_delay_min} min` : ""}</div>` : ""}</div>` : "";
   let h = `<div class="hero"><div>
       <div class="vs" style="font-size:40px">${esc(r.origin || "—")}<span style="color:var(--brand);margin:0 8px">→</span>${esc(r.destination || "—")}</div>
       <div class="label">${esc((f && f.flight) || r.aircraft || "")}</div>
@@ -1500,6 +1523,8 @@ function showView(v) {
   document.body.classList.toggle("view-stats", v === "stats");
   document.body.classList.toggle("view-map", v === "map");
   document.body.classList.toggle("view-lb", v === "lb");
+  document.body.classList.toggle("view-efb", v === "efb");
+  if (v === "efb") { renderEfb(); window.scrollTo(0, 0); return; }
   if (v === "lb") { renderLeaderboard(); window.scrollTo(0, 0); return; }
   if (v === "map") { openMap(); return; }
   if (v === "report") requestAnimationFrame(drawCharts);
@@ -1516,6 +1541,14 @@ async function openLanding(id) {
 $("btn-home").onclick = () => showView("home");
 $("btn-stats").onclick = () => showView("stats");
 $("btn-lb").onclick = () => showView("lb");
+// header buttons: icon + label; narrow windows show just the icon (the label stays as a tooltip)
+document.querySelectorAll("header .hbtn").forEach((b) => {
+  const m = b.textContent.trim().match(/^(\S+)\s+(.+)$/);
+  if (!m || b.querySelector(".lbl")) return;
+  if (!b.title) b.title = m[2];
+  b.innerHTML = `${m[1]} <span class="lbl">${m[2]}</span>`;
+});
+$("btn-efb").onclick = () => showView("efb");
 $("btn-map").onclick = () => { MAP.flight = null; showView("map"); };
 $("btn-badges").onclick = async () => { await loadBadges(); showView("badges"); };
 $("brand").onclick = () => showView("home");
@@ -2074,6 +2107,15 @@ async function openMap() {
     $("ml-radar").checked = localStorage.getItem("flare.radar") === "1";
     $("ml-radar").onchange = () => { try { localStorage.setItem("flare.radar", $("ml-radar").checked ? "1" : "0"); } catch (e) {} radarLayer(); };
     radarLayer();
+    MAP.routes = L.layerGroup().addTo(MAP.map);
+    MAP.busy = L.layerGroup().addTo(MAP.map);
+    for (const id of ["ml-routes", "ml-busy"]) {
+      const key = "flare." + id;
+      try { const v = localStorage.getItem(key); if (v !== null) $(id).checked = v === "1"; } catch (e) {}
+      $(id).onchange = () => { try { localStorage.setItem(key, $(id).checked ? "1" : "0"); } catch (e) {}
+        id === "ml-routes" ? drawMyRoutes() : pollNetworks(); };
+    }
+    drawMyRoutes();
     $("ml-trails").checked = localStorage.getItem("flare.trails") !== "0";
     MAP.traffic.trails = $("ml-trails").checked;
     $("ml-trails").onchange = () => { try { localStorage.setItem("flare.trails", $("ml-trails").checked ? "1" : "0"); } catch (e) {}
@@ -2131,6 +2173,13 @@ async function pollLive(first) {
   drawTrail(MAP.trail, MAP.trailPts);
   if (JSON.stringify(d.plan || null) !== JSON.stringify(MAP.livePlan || null) || first) { MAP.livePlan = d.plan; drawPlan(d.plan); }
   const s = d.sample;
+  if (!MAP.divert) MAP.divert = L.layerGroup().addTo(MAP.map);
+  MAP.divert.clearLayers();
+  if (d.diversion && s) {
+    const to = [d.diversion.lat, d.diversion.lon];
+    L.polyline([[s.lat, s.lon], to], { color: "#f59e0b", weight: 3, dashArray: "8 8", interactive: false }).addTo(MAP.divert);
+    L.circleMarker(to, { radius: 6, color: "#f59e0b", fillOpacity: 1 }).bindTooltip(`✈ ${t("Diverting to")} ${esc(d.diversion.icao)}`, { permanent: true, direction: "right" }).addTo(MAP.divert);
+  }
   $("map-sub").textContent = s ? `${t(d.status)} · ${s.on_ground ? "GND" : Math.round(s.alt_ft).toLocaleString() + " ft"} · ${Math.round(s.gs_kt)} kt` : t(d.status || "Waiting for the simulator…");
   if (s) {
     const ll = [s.lat, s.lon];
@@ -2229,6 +2278,32 @@ async function radarLayer() {
       attribution: '<a href="https://www.rainviewer.com/api.html" target="_blank">RainViewer</a>' }).addTo(MAP.map);
   } catch (e) { /* offline: no radar */ }
   MAP.radarTimer = setTimeout(radarLayer, 600000);
+}
+// your flown routes: the more often you've flown a pair, the brighter the line
+async function drawMyRoutes() {
+  MAP.routes.clearLayers();
+  if (!$("ml-routes").checked) return;
+  let d;
+  try { d = await (await fetch("/api/routes")).json(); } catch (e) { return; }
+  const max = Math.max(1, ...d.routes.map((r) => r.n));
+  for (const r of d.routes) {
+    L.polyline(gcPoints(r.a, r.b), { color: "#ff7a00", weight: 1.5 + 2.5 * r.n / max, opacity: .25 + .7 * r.n / max })
+      .bindTooltip(`${esc(r.from)} ⇄ ${esc(r.to)} · ${r.n} ${t(r.n === 1 ? "flight" : "flights")}`, { sticky: true }).addTo(MAP.routes);
+  }
+}
+function gcPoints(a, b, n = 32) {                      // great-circle arc between two airports
+  const R = Math.PI / 180, [la1, lo1, la2, lo2] = [a[0] * R, a[1] * R, b[0] * R, b[1] * R];
+  const d = 2 * Math.asin(Math.sqrt(Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin((lo2 - lo1) / 2) ** 2));
+  if (d < 1e-6) return [a, b];
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(la1) * Math.cos(lo1) + B * Math.cos(la2) * Math.cos(lo2);
+    const y = A * Math.cos(la1) * Math.sin(lo1) + B * Math.cos(la2) * Math.sin(lo2);
+    const z = A * Math.sin(la1) + B * Math.sin(la2);
+    out.push([Math.atan2(z, Math.sqrt(x * x + y * y)) / R, Math.atan2(y, x) / R]);
+  }
+  return out;
 }
 function fitMapHeight() {
   document.documentElement.style.setProperty("--hdr", document.querySelector("header").offsetHeight + "px");
@@ -2539,6 +2614,22 @@ async function pollNetworks() {
       }
     }
   }
+  MAP.busy.clearLayers();
+  if ($("ml-busy").checked) {
+    const seen = {};
+    for (const [net, d] of results) if (wanted[net].pilots) for (const b of d.busy || []) {
+      const k = b.icao, e = seen[k] || (seen[k] = { ...b, dep: 0, arr: 0, nets: [] });
+      e.dep += b.dep; e.arr += b.arr; e.nets.push(NET_NAMES[net]);
+    }
+    const list = Object.values(seen).sort((x, y) => (y.dep + y.arr) - (x.dep + x.arr)).slice(0, 25);
+    const top = Math.max(1, ...list.map((b) => b.dep + b.arr));
+    for (const b of list) {
+      const n = b.dep + b.arr;
+      L.circleMarker([b.lat, b.lon], { radius: 8 + 16 * n / top, color: "#ff7a00", weight: 1, fillColor: "#ff7a00", fillOpacity: .12 + .2 * n / top })
+        .bindTooltip(`<b>${esc(b.icao)}</b> · ${t("busy")}<br>${b.dep} ${t("departing")} · ${b.arr} ${t("arriving")}<br><small>${b.nets.join(", ")}</small>`)
+        .addTo(MAP.busy);
+    }
+  }
   // friends on top, then Flare pilots, then the rest
   traffic.sort((a, b) => (a.friend - b.friend) || (!!a.inParty - !!b.inParty) || ((a.net === "flare") - (b.net === "flare")));
   if (MAP.traffic) MAP.traffic.setData(traffic);
@@ -2680,6 +2771,148 @@ async function partyAction(b) {
   const r = await post("/api/premium/party", b);
   if (r.error) { if ($("party-msg")) $("party-msg").textContent = t(r.error); return; }
   PREM = r; renderParty(); pollNetworks();
+}
+
+// ------------------------------------------------------------------ EFB
+const CAT_COLORS = { VFR: "#16a34a", MVFR: "#2563eb", IFR: "#dc2626", LIFR: "#a21caf" };
+function utcTime(unix) { return unix ? new Date(unix * 1000).toISOString().slice(11, 16) + "Z" : "—"; }
+function num0(v, u = "") { return v === null || v === undefined || v === "" ? "—" : Math.round(v).toLocaleString() + (u ? " " + u : ""); }
+const NETWORKS = { vatsim: "VATSIM", ivao: "IVAO", pilotedge: "PilotEdge" };
+const PREFILE_PAGES = { vatsim: "https://my.vatsim.net/pilots/flightplan", ivao: "https://fpl.ivao.aero/flight-plans/create" };
+function planText(f) {
+  return [["Callsign", f.callsign], ["Aircraft", f.aircraft], ["Registration", f.registration], ["Departure", f.origin], ["Destination", f.destination],
+    ["Alternate", f.alternate], ["Cruise", f.cruise_alt ? "FL" + String(Math.round(f.cruise_alt / 100)).padStart(3, "0") : ""], ["Route", f.route]]
+    .filter((x) => x[1]).map(([k, v]) => `${k}: ${v}`).join("\n");
+}
+async function prefile(f, net, msgEl) {
+  if ((f.prefile || {})[net]) { openUrl(f.prefile[net]); msgEl.textContent = t("Opening the prefile page with your plan filled in…"); return; }
+  try { await navigator.clipboard.writeText(planText(f)); } catch (e) { /* clipboard blocked */ }
+  if (PREFILE_PAGES[net]) openUrl(PREFILE_PAGES[net]);
+  msgEl.textContent = t("Your flight details are copied — paste them into the prefile form that just opened.");
+}
+function flightForm(f) {
+  f = f || {};
+  const v = (k) => esc(f[k] || "");
+  const net = ((appInfo && appInfo.settings) || {}).network || "";
+  return `<div class="efb-card" style="grid-column:1/-1"><h3>${t("Set up your flight")}</h3>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <input class="wiz-input" id="mf-callsign" style="width:120px" maxlength="10" placeholder="${t("Callsign")}" value="${v("callsign")}">
+      <input class="wiz-input" id="mf-origin" style="width:90px" maxlength="4" placeholder="${t("From")}" value="${v("origin")}">
+      <input class="wiz-input" id="mf-destination" style="width:90px" maxlength="4" placeholder="${t("To")}" value="${v("destination")}">
+      <input class="wiz-input" id="mf-alternate" style="width:90px" maxlength="4" placeholder="${t("Alternate")}" value="${v("alternate")}">
+      <input class="wiz-input" id="mf-aircraft" style="width:90px" maxlength="4" placeholder="${t("Type")} (A20N)" value="${v("aircraft")}">
+      <input class="wiz-input" id="mf-registration" style="width:110px" maxlength="10" placeholder="${t("Registration")}" value="${v("registration")}">
+      <input class="wiz-input" id="mf-cruise" style="width:100px" maxlength="5" placeholder="${t("Cruise")} (FL360)" value="${f.cruise_alt ? "FL" + Math.round(f.cruise_alt / 100) : ""}"></div>
+    <input class="wiz-input" id="mf-route" style="width:100%;margin-top:8px" placeholder="${t("Route (optional)")}" value="${v("route")}">
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">
+      <button class="btn primary" id="mf-save">${f.origin ? t("Update flight") : t("Set flight")}</button>
+      <label class="row" style="margin:0">${t("Network")} <select id="mf-net" class="wiz-input" style="width:auto">
+        <option value="">${t("Offline")}</option>${Object.entries(NETWORKS).map(([k, n]) => `<option value="${k}" ${net === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <button class="btn" id="mf-prefile" ${net && f.origin ? "" : "disabled"}>${t("Prefile")} ${net ? NETWORKS[net] : ""}</button></div>
+    <div class="msg" id="mf-msg">${f.source === "manual" ? t("Flight set up in Flare.") : f.origin ? t("From your SimBrief plan — change anything here to override it.")
+      : t("No SimBrief? Set your flight here: Flare uses it for tracking, the map, top-of-descent and your logbook.")}</div></div>`;
+}
+function wireFlightForm(f) {
+  $("mf-save").onclick = async () => {
+    const r = await post("/api/flight/manual", { callsign: $("mf-callsign").value, origin: $("mf-origin").value, destination: $("mf-destination").value,
+      alternate: $("mf-alternate").value, aircraft: $("mf-aircraft").value, registration: $("mf-registration").value,
+      cruise_alt: $("mf-cruise").value, route: $("mf-route").value });
+    if (r.error) $("mf-msg").textContent = t(r.error); else renderEfb();
+  };
+  $("mf-net").onchange = async () => { renderApp(await post("/api/settings", { network: $("mf-net").value })); renderEfb(); };
+  $("mf-prefile").onclick = () => f && prefile(f, $("mf-net").value, $("mf-msg"));
+}
+function bookmarksCard() {
+  const list = (((appInfo && appInfo.settings) || {}).bookmarks || "").split("\n").map((l) => l.split("|")).filter((x) => x.length === 2 && x[1].startsWith("https://"));
+  return `<div class="efb-card"><h3>${t("Bookmarks")}</h3><div class="row" style="flex-wrap:wrap">${list.map(([n, u], i) =>
+      `<span class="friend-chip" style="color:var(--text)"><a href="#" data-bm="${esc(u)}" style="color:inherit;text-decoration:none">${esc(n)}</a>
+       <button data-bmdel="${i}" title="${t("Remove")}">✕</button></span>`).join("")}</div>
+    <div class="row" style="margin-top:8px"><input class="wiz-input" id="bm-name" style="width:120px" placeholder="${t("Name")}">
+      <input class="wiz-input" id="bm-url" style="flex:1" placeholder="https://…"><button class="btn" id="bm-add">${t("Add")}</button></div></div>`;
+}
+function wireBookmarks() {
+  const raw = () => (((appInfo && appInfo.settings) || {}).bookmarks || "").split("\n").filter(Boolean);
+  document.querySelectorAll("[data-bm]").forEach((a) => a.onclick = (e) => { e.preventDefault(); openUrl(a.dataset.bm); });
+  document.querySelectorAll("[data-bmdel]").forEach((b) => b.onclick = async () => {
+    const l = raw(); l.splice(+b.dataset.bmdel, 1); renderApp(await post("/api/settings", { bookmarks: l.join("\n") })); renderEfb(); });
+  $("bm-add").onclick = async () => {
+    const n = $("bm-name").value.replace(/[|\n]/g, "").trim(), u = $("bm-url").value.trim();
+    if (!n || !/^https:\/\/[^\s|]+$/.test(u)) return;
+    renderApp(await post("/api/settings", { bookmarks: [...raw(), `${n}|${u}`].join("\n") })); renderEfb();
+  };
+}
+async function renderEfb() {
+  const box = $("efb-view");
+  let d;
+  try { d = await (await fetch("/api/efb")).json(); } catch (e) { box.innerHTML = `<div class="msg">${t("Flare isn't responding.")}</div>`; return; }
+  const f = d.flight, dv = d.diversion;
+  const hangarHtml = `<div class="efb-card" style="grid-column:1/-1"><h3>${t("Hangar")}</h3>
+    ${(d.hangar || []).length ? `<div class="hangar-row head"><div>${t("Aircraft")}</div><div>${t("Type")}</div><div>${t("Flights")}</div><div>${t("Hours")}</div><div>${t("Last parked")}</div></div>` +
+      d.hangar.map((a) => `<div class="hangar-row"><div><b>${esc(a.registration || a.aircraft)}</b>${a.registration ? `<div class="sub">${esc(a.aircraft.slice(0, 40))}</div>` : ""}</div>
+        <div>${esc(a.type || "—")}</div><div>${a.flights}</div><div>${fmtMin(a.minutes)}</div>
+        <div>${esc(a.last_airport || "—")}${a.last_stand ? ` · ${t("stand")} ${esc(a.last_stand)}` : ""}<div class="sub">${a.last_flight ? new Date(a.last_flight).toLocaleDateString() : ""}</div></div></div>`).join("")
+      : `<div class="msg">${t("Your aircraft appear here after your first logged flight. With a registration in your SimBrief plan, Flare also remembers where you left each one.")}</div>`}</div>`;
+  if (!f) {
+    box.innerHTML = `<div class="hello">EFB</div><div class="msg">${t("Import your SimBrief flight (Settings → SimBrief) to see your plan, fuel, weights, weather and prefiling here.")}</div>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="efb-sb">${t("Open Settings")}</button>
+      <button class="btn" id="efb-sync">${t("Sync sim time to real time")}</button></div><div class="msg" id="efb-msg"></div>
+      <div class="efb-grid">${flightForm(null)}${bookmarksCard()}${hangarHtml}</div>`;
+    $("efb-sb").onclick = () => { $("modal").classList.add("show"); loadApp(); };
+    $("efb-sync").onclick = syncTime;
+    wireFlightForm(null); wireBookmarks();
+    return;
+  }
+  const fp = f.fuel_plan || {}, u = f.units || "kgs";
+  const kv = (rows) => `<div class="efb-kv">${rows.filter((r) => r[1] !== null && r[1] !== undefined && r[1] !== "").map(([k, v]) => `<span>${t(k)}</span><b>${v}</b>`).join("")}</div>`;
+  const ap = [["origin", f.origin, f.origin_name], ["destination", f.destination, f.destination_name], ["alternate", f.alternate, f.alternate_name]].filter((x) => x[1]);
+  const prefile = Object.entries(f.prefile || {});
+  box.innerHTML = `<div class="flex" style="align-items:baseline;gap:12px;flex-wrap:wrap"><div class="hello" style="margin:0">${esc(f.callsign || f.flight || "EFB")}</div>
+      <div style="font-size:20px;font-weight:700">${esc(f.origin)} → ${esc(f.destination)}${f.alternate ? `<span class="sub"> (${t("alt")} ${esc(f.alternate)})</span>` : ""}</div>
+      <div class="sub">${esc([f.aircraft, f.registration].filter(Boolean).join(" · "))}</div></div>
+    ${dv ? `<div class="notice-toast" style="max-width:none;margin-top:10px">✈ ${t("Diverting to")} <b>${esc(dv.icao)}</b> — ${t("the map and top-of-descent pause now use it.")}
+      <button class="btn" id="dv-cancel" style="margin-left:8px">${t("Cancel diversion")}</button></div>` : ""}
+    <div class="efb-grid">
+      <div class="efb-card"><h3>${t("Flight")}</h3>${kv([["Scheduled out", f.sched_out ? utcTime(f.sched_out) : null], ["Scheduled in", f.sched_in ? utcTime(f.sched_in) : null],
+        ["Block time", f.block_min ? fmtMin(f.block_min) : null], ["Air time", f.ete_min ? fmtMin(f.ete_min) : null],
+        ["Distance", f.distance_nm ? num0(f.distance_nm, "nm") : null], ["Initial altitude", f.cruise_alt ? "FL" + String(Math.round(f.cruise_alt / 100)).padStart(3, "0") : null],
+        ["Step climbs", f.step_climbs ? esc(f.step_climbs) : null], ["Cost index", f.cost_index ? esc(f.cost_index) : null],
+        ["Average wind", f.avg_wind ? esc(f.avg_wind) + " kt" : null], ["Runways", [f.origin_rwy, f.destination_rwy].some(Boolean) ? `${esc(f.origin_rwy || "—")} / ${esc(f.destination_rwy || "—")}` : null]])}
+        ${f.route ? `<div class="efb-route">${esc(f.route)}</div>` : ""}</div>
+      <div class="efb-card"><h3>${t("Fuel")} (${esc(u)})</h3>${kv([["Taxi", num0(fp.taxi)], ["Trip", num0(fp.enroute_burn)], ["Contingency", num0(fp.contingency)],
+        ["Alternate", num0(fp.alternate_burn)], ["Reserve", num0(fp.reserve)], ["Extra", num0(fp.extra)], ["Minimum takeoff", num0(fp.min_takeoff)],
+        ["Planned takeoff", num0(fp.plan_takeoff)], ["Block (ramp)", num0(fp.plan_ramp)], ["Planned landing", num0(fp.plan_landing)]])}</div>
+      <div class="efb-card"><h3>${t("Weights")} (${esc(u)})</h3>${kv([["Passengers", f.pax !== null && f.pax !== undefined ? num0(f.pax) : null], ["Payload", num0(f.payload)],
+        ["Zero fuel weight", num0(f.zfw)], ["Takeoff weight", num0(f.planned_tow)], ["Max takeoff weight", num0(f.max_tow)],
+        ["Landing weight", num0(f.planned_ldw)], ["Max landing weight", num0(f.max_ldw)]])}</div>
+      <div class="efb-card" style="grid-column:1/-1"><h3>${t("Weather")}</h3><div id="efb-wx">${ap.map(([k, icao, name]) =>
+        `<div style="margin-top:8px"><b>${esc(icao)}</b> <span class="sub">${esc(name || "")} · ${t(k)}</span><span id="cat-${esc(icao)}"></span>
+         <div class="metar" id="mt-${esc(icao)}">${esc((f.metar || {})[k] || "…")}</div></div>`).join("")}</div>
+        <div class="msg" id="wx-msg">${t("Live METARs from aviationweather.gov, refreshed every 5 minutes.")}</div></div>
+      ${flightForm(f)}
+      <div class="efb-card"><h3>${t("Diversion")}</h3><div class="row"><input type="text" id="dv-icao" class="wiz-input" style="width:110px" maxlength="4"
+          placeholder="ICAO" value="${esc(f.alternate || "")}"><button class="btn" id="dv-go">${t("Divert")}</button></div>
+        <div class="msg" id="dv-msg">${t("Shows the way to the new airport on the map and uses it for the top-of-descent pause.")}</div></div>
+      <div class="efb-card"><h3>${t("Simulator")}</h3><button class="btn" id="efb-sync">${t("Sync sim time to real time")}</button>
+        <div class="msg" id="efb-msg">${t("Sets MSFS to today's real date and UTC time.")}</div></div>
+      ${bookmarksCard()}${hangarHtml}</div>`;
+  wireFlightForm(f); wireBookmarks();
+  $("dv-go").onclick = async () => { const r = await post("/api/efb/divert", { icao: $("dv-icao").value });
+    if (r.error) $("dv-msg").textContent = t(r.error); else renderEfb(); };
+  if ($("dv-cancel")) $("dv-cancel").onclick = async () => { await post("/api/efb/divert", { icao: "" }); renderEfb(); };
+  $("efb-sync").onclick = syncTime;
+  try {
+    const m = await (await fetch(`/api/efb/metar?ids=${ap.map((x) => x[1]).join(",")}`)).json();
+    for (const [icao, v] of Object.entries(m.metars || {})) {
+      if (v.raw && $("mt-" + icao)) $("mt-" + icao).textContent = v.raw;
+      if (v.category && $("cat-" + icao)) $("cat-" + icao).innerHTML = `<span class="fltcat" style="background:${CAT_COLORS[v.category] || "#52525b"}">${esc(v.category)}</span>`;
+    }
+    if (m.error) $("wx-msg").textContent = t(m.error) + " — " + t("showing the METARs from your SimBrief plan.");
+  } catch (e) { /* offline */ }
+}
+async function syncTime() {
+  $("efb-msg").textContent = t("Syncing…");
+  const r = await post("/api/efb/sync_time", {});
+  $("efb-msg").textContent = r.error ? t(r.error) : `${t("Sim time set to")} ${r.time || ""}`;
 }
 
 // ------------------------------------------------------------------ flight saves (crash recovery)

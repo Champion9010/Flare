@@ -27,9 +27,12 @@ def dist_nm(lat1, lon1, lat2, lon2) -> float:
 
 
 def destination(plan: Optional[dict]) -> Optional[tuple]:
-    """(icao, lat, lon) of the SimBrief destination."""
+    """(icao, lat, lon) of where you're heading: a diversion if you've set one, else the SimBrief destination."""
     if not plan:
         return None
+    dv = plan.get("diversion")
+    if dv and dv.get("lat") is not None:
+        return dv["icao"], dv["lat"], dv["lon"]
     pts = plan.get("route_points") or []
     if pts and pts[-1][1] is not None:
         return plan.get("destination") or pts[-1][0], pts[-1][1], pts[-1][2]
@@ -46,6 +49,8 @@ class Copilot:
         self.settings, self.engine, self.flight, self.premium, self.publish = settings, engine, flight, premium, publish
         self.tod_done = False
         self._prefetched: set = set()
+        self._located: set = set()
+        self.logbook = None                 # set by the app: for "where did I leave this aircraft?"
 
     def dest_elevation(self, icao: str) -> float:
         db = getattr(self.engine.detector, "runways", None)
@@ -101,6 +106,26 @@ class Copilot:
                 except Exception as e:
                     log.debug("Stand prefetch failed: %s", e)
 
+    def check_location(self, s) -> Optional[dict]:
+        """Location persistence: tell the pilot if this aircraft was last left somewhere else."""
+        plan = self.flight() or {}
+        reg = (plan.get("registration") or "").upper()
+        if not reg or reg in self._located or self.logbook is None or not s.on_ground or s.gs_kt > 1:
+            return None
+        from .efb import last_location, nearest_airport
+        here = nearest_airport(getattr(self.engine.detector, "runways", None), s.lat, s.lon)
+        if not here:
+            return None
+        self._located.add(reg)
+        last = last_location(self.logbook, reg)
+        if not last or not last["last_airport"] or last["last_airport"] == here:
+            return None
+        where = last["last_airport"] + (f" stand {last['last_stand']}" if last["last_stand"] else "")
+        msg = {"kind": "location", "registration": reg, "last": last["last_airport"], "here": here,
+               "text": f"{reg} was last parked at {where} — you're at {here}."}
+        self.publish("notice", msg)
+        return msg
+
     def track_rate(self) -> None:
         fl = getattr(self.engine, "flights", None)
         if fl is not None:
@@ -112,6 +137,7 @@ class Copilot:
         if s is None or time.time() - getattr(self.engine, "last_sample_wall", 0) > 10:
             return
         self.check_tod(s)
+        self.check_location(s)
         self.prefetch_stands(s)
 
     def run(self) -> None:

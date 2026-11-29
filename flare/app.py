@@ -24,7 +24,8 @@ DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile"
                     "leaderboard": True, "pilot_name": "", "lb_synced": 0, "lb_profile_sent": "",
                     "premium_cache": {}, "account_fid": 0, "licence_key": "", "licence_instance": "", "cloud_synced": 0,
                     "early_access": False, "autosave": True, "autosave_every": 5, "autosave_keep": 6,
-                    "pause_tod": False, "discord": True, "flight_notes": ""}
+                    "pause_tod": False, "discord": True, "flight_notes": "", "network": "", "bookmarks":
+                    "SimBrief|https://dispatch.simbrief.com/\nNavigraph Charts|https://charts.navigraph.com/\nVATSIM Radar|https://vatsim-radar.com/\nSkyVector|https://skyvector.com/"}
 
 
 # kept out of the UI and never settable through /api/settings
@@ -68,6 +69,7 @@ class AppContext:
         self.runway_status = "idle"
         self.simbrief_status = "idle"
         self.flight: Optional[dict] = None
+        self.diversion: Optional[dict] = None     # {icao, lat, lon}: set from the EFB, cleared when the flight is logged
         try:
             self.flight = json.loads((home / "simbrief.json").read_text(encoding="utf-8"))
         except Exception:
@@ -175,6 +177,12 @@ class AppContext:
         from .discord import client_id
         return sys.platform == "win32" and bool(client_id())
 
+    def plan(self) -> Optional[dict]:
+        """The SimBrief plan with any diversion, for the copilot and the map."""
+        if not self.flight and not self.diversion:
+            return None
+        return {**(self.flight or {}), "diversion": self.diversion}
+
     def flare_id(self) -> Optional[int]:
         """This copy's Flare ID: the number friends add to see you in green."""
         from .presence import flare_id
@@ -233,6 +241,34 @@ class AppContext:
             go()
         else:
             threading.Thread(target=go, daemon=True, name="flare-simbrief").start()
+
+    def set_manual_flight(self, data: dict, runways=None, spy=None) -> dict:
+        """A flight set up by hand in the EFB (no SimBrief needed)."""
+        import re
+        from .efb import airport_position
+        up = lambda k, n=8: re.sub(r"[^A-Z0-9]", "", str(data.get(k) or "").upper())[:n]
+        origin, dest = up("origin", 4), up("destination", 4)
+        if len(origin) < 3 or len(dest) < 3:
+            return {"error": "Enter departure and destination airports"}
+        pts = []
+        for icao in (origin, dest):
+            pos = airport_position(runways, icao, spy)
+            if pos:
+                pts.append([icao, round(pos[0], 5), round(pos[1], 5)])
+        alt = re.sub(r"[^0-9]", "", str(data.get("cruise_alt") or ""))
+        alt_ft = int(alt) * (100 if len(alt) <= 3 else 1) if alt else None
+        callsign = up("callsign", 10)
+        self.flight = {
+            "source": "manual", "id": f"manual-{int(time.time())}", "generated": int(time.time()),
+            "flight": callsign, "callsign": callsign, "origin": origin, "destination": dest, "alternate": up("alternate", 4),
+            "aircraft": up("aircraft", 4), "registration": re.sub(r"[^A-Z0-9-]", "", str(data.get("registration") or "").upper())[:10],
+            "route": re.sub(r"[^A-Z0-9 /.+-]", "", str(data.get("route") or "").upper())[:600],
+            "cruise_alt": str(alt_ft) if alt_ft else "", "units": "kgs", "route_points": pts if len(pts) == 2 else [],
+            "prefile": {}, "metar": {}, "fuel_plan": {},
+        }
+        (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
+        self.publish("app", self.info())
+        return {"ok": True, "flight": self.flight}
 
     def clear_flight(self) -> None:
         self.flight = None

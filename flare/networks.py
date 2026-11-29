@@ -201,6 +201,23 @@ def normalise_ivao(d: dict, spy: VatSpy) -> dict:
     return {"pilots": pilots, "atc": atc}
 
 
+def busy_airports(pilots: list, spy: "VatSpy", top: int = 25) -> list:
+    """The airports with the most departing and arriving traffic right now."""
+    dep: dict[str, int] = {}
+    arr: dict[str, int] = {}
+    for p in pilots:
+        for k, d in (("dep", dep), ("arr", arr)):
+            icao = (p.get(k) or "").upper()
+            if icao:
+                d[icao] = d.get(icao, 0) + 1
+    out = []
+    for icao in sorted(set(dep) | set(arr), key=lambda i: -(dep.get(i, 0) + arr.get(i, 0)))[:top]:
+        ap = spy.airports.get(icao)
+        if ap and dep.get(icao, 0) + arr.get(icao, 0) >= 3:
+            out.append({"icao": icao, "lat": ap[0], "lon": ap[1], "dep": dep.get(icao, 0), "arr": arr.get(icao, 0)})
+    return out
+
+
 def _lines(v) -> list:
     """Controller info / ATIS text as a short list of lines."""
     if isinstance(v, str):
@@ -297,6 +314,7 @@ class Networks:
                 g = spy.geometry(a["fir"])
                 if g:
                     out["sectors"][a["fir"]] = g
+        out["busy"] = busy_airports(out.get("pilots") or [], spy)
         out["fetched"] = now
         self._cache[network] = (now, out)
         return out

@@ -118,11 +118,14 @@ def cmd_run(a: argparse.Namespace) -> int:
                                  flight=lambda: app.flight)
     engine.autosaver.start()
     from .copilot import Copilot
-    Copilot(settings, engine, flight=lambda: app.flight, premium=engine.premium, publish=hub.publish).start()
+    copilot = Copilot(settings, engine, flight=app.plan, premium=engine.premium, publish=hub.publish)
+    copilot.logbook = logbook
+    copilot.start()
     from .discord import DiscordPresence
     DiscordPresence(settings, engine, flight=lambda: app.flight).start()
 
-    def take_notes():
+    def take_notes():                      # called when a flight is logged
+        app.diversion = None
         notes = (settings.get("flight_notes") or "").strip()
         if notes:
             settings.update({"flight_notes": ""})
