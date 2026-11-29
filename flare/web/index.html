@@ -116,12 +116,43 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .fplan { margin-top: 10px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 16px; font-size: 13px; }
 .fplan small { color: var(--muted); display: block; font-size: 11px; }
 .plancheck { margin-top: 10px; padding: 8px 10px; background: var(--panel2); border-radius: 8px; font-size: 13px; }
+/* views */
+body.view-home .rview { display: none; }
+body.view-report #home { display: none; }
+.brand { cursor: pointer; }
+#home { grid-column: 1 / -1; padding: 24px; }
+.home-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-top: 16px; }
+@media (max-width: 900px) { .home-grid { grid-template-columns: 1fr; } }
+.hello { font-size: 26px; font-weight: 700; margin: 0; }
+.hello-sub { color: var(--muted); margin-top: 4px; }
+.tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.tile h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+.route { font-size: 30px; font-weight: 800; letter-spacing: .02em; }
+.route .arrow { color: var(--accent); margin: 0 8px; }
+.kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; margin-top: 12px; font-size: 13px; }
+.kv small { display: block; color: var(--muted); font-size: 11px; }
+.recent { display: grid; gap: 4px; }
+.recent button { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 1px solid transparent; color: var(--text);
+  border-radius: 8px; padding: 7px 8px; cursor: pointer; font: inherit; text-align: left; }
+.recent button:hover { border-color: var(--line); background: var(--panel); }
+.recent .rv { font-weight: 700; width: 56px; font-variant-numeric: tabular-nums; }
+.recent .rm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.statrow { display: flex; gap: 22px; flex-wrap: wrap; }
+.statrow b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.statrow small { color: var(--muted); font-size: 12px; }
+.checks { display: grid; gap: 6px; font-size: 13px; }
+.checks div { display: flex; gap: 8px; align-items: center; }
+.rhead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.rhead h2 { margin: 0 !important; flex: 1; }
+#share-canvas { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.share-sheet { max-width: 760px; }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">FL<span>A</span>RE</div>
+  <div class="brand" id="brand" title="Home">FL<span>A</span>RE</div>
+  <button class="hbtn" id="btn-home">⌂ Home</button>
   <span id="status" class="pill">Connecting…</span>
   <span id="phase" class="pill">—</span>
   <span id="flight-chip" class="flight-chip"></span>
@@ -140,12 +171,15 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   <button class="btn primary" id="banner-btn"></button><button class="btn" id="banner-later">Later</button></div>
 
 <main>
-  <section class="card" id="report">
-    <h2 id="r-title">Latest landing</h2>
+  <section class="card" id="home"></section>
+
+  <section class="card rview" id="report">
+    <div class="rhead"><h2 id="r-title">Latest landing</h2>
+      <button class="btn" id="btn-share" title="Create an image of this landing to share">Share</button></div>
     <div id="r-body"><div class="empty">No landings yet.<br>Fly an approach and touch down — the analysis appears here.</div></div>
   </section>
 
-  <section class="charts">
+  <section class="charts rview">
     <div class="card">
       <h2>Vertical profile</h2>
       <div class="legend"><span><i style="background:var(--accent)"></i>Height above touchdown</span>
@@ -186,6 +220,20 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 </main>
 
 <div class="toast" id="toast"></div>
+
+<div class="modal" id="share"><div class="sheet share-sheet" role="dialog" aria-labelledby="share-title">
+  <div class="flex"><h2 class="grow" id="share-title">Share landing</h2><button class="btn" id="share-close">Close</button></div>
+  <p class="msg" style="margin:4px 0 12px">Paste it into Discord, Reddit or anywhere else.</p>
+  <canvas id="share-canvas" width="1200" height="630"></canvas>
+  <div class="row" style="margin-top:12px">
+    <button class="btn primary" id="share-copy">Copy image</button>
+    <button class="btn" id="share-save">Save PNG</button>
+    <button class="btn" id="share-text">Copy text</button>
+    <span class="grow"></span>
+    <button class="btn" id="share-open" style="display:none">Open folder</button>
+  </div>
+  <div class="msg" id="share-msg"></div>
+</div></div>
 
 <div class="modal" id="modal"><div class="sheet" role="dialog" aria-labelledby="set-title">
   <div class="flex"><h2 class="grow" id="set-title">Settings</h2><button class="btn" id="set-close">Close</button></div>
@@ -466,6 +514,8 @@ async function loadLog() {
     <div><b>${fmt(st.best_vs)} fpm</b><small>Softest</small></div>
     <div><b>${fmt(st.avg_score)}</b><small>Average score</small></div>
     <div><b>${fmt(st.best_score)}</b><small>Best score</small></div>` : "";
+  homeStats = st;
+  renderHome();
 }
 function renderLog() {
   const s = [...rows].sort((a, b) => {
@@ -493,8 +543,7 @@ $("log").addEventListener("click", async (e) => {
     await post(`/api/landings/${del}`, null, "DELETE"); loadLog(); return;
   }
   const tr = e.target.closest("tr[data-id]"); if (!tr) return;
-  selectedId = +tr.dataset.id; renderLog();
-  renderReport(await (await fetch(`/api/landings/${selectedId}`)).json());
+  openLanding(+tr.dataset.id);
 });
 
 // ------------------------------------------------------------------ live
@@ -535,6 +584,7 @@ function genDate(g) {
 }
 function renderApp(info) {
   appInfo = info;
+  renderHome();
   const f = info.flight;
   $("flight-chip").innerHTML = f ? `<b>${esc(f.flight || f.callsign)}</b> ${esc(f.origin)}→${esc(f.destination)}` : "";
   $("btn-overlay").style.display = info.can_overlay ? "" : "none";
@@ -633,30 +683,233 @@ $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
 $("rw-update").onclick = async () => renderApp(await post("/api/runways/update"));
 
+// ------------------------------------------------------------------ views: home & report
+let homeStats = null, simStatus = "";
+function showView(v) {
+  document.body.classList.toggle("view-home", v === "home");
+  document.body.classList.toggle("view-report", v === "report");
+  if (v === "report") requestAnimationFrame(drawCharts);
+  else { selectedId = null; renderLog(); renderHome(); }
+  window.scrollTo(0, 0);
+}
+async function openLanding(id) {
+  selectedId = id; renderLog();
+  const r = await (await fetch(`/api/landings/${id}`)).json();
+  showView("report"); renderReport(r);
+}
+$("btn-home").onclick = () => showView("home");
+$("brand").onclick = () => showView("home");
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+function renderHome() {
+  if (!document.body.classList.contains("view-home")) return;
+  const info = appInfo || {}, f = info.flight, st = homeStats || {};
+  const recent = rows.slice(0, 6);
+  const last = recent[0];
+  const flown = f && last && last.flight_id && last.flight_id === f.id;
+  let next;
+  if (f) {
+    next = `<div class="tile"><h3>${flown ? "Last flight plan — already flown" : "Your next flight"}</h3>
+      <div class="route">${esc(f.origin)}<span class="arrow">→</span>${esc(f.destination)}</div>
+      <div class="sub" style="font-size:14px;margin-top:4px">${esc(f.flight || f.callsign || "")} · ${esc(f.aircraft_name || f.aircraft || "")} ${esc(f.registration || "")}</div>
+      <div class="kv">
+        <div><small>Departure runway</small>${esc(f.origin_rwy || "—")}</div>
+        <div><small>Arrival runway</small>${esc(f.destination_rwy || "—")}</div>
+        <div><small>Alternate</small>${esc(f.alternate || "—")}</div>
+        <div><small>Enroute</small>${f.ete_min ? `${Math.floor(f.ete_min / 60)}h ${String(f.ete_min % 60).padStart(2, "0")}m` : "—"}</div>
+        <div><small>Cruise</small>${f.cruise_alt ? "FL" + Math.round(f.cruise_alt / 100) : "—"}</div>
+        <div><small>Planned landing weight</small>${f.planned_ldw ? Math.round(f.planned_ldw).toLocaleString() + " " + esc(f.units) : "—"}</div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn ${flown ? "primary" : ""}" id="home-reimport">${flown ? "Import my next flight from SimBrief" : "Re-import from SimBrief"}</button>
+      </div>
+      <div class="msg" style="margin-top:8px">${flown ? "Generate your next OFP on SimBrief, then import it here." :
+        "Load up in MSFS and fly — your landing is analysed automatically and checked against this plan."}</div>
+    </div>`;
+  } else {
+    next = `<div class="tile"><h3>Your next flight</h3>
+      <div style="font-size:18px;font-weight:700">Plan with SimBrief, fly in MSFS</div>
+      <div class="msg" style="margin:6px 0 12px">Import your SimBrief flight plan to tag each landing with the flight and check you landed where and on the runway you planned.</div>
+      <div class="row"><input type="text" id="home-sb" placeholder="SimBrief username or pilot ID" value="${esc((info.settings || {}).simbrief_user || "")}"
+        style="background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit;flex:1;min-width:0">
+        <button class="btn primary" id="home-import">Import</button></div>
+      <div class="msg" style="margin-top:10px">Or just fly — Flare analyses every landing either way.</div>
+    </div>`;
+  }
+  const connected = /connected/i.test(simStatus) && !/dis/i.test(simStatus);
+  const panels = ((info.msfs_panel || {}).sims || []);
+  const panelOk = panels.some((c) => c.installed);
+  const ready = `<div class="tile"><h3>Ready check</h3><div class="checks">
+      <div>${connected || /demo/i.test(simStatus) ? "🟢" : "🟡"} ${esc(simStatus || "Waiting for MSFS…")}</div>
+      <div>${info.runways ? "🟢" : "🟡"} ${info.runways ? `${info.runways.toLocaleString()} runways loaded` : "Runway database not loaded"}</div>
+      <div>${f ? "🟢" : "⚪"} ${f ? "SimBrief plan imported" : "No SimBrief plan (optional)"}</div>
+      ${panels.length ? `<div>${panelOk ? "🟢" : "⚪"} ${panelOk ? "In-sim panel installed" : "In-sim panel not installed"}
+        ${panelOk ? "" : `<a href="#" id="home-panel" style="color:var(--accent)">Install</a>`}</div>` : ""}
+    </div></div>`;
+  const lastTile = last ? `<div class="tile"><h3>Last landing</h3>
+      <div class="flex"><div class="grow">
+        <div style="font-size:34px;font-weight:800;color:${vsColor(last.vs_fpm)}">${fmt(last.vs_fpm)} <span style="font-size:14px;color:var(--muted);font-weight:500">fpm</span></div>
+        <div class="sub">${esc([last.airport, last.runway].filter(Boolean).join(" ") || "Unknown runway")} · ${esc(last.flight || last.aircraft || "")} · ${esc(last.created_at.replace("T", " ").slice(0, 16))}</div></div>
+        <div style="text-align:center"><b style="font-size:26px;color:${scoreColor(last.score)}">${esc(last.grade)}</b><div class="sub">${last.score}/100</div></div></div>
+      <div class="row" style="margin-top:12px"><button class="btn" data-open="${last.id}">View analysis</button>
+        <button class="btn" id="home-share" data-id="${last.id}">Share</button></div></div>` : "";
+  const stats = st.n ? `<div class="tile"><h3>Your stats</h3><div class="statrow">
+      <div><b>${st.n}</b><small>Landings</small></div><div><b>${fmt(st.avg_vs)}</b><small>Avg fpm</small></div>
+      <div><b>${fmt(st.best_vs)}</b><small>Softest fpm</small></div><div><b>${fmt(st.avg_score)}</b><small>Avg score</small></div></div></div>` : "";
+  const rec = recent.length > 1 ? `<div class="tile"><h3>Previous landings</h3><div class="recent">${recent.map((r) =>
+      `<button data-open="${r.id}"><span class="rv" style="color:${vsColor(r.vs_fpm)}">${fmt(r.vs_fpm)}</span>
+        <span class="rm">${esc([r.airport, r.runway].filter(Boolean).join(" ") || "—")} · ${esc(r.flight || r.aircraft || "")}</span>
+        <b style="color:${scoreColor(r.score)}">${esc(r.grade)}</b><span class="sub">${esc(r.created_at.slice(5, 10))}</span></button>`).join("")}</div></div>` : "";
+  $("home").innerHTML = `<div class="hello">${greeting()}${f && f.callsign ? ", " + esc(f.callsign) : ""}</div>
+    <div class="hello-sub">${last ? "Ready for your next flight? Your last landing is below." : "Welcome to Flare — fly an approach and touch down to get your first landing analysis."}</div>
+    <div class="home-grid">
+      <div style="display:grid;gap:16px;align-content:start">${next}${lastTile}</div>
+      <div style="display:grid;gap:16px;align-content:start">${ready}${stats}${rec}</div>
+    </div>`;
+  $("home").querySelectorAll("[data-open]").forEach((b) => b.onclick = () => openLanding(+b.dataset.open));
+  const ri = $("home-reimport"); if (ri) ri.onclick = async () => renderApp(await post("/api/simbrief/fetch"));
+  const hi = $("home-import"); if (hi) hi.onclick = async () => {
+    await post("/api/settings", { simbrief_user: $("home-sb").value.trim() });
+    renderApp(await post("/api/simbrief/fetch"));
+  };
+  const hp = $("home-panel"); if (hp) hp.onclick = (e) => { e.preventDefault(); $("modal").classList.add("show"); };
+  const hs = $("home-share"); if (hs) hs.onclick = async () => openShare(await (await fetch(`/api/landings/${hs.dataset.id}`)).json());
+}
+
+// ------------------------------------------------------------------ shareable landing card
+function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function drawCard(cv, r) {
+  const c = cv.getContext("2d"), W = 1200, H = 630, t = r.touchdown, rw = r.runway, f = r.flight, sc = r.score;
+  const FONT = '"Segoe UI", system-ui, -apple-system, sans-serif';
+  const vcol = (v) => { const a = Math.abs(v); return a <= 200 ? "#3fb950" : a <= 300 ? "#4cc2ff" : a <= 450 ? "#d29922" : a <= 600 ? "#e3873a" : "#f85149"; };
+  const gcol = (s) => s >= 88 ? "#3fb950" : s >= 65 ? "#d29922" : "#f85149";
+  // background
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#0a1020"); g.addColorStop(1, "#14203a");
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.globalAlpha = 0.07; c.strokeStyle = "#ffffff"; c.lineWidth = 2;               // perspective runway lines
+  for (let i = -6; i <= 6; i++) { c.beginPath(); c.moveTo(W * 0.78 + i * 6, 0); c.lineTo(W * 0.78 + i * 120, H); c.stroke(); }
+  c.globalAlpha = 1;
+  // brand
+  c.fillStyle = "#e6edf3"; c.font = `800 26px ${FONT}`; c.textBaseline = "alphabetic";
+  c.fillText("FL", 60, 70); let x = 60 + c.measureText("FL").width; c.fillStyle = "#4cc2ff"; c.fillText("A", x, 70);
+  x += c.measureText("A").width; c.fillStyle = "#e6edf3"; c.fillText("RE", x, 70);
+  c.fillStyle = "#8b98a8"; c.font = `600 18px ${FONT}`; c.fillText("LANDING REPORT", 60 + 92, 69);
+  // big landing rate
+  c.fillStyle = vcol(t.vs_fpm); c.font = `800 168px ${FONT}`;
+  const vs = String(t.vs_fpm); c.fillText(vs, 52, 250);
+  const vw = c.measureText(vs).width; c.fillStyle = "#8b98a8"; c.font = `500 40px ${FONT}`; c.fillText("fpm", 64 + vw, 250);
+  c.fillStyle = "#e6edf3"; c.font = `700 52px ${FONT}`; c.fillText(t.label, 60, 316);
+  // where / what
+  const where = [rw ? `${rw.airport} ${rw.ident}` : null, r.aircraft || (f && f.aircraft), f && f.flight ? `${f.flight} ${f.origin}→${f.destination}` : null]
+    .filter(Boolean).join("  ·  ");
+  c.fillStyle = "#b6c2d1"; c.font = `500 26px ${FONT}`; c.fillText(where.length > 70 ? where.slice(0, 69) + "…" : where, 60, 362);
+  // grade ring
+  if (sc && r.kind !== "preliminary") {
+    const cx = 1040, cy = 170, R = 96;
+    c.lineWidth = 16; c.strokeStyle = "rgba(255,255,255,0.08)"; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = gcol(sc.total); c.lineCap = "round"; c.beginPath();
+    c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sc.total / 100); c.stroke(); c.lineCap = "butt";
+    c.textAlign = "center"; c.fillStyle = "#e6edf3"; c.font = `800 64px ${FONT}`; c.fillText(sc.grade, cx, cy + 14);
+    c.fillStyle = "#8b98a8"; c.font = `600 22px ${FONT}`; c.fillText(`${sc.total}/100`, cx, cy + 48); c.textAlign = "left";
+  }
+  // metric tiles
+  const wind = `${String(Math.round(t.wind_dir_deg)).padStart(3, "0")}°/${Math.round(t.wind_kt)} kt`;
+  const tiles = [["G-FORCE", t.g_peak.toFixed(2)], ["IAS", `${Math.round(t.ias_kt)} kt`], ["WIND", wind],
+    rw ? ["FROM THRESHOLD", `${Number(rw.touchdown_distance_ft).toLocaleString()} ft`] : ["PITCH", `${t.pitch_deg.toFixed(1)}°`],
+    rw ? ["CENTERLINE", `${Math.abs(rw.centerline_offset_ft).toFixed(0)} ft ${rw.centerline_offset_ft > 0.5 ? "R" : rw.centerline_offset_ft < -0.5 ? "L" : ""}`]
+       : ["CROSSWIND", `${Math.abs(t.crosswind_kt).toFixed(0)} kt`],
+    ["BOUNCES", String(r.bounces.length)]];
+  const tw = (W - 120 - 5 * 14) / 6;
+  tiles.forEach(([k, v], i) => {
+    const tx = 60 + i * (tw + 14), ty = 400;
+    c.fillStyle = "rgba(255,255,255,0.06)"; roundRect(c, tx, ty, tw, 92, 14); c.fill();
+    c.fillStyle = "#8b98a8"; c.font = `600 15px ${FONT}`; c.fillText(k, tx + 16, ty + 32);
+    c.fillStyle = k === "BOUNCES" && r.bounces.length ? "#f85149" : "#e6edf3"; c.font = `700 28px ${FONT}`; c.fillText(v, tx + 16, ty + 72);
+  });
+  // runway strip with touchdown point
+  const sy = 530, sx = 60, sw = W - 120, sh = 34;
+  c.fillStyle = "rgba(255,255,255,0.08)"; roundRect(c, sx, sy, sw, sh, 6); c.fill();
+  if (rw) {
+    const L = rw.length_ft - rw.displaced_ft, X = (a) => sx + Math.max(0, Math.min(1, a / L)) * sw;
+    c.fillStyle = "rgba(63,185,80,0.22)"; c.fillRect(X(0), sy, X(Math.min(3000, L / 3)) - X(0), sh);
+    c.setLineDash([16, 14]); c.strokeStyle = "rgba(255,255,255,0.35)"; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(sx + 10, sy + sh / 2); c.lineTo(sx + sw - 10, sy + sh / 2); c.stroke(); c.setLineDash([]);
+    const off = Math.max(-1, Math.min(1, rw.centerline_offset_ft / (rw.width_ft / 2)));
+    c.fillStyle = vcol(t.vs_fpm); c.beginPath(); c.arc(X(rw.touchdown_distance_ft), sy + sh / 2 + off * (sh / 2 - 6), 10, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#8b98a8"; c.font = `600 16px ${FONT}`; c.fillText(rw.ident, sx + 8, sy + sh + 24);
+    c.textAlign = "right"; c.fillText(`${Number(L).toLocaleString()} ft`, sx + sw, sy + sh + 24); c.textAlign = "left";
+  } else {
+    c.fillStyle = "#8b98a8"; c.font = `500 16px ${FONT}`; c.fillText("Runway not identified", sx + 14, sy + 23);
+  }
+  // footer
+  c.fillStyle = "#6b7788"; c.font = `500 16px ${FONT}`; c.textAlign = "center";
+  c.fillText(`${(r.created_at || "").replace("T", " ").slice(0, 16)}  ·  github.com/Champion9010/Flare`, W / 2, sy + sh + 24);
+  c.textAlign = "left";
+}
+let shareReport = null, shareFolder = null;
+function shareText(r) {
+  const t = r.touchdown, rw = r.runway, f = r.flight;
+  return [`🛬 ${t.vs_fpm} fpm — ${t.label}`, `${t.g_peak.toFixed(2)} G`,
+    rw ? `${rw.airport} ${rw.ident}, ${rw.touchdown_distance_ft} ft past the threshold, ${Math.abs(rw.centerline_offset_ft).toFixed(0)} ft off centerline` : null,
+    r.bounces.length ? `${r.bounces.length} bounce${r.bounces.length > 1 ? "s" : ""}` : null,
+    r.score && r.kind !== "preliminary" ? `Score ${r.score.grade} ${r.score.total}/100` : null,
+    f && f.flight ? `${f.flight} ${f.origin}→${f.destination}` : null, r.aircraft || null]
+    .filter(Boolean).join(" · ") + " — Flare landing analyzer";
+}
+function openShare(r) {
+  shareReport = r; drawCard($("share-canvas"), r);
+  $("share-msg").textContent = ""; $("share-open").style.display = "none";
+  $("share").classList.add("show");
+}
+$("btn-share").onclick = () => current && openShare(current);
+$("share-close").onclick = () => $("share").classList.remove("show");
+$("share").onclick = (e) => { if (e.target === $("share")) $("share").classList.remove("show"); };
+$("share-copy").onclick = () => $("share-canvas").toBlob(async (blob) => {
+  try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); $("share-msg").textContent = "Image copied — paste it with Ctrl+V."; }
+  catch (e) { $("share-msg").textContent = "Couldn't copy the image here — use Save PNG instead."; }
+}, "image/png");
+$("share-text").onclick = async () => {
+  try { await navigator.clipboard.writeText(shareText(shareReport)); $("share-msg").textContent = "Text copied."; }
+  catch (e) { $("share-msg").textContent = shareText(shareReport); }
+};
+$("share-save").onclick = async () => {
+  const r = shareReport, rw = r.runway;
+  const name = `flare-${r.id || "landing"}-${rw ? rw.airport + "-" + rw.ident : "landing"}`;
+  const res = await post("/api/share/save", { name, png: $("share-canvas").toDataURL("image/png") });
+  if (res.path) { $("share-msg").textContent = `Saved to ${res.path}`; shareFolder = res.folder; $("share-open").style.display = res.can_open ? "" : "none"; }
+  else $("share-msg").textContent = res.error || "Save failed";
+};
+$("share-open").onclick = () => post("/api/share/open-folder");
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("share").classList.remove("show"); });
+
 const phaseNames = { unknown: "—", ground: "On ground", air: "Airborne", landing: "Landing" };
 function connect() {
   const es = new EventSource("/events");
   es.addEventListener("telemetry", (e) => {
     const s = JSON.parse(e.data);
     $("status").textContent = s.status; $("status").classList.add("live");
+    if (s.status !== simStatus) { simStatus = s.status; renderHome(); }
     $("phase").textContent = phaseNames[s.state] || s.state;
     $("l-agl").textContent = s.on_ground ? "GND" : fmt(s.agl_ft);
     $("l-vs").textContent = fmt(s.vs_fpm); $("l-ias").textContent = fmt(s.ias_kt); $("l-gs").textContent = fmt(s.gs_kt);
     $("l-g").textContent = fmt(s.g_force, 2);
     $("l-wind").textContent = `${fmt(s.wind_dir_deg).padStart(3, "0")}/${fmt(s.wind_kt)}`;
   });
-  es.addEventListener("touchdown", (e) => { const r = JSON.parse(e.data); toast(r); selectedId = null; renderReport(r); });
-  es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); selectedId = r.id; renderReport(r); loadLog(); });
+  es.addEventListener("touchdown", (e) => { const r = JSON.parse(e.data); toast(r); selectedId = null; showView("report"); renderReport(r); });
+  es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); selectedId = r.id; showView("report"); renderReport(r); loadLog(); });
   es.addEventListener("app", (e) => renderApp(JSON.parse(e.data)));
   es.onopen = () => loadApp();
   es.onerror = () => { $("status").textContent = "Disconnected — retrying"; $("status").classList.remove("live"); };
 }
 
 (async () => {
+  showView("home");
   await loadApp();
   await loadLog();
-  if (rows.length) { selectedId = rows[0].id; renderLog(); renderReport(await (await fetch(`/api/landings/${selectedId}`)).json()); }
-  else drawCharts();
   connect();
 })();
 </script>

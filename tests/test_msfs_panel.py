@@ -122,3 +122,17 @@ def test_panel_endpoints(tmp_path):
         assert b"/api/panel" in urllib.request.urlopen(base + "/panel").read()
     finally:
         srv.shutdown()
+
+
+def test_save_share_image(tmp_path, monkeypatch):
+    import base64
+    from flare.server import save_share_image
+    monkeypatch.setenv("FLARE_SHARE_DIR", str(tmp_path / "pics"))
+    png = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
+    res = save_share_image("data:image/png;base64," + base64.b64encode(png).decode(), "../../evil name:EGLL 27L")
+    p = tmp_path / "pics" / "evil-name-EGLL-27L.png"
+    assert res["path"] == str(p) and p.read_bytes() == png      # no path traversal, safe name
+    with pytest.raises(ValueError):
+        save_share_image("data:image/jpeg;base64,AAAA", "x")
+    with pytest.raises(ValueError):
+        save_share_image("data:image/png;base64," + base64.b64encode(b"not a png").decode(), "x")

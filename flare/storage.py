@@ -77,7 +77,8 @@ class Logbook:
         with self._lock:
             rows = self._db.execute(
                 "SELECT id, created_at, aircraft, airport, runway, kind, vs_fpm, g_peak, score, grade, "
-                "json_extract(report, '$.flight.flight') AS flight "
+                "json_extract(report, '$.flight.flight') AS flight, "
+                "json_extract(report, '$.flight.id') AS flight_id "
                 "FROM landings ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 

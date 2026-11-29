@@ -1,8 +1,11 @@
 """Engine thread (source -> detector -> logbook) plus a small local web server."""
 from __future__ import annotations
 
+import base64
 import json
 import logging
+import os
+import re
 import queue
 import sys
 import threading
@@ -109,6 +112,25 @@ class Engine:
             self.hub.publish("landing", rep)
             log.info("Landing #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
+
+
+def share_dir() -> Path:
+    return Path(os.environ.get("FLARE_SHARE_DIR", Path.home() / "Pictures" / "Flare"))
+
+
+def save_share_image(data_url: str, name: str) -> dict:
+    prefix = "data:image/png;base64,"
+    if not data_url.startswith(prefix):
+        raise ValueError("expected a PNG data URL")
+    png = base64.b64decode(data_url[len(prefix):], validate=True)
+    if not png.startswith(b"\x89PNG") or len(png) > 15_000_000:
+        raise ValueError("not a PNG image")
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.")[:80] or "landing"
+    folder = share_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{safe}.png"
+    path.write_bytes(png)
+    return {"path": str(path), "folder": str(folder), "can_open": sys.platform == "win32"}
 
 
 def panel_summary(rep: Optional[dict]) -> Optional[dict]:
@@ -259,6 +281,18 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 except (ValueError, OSError) as e:
                     return self._json({"error": str(e), **app.info()}, 400)
                 return self._json(app.info())
+            if path == "/api/share/save":
+                try:
+                    data = json.loads(body or b"{}")
+                    return self._json(save_share_image(data.get("png", ""), data.get("name", "landing")))
+                except (ValueError, OSError) as e:
+                    return self._json({"error": f"Couldn't save image: {e}"}, 400)
+            if path == "/api/share/open-folder":
+                folder = share_dir()
+                folder.mkdir(parents=True, exist_ok=True)
+                if sys.platform == "win32":
+                    os.startfile(str(folder))  # type: ignore[attr-defined]
+                return self._json({"ok": True})
             if path == "/api/overlay":
                 if app.open_overlay:
                     app.open_overlay()
