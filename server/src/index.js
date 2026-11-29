@@ -5,7 +5,7 @@
 //   GET    /v1/traffic             -> {pilots: [...]}
 //   GET    /v1/health
 // Nothing is written to disk and IP addresses are only held for a minute, for rate limiting.
-import { Board, clean, publicId } from "./presence.js";
+import { Board, clean, flareId, publicId } from "./presence.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, DELETE",
@@ -37,7 +37,7 @@ export class Presence {
       const [pilot, err] = clean(body);
       if (err) return json({ error: err }, 400);
       const id = await publicId(body.key);
-      const problem = this.board.report(id, pilot);
+      const problem = this.board.report(id, { ...pilot, fid: await flareId(body.key) });
       if (problem === "full") return json({ error: "server full" }, 503);
       // "too fast" is not an error for the client: it still gets the picture
       return json({ id, pilots: this.board.snapshot() });

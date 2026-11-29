@@ -20,9 +20,16 @@ function str(v, re) {
   return re.test(s) ? s : "";
 }
 
-export async function publicId(key) {
+async function sha256hex(key) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
-  return [...new Uint8Array(d)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+export async function publicId(key) {
+  return (await sha256hex(key)).slice(0, 16);
+}
+/** 8-digit Flare ID that friends add (Flare computes the same number locally). */
+export async function flareId(key) {
+  return Number(BigInt("0x" + (await sha256hex(key)).slice(0, 12)) % 90000000n + 10000000n);
 }
 
 /** Validate a client report. Returns [pilot, null] or [null, error]. */

@@ -37,7 +37,7 @@ GEO = {"type": "FeatureCollection", "features": [
     {"type": "Feature", "properties": {"id": "EGPX"}, "geometry": {"type": "Polygon", "coordinates": [[[-8, 55], [0, 55], [0, 60], [-8, 55]]]}}]}
 
 VATSIM = {"pilots": [
-    {"callsign": "BAW117", "latitude": 51.2, "longitude": -1.1, "altitude": 36000, "heading": 270, "groundspeed": 480,
+    {"callsign": "BAW117", "cid": 1234567, "latitude": 51.2, "longitude": -1.1, "altitude": 36000, "heading": 270, "groundspeed": 480,
      "flight_plan": {"aircraft_short": "B77W", "departure": "EGLL", "arrival": "KJFK"}},
     {"callsign": "NOPOS", "latitude": None, "longitude": None}],
     "controllers": [
@@ -77,7 +77,7 @@ def test_vatspy(spy):
 def test_normalise_vatsim(spy):
     d = normalise_vatsim(VATSIM, spy)
     assert [p["callsign"] for p in d["pilots"]] == ["BAW117"]
-    assert d["pilots"][0]["type"] == "B77W" and d["pilots"][0]["arr"] == "KJFK"
+    assert d["pilots"][0]["type"] == "B77W" and d["pilots"][0]["arr"] == "KJFK" and d["pilots"][0]["cid"] == 1234567
     by = {a["callsign"]: a for a in d["atc"]}
     assert set(by) == {"EGTT_CTR", "SCO_BDS_CTR", "EGLL_TWR", "EGLL_GND", "EGLL_ATIS"}     # observer dropped
     assert by["EGTT_CTR"]["fir"] == "EGTT" and by["SCO_BDS_CTR"]["fir"] == "EGPX"

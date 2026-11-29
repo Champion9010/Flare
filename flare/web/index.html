@@ -249,6 +249,21 @@ body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display
 body.view-map #map-view { display: block; }
 body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map #stats-view, body.view-map section.log { display: none; }
 #map { height: calc(100vh - 120px); min-height: 420px; background: var(--panel2); }
+body.view-map main { display: block; max-width: none; padding: 0; margin: 0; }
+body.view-map #map-view { border: 0; border-radius: 0; margin: 0; }
+body.view-map #map { height: calc(100vh - var(--hdr, 56px)); min-height: 300px; }
+body.view-map { overflow: hidden; }
+.traffic-canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+.mrow .cnt { margin-left: auto; font-weight: 600; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mrow input:checked ~ .cnt { color: var(--text); }
+.ndot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
+.ndot.atc { border-radius: 2px; background: linear-gradient(135deg, #ff8a1f 50%, #22c55e 50%); }
+.net-total { margin-top: 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel2); font-size: 12px; font-weight: 600; }
+.net-total:empty { display: none; }
+.atc-card .friend-btn { margin-top: 12px; width: 100%; }
+.friend-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.friend-chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 99px; padding: 2px 4px 2px 10px; font-size: 12px; color: #22c55e; }
+.friend-chip button { background: none; border: 0; color: var(--muted); cursor: pointer; }
 .leaflet-interactive:focus, .leaflet-marker-icon:focus { outline: none; }
 .atc-card { display: none; position: absolute; right: 12px; bottom: 28px; z-index: 1000; width: 340px; max-height: 60%; overflow: auto;
   background: rgba(15,15,16,.94); color: #f4f4f5; border: 1px solid #2e2e33; border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
@@ -345,13 +360,14 @@ body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map 
         <label class="mrow"><input type="checkbox" id="ml-plan" checked> SimBrief route</label>
         <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
         <div class="map-h">Online networks</div>
-        <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"> Flare pilots</label>
-        <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="pilots"> VATSIM traffic</label>
-        <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="atc"> VATSIM ATC</label>
-        <label class="mrow"><input type="checkbox" data-net="ivao" data-what="pilots"> IVAO traffic</label>
-        <label class="mrow"><input type="checkbox" data-net="ivao" data-what="atc"> IVAO ATC</label>
-        <label class="mrow"><input type="checkbox" data-net="poscon" data-what="pilots"> POSCON traffic</label>
-        <label class="mrow"><input type="checkbox" data-net="poscon" data-what="atc"> POSCON ATC</label>
+        <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"><i class="ndot" data-dot="flare"></i> <span>Flare pilots</span><b class="cnt" data-cnt="flare:pilots"></b></label>
+        <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="pilots"><i class="ndot" data-dot="vatsim"></i> <span>VATSIM traffic</span><b class="cnt" data-cnt="vatsim:pilots"></b></label>
+        <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="atc"><i class="ndot atc"></i> <span>VATSIM ATC</span><b class="cnt" data-cnt="vatsim:atc"></b></label>
+        <label class="mrow"><input type="checkbox" data-net="ivao" data-what="pilots"><i class="ndot" data-dot="ivao"></i> <span>IVAO traffic</span><b class="cnt" data-cnt="ivao:pilots"></b></label>
+        <label class="mrow"><input type="checkbox" data-net="ivao" data-what="atc"><i class="ndot atc"></i> <span>IVAO ATC</span><b class="cnt" data-cnt="ivao:atc"></b></label>
+        <label class="mrow"><input type="checkbox" data-net="poscon" data-what="pilots"><i class="ndot" data-dot="poscon"></i> <span>POSCON traffic</span><b class="cnt" data-cnt="poscon:pilots"></b></label>
+        <label class="mrow"><input type="checkbox" data-net="poscon" data-what="atc"><i class="ndot atc"></i> <span>POSCON ATC</span><b class="cnt" data-cnt="poscon:atc"></b></label>
+        <div class="net-total" id="net-total"></div>
         <div class="map-sub" id="net-status"></div>
         <div class="map-h">Map style</div>
         <select id="map-style" class="wiz-input" style="width:100%">
@@ -494,6 +510,14 @@ body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map 
     <div class="msg">While your simulator is connected, Flare shares your position, altitude, speed, callsign, aircraft type and planned
       airports with other Flare users. Nothing else is sent, and you disappear from the map a minute after you stop flying.
       Leave the callsign empty to use the one from your SimBrief plan.</div>
+    <div class="row" style="margin-top:10px"><span>Your Flare ID:</span> <b id="my-fid">—</b>
+      <button class="btn" id="copy-fid" style="padding:2px 8px">Copy</button></div>
+    <h3 style="margin-top:14px">Friends</h3>
+    <div class="row"><input type="text" id="friend-add" class="wiz-input" style="width:200px" inputmode="numeric" placeholder="Flare ID or VATSIM/IVAO CID">
+      <button class="btn" id="friend-add-btn">Add friend</button></div>
+    <div id="friend-list" class="friend-list"></div>
+    <div class="msg">Friends show in green on the map. Add their Flare ID (they'll find it here in Settings),
+      or their VATSIM or IVAO CID to spot them on those networks. You can also click any aircraft on the map and choose Add friend.</div>
   </section>
   <section>
     <h3>Language</h3>
@@ -1259,6 +1283,11 @@ function renderApp(info) {
   $("sim-select").value = info.settings.simulator || "auto";
   if (document.activeElement !== $("mapbox-token")) $("mapbox-token").value = info.settings.mapbox_token || "";
   $("share-position").checked = info.settings.share_position !== false;
+  $("my-fid").textContent = info.flare_id || "—";
+  const fl = [...friendSet()];
+  $("friend-list").innerHTML = fl.length ? fl.map((f) => `<span class="friend-chip">★ ${esc(f)} <button data-unfriend="${esc(f)}" title="Remove">✕</button></span>`).join("")
+    : `<span class="msg">${t("No friends added yet.")}</span>`;
+  $("friend-list").querySelectorAll("[data-unfriend]").forEach((b) => b.onclick = () => setFriend(b.dataset.unfriend, false));
   if (document.activeElement !== $("callsign")) $("callsign").value = info.settings.callsign || "";
   const mi = info.map || {};
   $("mapbox-msg").textContent = t(mi.own_token ? (mi.mapbox_token ? "Using your own Mapbox token." : "That doesn't look like a Mapbox public token (it should start with pk.).")
@@ -1308,6 +1337,12 @@ $("sb-user").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sb-f
 $("up-check").onclick = async () => renderApp(await post("/api/update/check"));
 $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
+$("friend-add-btn").onclick = () => {
+  const v = $("friend-add").value.replace(/[^0-9]/g, "");
+  if (v.length >= 4) { $("friend-add").value = ""; setFriend(v, true); }
+};
+$("friend-add").onkeydown = (e) => { if (e.key === "Enter") $("friend-add-btn").click(); };
+$("copy-fid").onclick = () => { try { navigator.clipboard.writeText($("my-fid").textContent); } catch (e) {} };
 $("share-position").onchange = async () => renderApp(await post("/api/settings", { share_position: $("share-position").checked }));
 $("callsign").onchange = async () => renderApp(await post("/api/settings", { callsign: $("callsign").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 10) }));
 $("mapbox-token").onchange = async () => { mapboxFailed = false; renderApp(await post("/api/settings", { mapbox_token: $("mapbox-token").value.trim() })); if (MAP.map) mapTiles(); };
@@ -1788,7 +1823,7 @@ function applyTheme(theme) {
   else delete document.documentElement.dataset.theme;
   $("btn-theme").textContent = { light: "☀", dark: "🌙" }[theme] || "🌓";
   $("btn-theme").title = t({ light: "Theme: light", dark: "Theme: dark" }[theme] || "Theme: automatic");
-  if (window.MAP && MAP.map) mapTiles();
+  if (typeof MAP !== "undefined" && MAP.map) { mapTiles(); pollNetworks(); }
   if (current) requestAnimationFrame(drawCharts);
 }
 $("btn-theme").onclick = async () => {
@@ -1829,7 +1864,7 @@ function mapTiles() {
   if (token && !mapboxFailed && MAPBOX_STYLES[key]) {
     // Mapbox raster tiles (512px tiles, so zoomOffset -1)
     MAP.tiles = L.tileLayer(`https://api.mapbox.com/styles/v1/${MAPBOX_STYLES[key]}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
-      { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 20, noWrap: true }).addTo(MAP.map);
+      { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 20, noWrap: true, updateWhenZooming: false, keepBuffer: 4 }).addTo(MAP.map);
     let errors = 0, loaded = 0;
     MAP.tiles.on("tileload", () => loaded++);
     MAP.tiles.on("tileerror", () => {
@@ -1840,7 +1875,7 @@ function mapTiles() {
     });
   } else {
     if (key === "streets" || key === "satellite") key = isDark() ? "dark" : "light";
-    MAP.tiles = L.tileLayer(TILES[key][0], { attribution: TILES[key][1], maxZoom: 20, maxNativeZoom: 19, noWrap: true,
+    MAP.tiles = L.tileLayer(TILES[key][0], { attribution: TILES[key][1], maxZoom: 20, maxNativeZoom: 19, noWrap: true, updateWhenZooming: false, keepBuffer: 4,
       className: TILES[key][2] }).addTo(MAP.map);
   }
   MAP.tiles.bringToBack();
@@ -1890,9 +1925,11 @@ async function openMap() {
   if (!MAP.map) {
     // one world only: no repeated copies, and you can't zoom out past the point where it fills the window
     MAP.map = L.map("map", { zoomControl: false, worldCopyJump: false, maxZoom: 20, maxBounds: [[-85, -180], [85, 180]],
-      maxBoundsViscosity: 1 }).setView([51.5, -0.1], 5);
+      maxBoundsViscosity: 1, preferCanvas: true, zoomSnap: 0.5, zoomDelta: 0.5, wheelPxPerZoomLevel: 110,
+      wheelDebounceTime: 25 }).setView([51.5, -0.1], 5);
+    MAP.traffic = new (trafficLayerClass())().addTo(MAP.map);
     MAP.map.on("resize", fitMinZoom);
-    MAP.map.on("click", () => clearAtcSel());
+    MAP.map.on("click", (e) => { if (!MAP.traffic.find(e.containerPoint)) clearAtcSel(); });
     MAP.ground = L.layerGroup().addTo(MAP.map);
     MAP.groundTiles = {};
     MAP.map.on("moveend", drawGround);
@@ -1913,6 +1950,7 @@ async function openMap() {
     restoreLayers();
   }
   $("map-style").value = ((appInfo && appInfo.settings) || {}).map_style || "auto";
+  fitMapHeight();
   setTimeout(() => { MAP.map.invalidateSize(); fitMinZoom(); }, 50);
   pollNetworks(true);
   if (MAP.flight) showFlightOnMap(MAP.flight); else liveMode();
@@ -2028,9 +2066,13 @@ async function openFlightMap(id) {
   const f = await (await fetch(`/api/flights/${id}`)).json();
   MAP.flight = f; showView("map");
 }
+function fitMapHeight() {
+  document.documentElement.style.setProperty("--hdr", document.querySelector("header").offsetHeight + "px");
+}
+window.addEventListener("resize", () => { if (MAP.map && document.body.classList.contains("view-map")) { fitMapHeight(); MAP.map.invalidateSize(); } });
 function fitMinZoom() {
   const w = MAP.map.getSize().x;
-  MAP.map.setMinZoom(Math.max(1, Math.ceil(Math.log2(Math.max(w, 256) / 256))));
+  MAP.map.setMinZoom(Math.max(1, Math.ceil(Math.log2(Math.max(w, 256) / 256) * 2) / 2));
 }
 // ---- airport ground layout (OpenStreetMap): taxiways, aprons, terminals, stands and gates
 const GROUND_MIN_ZOOM = 14;
@@ -2118,35 +2160,160 @@ function clearAtcSel(keepCard) {
   if (!keepCard) $("atc-card").style.display = "none";
 }
 // ---- online networks
-const NET_COLORS = { flare: "#ff7a00", vatsim: "#e4e4e7", ivao: "#e4e4e7", poscon: "#e4e4e7" };
+// network traffic colours; Flare pilots orange, friends green
+const NET_COLORS = { flare: "#ff7a00", vatsim: null, ivao: "#38bdf8", poscon: "#c084fc" };
+const FRIEND_COLOR = "#22c55e";
+const NET_NAMES = { flare: "Flare", vatsim: "VATSIM", ivao: "IVAO", poscon: "POSCON" };
 const SIM_NAMES = { msfs: "MSFS", xplane: "X-Plane" };
 const ATC_COLORS = { DEL: "#71717a", GND: "#16a34a", TWR: "#dc2626", APP: "#d97706", ATIS: "#52525b" };
-async function pollNetworks(now) {
+function netColor(net) { return NET_COLORS[net] || (isDark() ? "#e4e4e7" : "#3f3f46"); }
+function paintNetDots() { document.querySelectorAll("[data-dot]").forEach((d) => d.style.background = netColor(d.dataset.dot)); }
+function friendSet() {
+  return new Set((((appInfo && appInfo.settings) || {}).friends || "").split(/[^0-9]+/).filter(Boolean));
+}
+function pilotId(p) { return String(p.cid || p.fid || ""); }
+async function setFriend(id, on) {
+  const f = friendSet();
+  if (on) f.add(String(id)); else f.delete(String(id));
+  renderApp(await post("/api/settings", { friends: [...f].join(",") }));
+  pollNetworks(true);
+}
+
+// All traffic is drawn on one canvas: thousands of aircraft stay smooth while panning and zooming.
+const PLANE_PATH = new Path2D("M12 1.5c.8 0 1.3.9 1.3 2v5.6l8.2 4.6v2l-8.2-2.4v4.9l2.3 1.7V21L12 20l-3.6 1v-1.6l2.3-1.7v-4.9l-8.2 2.4v-2l8.2-4.6V3.5c0-1.1.5-2 1.3-2z");
+let TrafficLayer = null;          // built once Leaflet has loaded
+function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.extend({
+  initialize() { this.items = []; this._pts = []; },
+  onAdd(map) {
+    this._c = L.DomUtil.create("canvas", "traffic-canvas leaflet-zoom-animated");
+    map.getPanes().overlayPane.appendChild(this._c);
+    map.on("moveend resize", this._redraw, this);
+    map.on("zoomanim", this._anim, this);
+    map.on("mousemove", this._hover, this);
+    map.on("mouseout", this._hideTip, this);
+    map.on("click", this._click, this);
+    this._redraw();
+  },
+  onRemove(map) {
+    L.DomUtil.remove(this._c);
+    map.off("moveend resize", this._redraw, this); map.off("zoomanim", this._anim, this);
+    map.off("mousemove", this._hover, this); map.off("mouseout", this._hideTip, this); map.off("click", this._click, this);
+    this._hideTip();
+  },
+  setData(items) { this.items = items; this._redraw(); },
+  _anim(e) {
+    if (!this._nw) return;
+    const scale = this._map.getZoomScale(e.zoom, this._zoom);
+    L.DomUtil.setTransform(this._c, this._map._latLngToNewLayerPoint(this._nw, e.zoom, e.center), scale);
+  },
+  _redraw() {
+    const map = this._map;
+    if (!map) return;
+    const size = map.getSize(), dpr = window.devicePixelRatio || 1, c = this._c;
+    this._zoom = map.getZoom(); this._nw = map.containerPointToLatLng([0, 0]);
+    L.DomUtil.setPosition(c, map.containerPointToLayerPoint([0, 0]));
+    if (c.width !== size.x * dpr || c.height !== size.y * dpr) {
+      c.width = size.x * dpr; c.height = size.y * dpr; c.style.width = size.x + "px"; c.style.height = size.y + "px";
+    }
+    const ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size.x, size.y);
+    const z = this._zoom, sc = (z < 4 ? 13 : z < 6 ? 16 : z < 9 ? 19 : 22) / 24;
+    ctx.lineWidth = 1.1; ctx.strokeStyle = "rgba(0,0,0,.65)";
+    this._pts = [];
+    for (const p of this.items) {
+      const pt = map.latLngToContainerPoint([p.lat, p.lon]);
+      if (pt.x < -16 || pt.y < -16 || pt.x > size.x + 16 || pt.y > size.y + 16) continue;
+      ctx.save();
+      ctx.translate(pt.x, pt.y); ctx.rotate((p.hdg || 0) * Math.PI / 180); ctx.scale(sc, sc); ctx.translate(-12, -12);
+      ctx.fillStyle = p.color; ctx.fill(PLANE_PATH); ctx.stroke(PLANE_PATH);
+      ctx.restore();
+      this._pts.push([pt.x, pt.y, p]);
+    }
+  },
+  find(cp) {
+    let best = null, bd = 12 * 12;
+    for (const [x, y, p] of this._pts) { const d = (x - cp.x) ** 2 + (y - cp.y) ** 2; if (d <= bd) { bd = d; best = p; } }
+    return best;
+  },
+  _hideTip() { if (this._tip && this._map) this._map.removeLayer(this._tip); this._tip = null; },
+  _hover(e) {
+    const p = this.find(e.containerPoint);
+    this._map.getContainer().style.cursor = p ? "pointer" : "";
+    if (!p) return this._hideTip();
+    if (!this._tip) this._tip = L.tooltip({ direction: "top", offset: [0, -10] });
+    this._tip.setLatLng([p.lat, p.lon]).setContent(pilotTip(p));
+    if (!this._map.hasLayer(this._tip)) this._tip.addTo(this._map);
+  },
+  _click(e) { const p = this.find(e.containerPoint); if (p) showPilot(p); },
+})); }
+function clickTraffic(ev) {
+  const p = MAP.traffic && MAP.traffic.find(ev.containerPoint);
+  if (p) showPilot(p);
+  return !!p;
+}
+function pilotTip(p) {
+  return `<b>${esc(p.callsign)}</b> ${esc(p.type || "")}${p.friend ? " ★" : ""}<br>${Math.round(p.alt || 0).toLocaleString()} ft · ${Math.round(p.gs || 0)} kt` +
+    `${p.dep || p.arr ? `<br>${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}<br><small>${NET_NAMES[p.net] || p.net}${p.sim ? " · " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</small>`;
+}
+function showPilot(p) {
+  clearAtcSel(true);
+  const id = pilotId(p), isFriend = id && friendSet().has(id);
+  const idLabel = p.net === "flare" ? t("Flare ID") : "CID";
+  $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>
+    <div class="atc-one">
+      <div class="atc-cs" style="color:${p.color}">${esc(p.callsign)}</div>
+      <div class="atc-who">${p.name ? esc(p.name) + " • " : ""}${NET_NAMES[p.net] || p.net}${p.sim ? " • " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</div>
+      <div class="atc-stats">
+        <div><b>${Math.round(p.alt || 0).toLocaleString()}</b><small>${t("Altitude")} ft</small></div>
+        <div><b>${Math.round(p.gs || 0)}</b><small>${t("Ground speed")} kt</small></div>
+        <div><b>${String(Math.round(p.hdg || 0)).padStart(3, "0")}°</b><small>${t("Heading")}</small></div>
+      </div>
+      <div class="atc-info">${p.type ? `<b>${esc(p.type)}</b>` : ""}${p.dep || p.arr ? ` &nbsp;${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}
+        ${id ? `<br><span style="color:#a1a1aa">${idLabel} ${esc(id)}</span>` : ""}</div>
+      ${id ? `<button class="btn friend-btn" id="friend-btn">${isFriend ? "★ " + t("Remove friend") : "☆ " + t("Add friend")}</button>` : ""}
+    </div>`;
+  $("atc-card").style.display = "block";
+  $("atc-card").querySelector(".atc-x").onclick = () => clearAtcSel();
+  if (id) $("friend-btn").onclick = async () => { await setFriend(id, !isFriend); $("atc-card").style.display = "none"; };
+}
+
+async function pollNetworks() {
   clearTimeout(MAP.netTimer);
   if (!MAP.map) return;
+  paintNetDots();
   const wanted = {};
   document.querySelectorAll("[data-net]").forEach((c) => { (wanted[c.dataset.net] = wanted[c.dataset.net] || {})[c.dataset.what] = c.checked; });
-  const status = [];
-  for (const [net, w] of Object.entries(wanted)) {
-    const g = MAP.nets[net] || (MAP.nets[net] = { pilots: L.layerGroup().addTo(MAP.map), atc: L.layerGroup().addTo(MAP.map) });
-    if (!w.pilots) g.pilots.clearLayers();
-    if (!w.atc) g.atc.clearLayers();
-    if (!w.pilots && !w.atc) continue;
-    let d;
-    try { d = await (await fetch(`/api/net/${net}`)).json(); } catch (e) { status.push(`${net.toUpperCase()}: ${t("offline")}`); continue; }
-    if (net === "flare") status.push(d.error ? esc(t(d.error)) : `Flare: ${d.pilots.length} ${t("pilots")} · ${t(d.sharing ? "you're visible" : "you're not sharing")}`);
-    else if (d.error) status.push(esc(d.error));
-    else status.push(`${net.toUpperCase()}: ${d.pilots.length} ${t("pilots")}, ${d.atc.length} ATC`);
+  const nets = Object.keys(wanted).filter((n) => wanted[n].pilots || wanted[n].atc);
+  const results = await Promise.all(nets.map(async (net) => {
+    try { return [net, await (await fetch(`/api/net/${net}`)).json()]; }
+    catch (e) { return [net, { pilots: [], atc: [], error: "offline" }]; }
+  }));
+  const friends = friendSet(), traffic = [], status = [];
+  let nP = 0, nA = 0, nF = 0;
+  document.querySelectorAll("[data-cnt]").forEach((el) => el.textContent = "");
+  for (const net of Object.keys(wanted)) if (!nets.includes(net) && MAP.nets[net]) MAP.nets[net].atc.clearLayers();
+  for (const [net, d] of results) {
+    const w = wanted[net];
+    const g = MAP.nets[net] || (MAP.nets[net] = { atc: L.layerGroup().addTo(MAP.map) });
+    g.atc.clearLayers();
+    d.pilots = d.pilots || []; d.atc = d.atc || [];
+    const cnt = (what, n) => { const el = document.querySelector(`[data-cnt="${net}:${what}"]`); if (el) el.textContent = n.toLocaleString(); };
+    if (net === "flare") {
+      if (d.error) status.push(esc(t(d.error)));
+      else status.push(t(d.sharing ? "You're visible to other Flare pilots" : "You're not sharing your position"));
+    } else if (d.error) status.push(esc(t(d.error)));
     if (w.pilots) {
-      g.pilots.clearLayers();
+      cnt("pilots", d.pilots.length); nP += d.pilots.length;
       for (const p of d.pilots) {
-        L.marker([p.lat, p.lon], { icon: planeIcon(p.hdg, NET_COLORS[net], 18), keyboard: false })
-          .bindTooltip(`<b>${esc(p.callsign)}</b> ${esc(p.type || "")}<br>${Math.round(p.alt).toLocaleString()} ft · ${Math.round(p.gs)} kt${p.dep || p.arr ? `<br>${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}${p.sim ? `<br><small>Flare · ${esc(SIM_NAMES[p.sim] || p.sim)}</small>` : ""}`)
-          .addTo(g.pilots);
+        const fr = friends.has(pilotId(p));
+        if (fr) nF++;
+        traffic.push({ ...p, net, friend: fr, color: fr ? FRIEND_COLOR : netColor(net) });
       }
     }
+    if (w.atc) cnt("atc", d.atc.length);
     if (w.atc) {
-      g.atc.clearLayers();
+      nA += d.atc.length;
       const fill = isDark() ? "#ededef" : "#18181b";
       for (const [fid, geom] of Object.entries(d.sectors || {})) {
         const owners = d.atc.filter((a) => a.fir === fid);
@@ -2156,7 +2323,7 @@ async function pollNetworks(now) {
         const selKey = net + "|" + fid;
         const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: base })
           .bindTooltip(owners.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}${a.name ? "<br>" + esc(a.name) : ""}`).join("<br>"), { sticky: true })
-          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); selectAtc(selKey, layer, base, owners, net); })
+          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
           .addTo(g.atc);
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
         const c = layer.getBounds().getCenter();
@@ -2175,8 +2342,13 @@ async function pollNetworks(now) {
       }
     }
   }
+  // friends on top, then Flare pilots, then the rest
+  traffic.sort((a, b) => (a.friend - b.friend) || ((a.net === "flare") - (b.net === "flare")));
+  if (MAP.traffic) MAP.traffic.setData(traffic);
+  $("net-total").textContent = nets.length ? `${t("Showing")}: ${nP.toLocaleString()} ${t("pilots")} · ${nA.toLocaleString()} ATC` +
+    (nF ? ` · ${nF} ${t(nF === 1 ? "friend" : "friends")}` : "") : "";
   $("net-status").innerHTML = status.join("<br>");
-  if (Object.values(wanted).some((w) => w.pilots || w.atc)) MAP.netTimer = setTimeout(pollNetworks, 30000);
+  if (nets.length) MAP.netTimer = setTimeout(pollNetworks, 30000);
 }
 
 // ------------------------------------------------------------------ changelog / what's new

@@ -2,6 +2,19 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.17.0] - 2026-11-29
+
+### Added
+- **Friends.** Add friends by their Flare ID or their VATSIM/IVAO CID, and they show in green on the map. You can also click any aircraft and choose "Add friend". Your own Flare ID is in Settings → Flare live map.
+- **Aircraft details.** Click any aircraft to see its callsign, pilot, network, altitude, ground speed, heading, aircraft type, route and CID.
+- **Traffic and ATC totals.** Each network shows its own count, plus a total for everything switched on.
+
+### Changed
+- **Smooth zooming.** All traffic is now drawn on a single canvas, so thousands of aircraft no longer make zooming and panning stutter. Wheel zoom also moves in finer steps.
+- **Network colours.** Each network has its own colour (VATSIM grey, IVAO sky blue, POSCON purple), with a colour dot by each toggle. Flare pilots are orange and friends are green.
+- **Full-window map.** The map now fills the whole window below the header.
+- **Theme changes.** Switching between light and dark now re-colours the open map straight away.
+
 ## [0.16.0] - 2026-11-29
 
 ### Added

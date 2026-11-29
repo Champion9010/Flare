@@ -155,7 +155,7 @@ def normalise_vatsim(d: dict, spy: VatSpy) -> dict:
         pilots.append({"callsign": p.get("callsign"), "lat": lat, "lon": lon, "alt": _num(p.get("altitude")) or 0,
                        "hdg": _num(p.get("heading")) or 0, "gs": _num(p.get("groundspeed")) or 0,
                        "type": (fp.get("aircraft_short") or fp.get("aircraft") or "").split("/")[0],
-                       "dep": fp.get("departure"), "arr": fp.get("arrival"), "name": p.get("name")})
+                       "dep": fp.get("departure"), "arr": fp.get("arrival"), "name": p.get("name"), "cid": p.get("cid")})
     atc = []
     for c in list(d.get("controllers") or []) + [dict(a, facility=-1) for a in (d.get("atis") or [])]:
         cs = c.get("callsign") or ""
@@ -181,7 +181,7 @@ def normalise_ivao(d: dict, spy: VatSpy) -> dict:
         pilots.append({"callsign": p.get("callsign"), "lat": lat, "lon": lon, "alt": _num(tr.get("altitude")) or 0,
                        "hdg": _num(tr.get("heading")) or 0, "gs": _num(tr.get("groundSpeed")) or 0,
                        "type": ac.get("icaoCode") if isinstance(ac, dict) else fp.get("aircraftId"),
-                       "dep": fp.get("departureId"), "arr": fp.get("arrivalId")})
+                       "dep": fp.get("departureId"), "arr": fp.get("arrivalId"), "cid": p.get("userId")})
     atc = []
     for c in (clients.get("atcs") or []) + (clients.get("atis") or []):
         cs = c.get("callsign") or ""

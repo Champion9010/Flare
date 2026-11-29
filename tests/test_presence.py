@@ -103,3 +103,15 @@ def test_no_server_in_build(tmp_path, monkeypatch):
     eng.last_sample, eng.last_sample_wall = sample(), time.time()
     d = p.online()
     assert calls == [] and d["error"] and d["pilots"] == []
+
+
+def test_flare_id_and_friends_setting(tmp_path):
+    from flare.app import AppContext
+    from flare.presence import flare_id
+    from flare.updater import Updater
+    assert flare_id("a" * 32) == 52131986                      # same number the live service computes
+    p, eng, settings, calls = make(tmp_path)                    # creating Presence creates the identity
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), settings)
+    assert app.info()["flare_id"] == flare_id(settings.get("presence_key"))
+    settings.update({"friends": "12345678,1234567"})
+    assert app.info()["settings"]["friends"] == "12345678,1234567"

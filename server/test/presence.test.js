@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Board, clean, publicId, TTL_MS, IP_LIMIT_PER_MIN } from "../src/presence.js";
+import { Board, clean, flareId, publicId, TTL_MS, IP_LIMIT_PER_MIN } from "../src/presence.js";
 
 const KEY = "a".repeat(32);
 
@@ -19,6 +19,9 @@ test("public id hides the key", async () => {
   const id = await publicId(KEY);
   assert.match(id, /^[0-9a-f]{16}$/);
   assert.ok(!KEY.includes(id));
+  const fid = await flareId(KEY);
+  assert.ok(fid >= 10000000 && fid <= 99999999);
+  assert.equal(fid, 52131986);   // must match flare.presence.flare_id
 });
 
 test("board expires, throttles and rate-limits", () => {

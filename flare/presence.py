@@ -38,6 +38,11 @@ def public_id(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
+def flare_id(key: str) -> int:
+    """8-digit number to share with friends (the live service derives the same one from the key)."""
+    return int(hashlib.sha256(key.encode()).hexdigest()[:12], 16) % 90_000_000 + 10_000_000
+
+
 def _post(url: str, body: dict, method: str = "POST", timeout: float = 10) -> dict:
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method=method,
                                  headers={"Content-Type": "application/json", "User-Agent": f"Flare/{__version__}"})
@@ -70,6 +75,8 @@ class Presence:
         self.wanted_until = 0.0                # someone has the map open (traffic is fetched even if not sharing)
         self._lock = threading.Lock()
         self._was_sharing = False
+        if enabled:
+            self.key()                         # create the identity now so Settings can show the Flare ID
 
     # ---------------------------------------------------------------- identity
     def key(self) -> str:
@@ -146,7 +153,8 @@ class Presence:
             return {"pilots": [{"callsign": p.get("callsign") or "FLARE", "lat": p.get("lat"), "lon": p.get("lon"),
                                 "alt": p.get("alt") or 0, "hdg": p.get("hdg") or 0, "gs": p.get("gs") or 0,
                                 "type": p.get("type") or "", "dep": p.get("dep") or "", "arr": p.get("arr") or "",
-                                "sim": p.get("sim") or "", "on_ground": bool(p.get("on_ground"))}
+                                "sim": p.get("sim") or "", "on_ground": bool(p.get("on_ground")),
+                                "fid": p.get("fid")}
                                for p in pilots if p.get("lat") is not None and p.get("lon") is not None],
                     "atc": [], "sectors": {}, "error": self.error, "sharing": self.sharing}
 

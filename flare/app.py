@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False,
                     "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": "",
                     "theme": "auto", "map_style": "auto", "map_layers": "flare:pilots", "mapbox_token": "",
-                    "share_position": True, "callsign": "", "presence_key": ""}
+                    "share_position": True, "callsign": "", "presence_key": "", "friends": ""}
 
 
 class Settings:
@@ -80,6 +80,7 @@ class AppContext:
             "can_update_runways": self.runways_path is not None,
             "flight": self.flight,
             "map": self.map_info(),
+            "flare_id": self.flare_id(),
             "simbrief_status": self.simbrief_status,
             "msfs_panel": self.msfs_panel_info(),
         }
@@ -158,6 +159,12 @@ class AppContext:
                     log.info("Updated in-sim panel in %s to %s", p, __version__)
                 except OSError as e:
                     log.warning("Couldn't update in-sim panel in %s: %s", p, e)
+
+    def flare_id(self) -> Optional[int]:
+        """This copy's Flare ID: the number friends add to see you in green."""
+        from .presence import flare_id
+        key = self.settings.get("presence_key") or ""
+        return flare_id(key) if len(key) == 32 else None
 
     def map_info(self) -> dict:
         """Mapbox public token: the user's own (Settings) or the one built into the release."""
