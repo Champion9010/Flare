@@ -50,6 +50,7 @@ class Logbook:
             created_at TEXT, aircraft TEXT, airport TEXT, runway TEXT, kind TEXT,
             vs_fpm REAL, g_peak REAL, score INTEGER, grade TEXT, report TEXT)""")
         self._db.commit()
+        self._init_departures()
 
     def add(self, report: dict) -> int:
         rwy = report.get("runway") or {}
@@ -87,6 +88,86 @@ class Logbook:
             cur = self._db.execute("DELETE FROM landings WHERE id=?", (lid,))
             self._db.commit()
             return cur.rowcount > 0
+
+    # ------------------------------------------------------------- departures
+    def _init_departures(self) -> None:
+        self._db.execute("""CREATE TABLE IF NOT EXISTS departures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT, aircraft TEXT, airport TEXT, runway TEXT,
+            vr_kt REAL, rotation_rate REAL, score INTEGER, grade TEXT, report TEXT)""")
+        self._db.commit()
+
+    def add_departure(self, rep: dict) -> int:
+        rwy = rep.get("runway") or {}
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT INTO departures (created_at, aircraft, airport, runway, vr_kt, rotation_rate, score, grade,"
+                " report) VALUES (?,?,?,?,?,?,?,?,?)",
+                (rep["created_at"], rep.get("aircraft", ""), rwy.get("airport"), rwy.get("ident"),
+                 rep["rotation"]["vr_kt"], rep["rotation"]["rotation_rate_dps"], rep["score"]["total"],
+                 rep["score"]["grade"], json.dumps(rep)))
+            self._db.commit()
+            rep["id"] = cur.lastrowid
+            return cur.lastrowid
+
+    def get_departure(self, did: int) -> Optional[dict]:
+        with self._lock:
+            row = self._db.execute("SELECT id, report FROM departures WHERE id=?", (did,)).fetchone()
+        if not row:
+            return None
+        r = json.loads(row["report"])
+        r["id"] = row["id"]
+        return r
+
+    def list_departures(self, limit: int = 500) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT id, created_at, aircraft, airport, runway, vr_kt, rotation_rate, score, grade, "
+                "json_extract(report, '$.flight.flight') AS flight, "
+                "json_extract(report, '$.runway.max_centerline_dev_ft') AS centerline_ft "
+                "FROM departures ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_departure(self, did: int) -> bool:
+        with self._lock:
+            cur = self._db.execute("DELETE FROM departures WHERE id=?", (did,))
+            self._db.commit()
+            return cur.rowcount > 0
+
+    def departure_stats(self) -> dict:
+        with self._lock:
+            r = self._db.execute(
+                "SELECT COUNT(*) n, AVG(score) avg_score, MAX(score) best_score, AVG(rotation_rate) avg_rotation,"
+                " AVG(json_extract(report, '$.runway.max_centerline_dev_ft')) avg_centerline,"
+                " AVG(json_extract(report, '$.climb.gear_up_s')) avg_gear_up FROM departures").fetchone()
+        return {k: (round(r[k], 1) if isinstance(r[k], float) else r[k]) for k in r.keys()}
+
+    def export_departures_csv(self) -> str:
+        fields = [
+            ("id", lambda r: r["id"]), ("date", lambda r: r["created_at"]), ("aircraft", lambda r: r["aircraft"]),
+            ("airport", lambda r: (r.get("runway") or {}).get("airport", "")),
+            ("runway", lambda r: (r.get("runway") or {}).get("ident", "")),
+            ("flight", lambda r: (r.get("flight") or {}).get("flight", "")),
+            ("vr_kt", lambda r: r["rotation"]["vr_kt"]), ("liftoff_kt", lambda r: r["liftoff"]["ias_kt"]),
+            ("rotation_dps", lambda r: r["rotation"]["rotation_rate_dps"]),
+            ("pitch_at_liftoff", lambda r: r["rotation"]["pitch_at_liftoff_deg"]),
+            ("ground_roll_ft", lambda r: r["roll"]["distance_ft"]),
+            ("remaining_at_liftoff_ft", lambda r: (r.get("runway") or {}).get("remaining_at_liftoff_ft", "")),
+            ("max_centerline_ft", lambda r: (r.get("runway") or {}).get("max_centerline_dev_ft", "")),
+            ("headwind_kt", lambda r: r["liftoff"]["headwind_kt"]), ("crosswind_kt", lambda r: r["liftoff"]["crosswind_kt"]),
+            ("time_to_1000ft_s", lambda r: r["climb"]["time_to_1000ft_s"]), ("gear_up_s", lambda r: r["climb"]["gear_up_s"]),
+            ("score", lambda r: r["score"]["total"]), ("grade", lambda r: r["score"]["grade"]),
+        ]
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow([f for f, _ in fields])
+        with self._lock:
+            rows = self._db.execute("SELECT id, report FROM departures ORDER BY id").fetchall()
+        for row in rows:
+            r = json.loads(row["report"])
+            r["id"] = row["id"]
+            w.writerow([fn(r) for _, fn in fields])
+        return buf.getvalue()
 
     def stats(self) -> dict:
         with self._lock:

@@ -66,6 +66,7 @@ def parse_ofp(ofp: dict) -> dict:
         "planned_ldw": _num(_s(ofp, "weights", "est_ldw")),
         "max_ldw": _num(_s(ofp, "weights", "max_ldw")),
         "planned_tow": _num(_s(ofp, "weights", "est_tow")),
+        "max_tow": _num(_s(ofp, "weights", "max_tow")),
         "ete_min": round(ete / 60) if ete else None,
     }
     if not flight["origin"] or not flight["destination"]:
@@ -113,4 +114,35 @@ def landing_context(flight: Optional[dict], report: dict) -> Optional[dict]:
     planned = (flight.get("destination_rwy") or "").upper()
     ctx["planned_runway_used"] = (rwy.get("ident", "").upper() == planned) if (airport and planned and
                                                                               ctx["at_destination"]) else None
+    _weights(ctx, flight, (report.get("touchdown") or {}).get("weight_lb"), "planned_ldw", "max_ldw")
+    return ctx
+
+
+def _weights(ctx: dict, flight: dict, actual_lb, planned_key: str, max_key: str) -> None:
+    """Actual weight in the plan's units, and whether it exceeded the plan's maximum."""
+    if not actual_lb:
+        return
+    factor = 1 / 2.20462 if (flight.get("units") or "kgs").lower().startswith("kg") else 1.0
+    actual = round(actual_lb * factor)
+    ctx["actual_weight"] = actual
+    if flight.get(planned_key):
+        ctx["weight_vs_plan"] = round(actual - flight[planned_key])
+    if flight.get(max_key):
+        ctx["overweight"] = actual > flight[max_key]
+
+
+def departure_context(flight: Optional[dict], report: dict) -> Optional[dict]:
+    """Planned flight plus plan-vs-actual checks for a departure."""
+    if not flight:
+        return None
+    rwy = report.get("runway") or {}
+    airport = rwy.get("airport", "")
+    ctx = {k: flight.get(k) for k in ("flight", "callsign", "origin", "destination", "origin_rwy", "aircraft",
+                                       "registration", "planned_tow", "max_tow", "units", "id")}
+    ctx["departed_from"] = airport or None
+    ctx["at_origin"] = (airport == flight.get("origin")) if airport else None
+    planned = (flight.get("origin_rwy") or "").upper()
+    ctx["planned_runway_used"] = (rwy.get("ident", "").upper() == planned) if (airport and planned and
+                                                                              ctx["at_origin"]) else None
+    _weights(ctx, flight, report.get("weight_lb"), "planned_tow", "max_tow")
     return ctx

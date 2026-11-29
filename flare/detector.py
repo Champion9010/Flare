@@ -6,6 +6,7 @@ from collections import deque
 from typing import Optional
 
 from .analysis import TAXI_SPEED_KT, analyze
+from .departure import CLIMB_END_FT, analyze_departure
 from .geo import haversine_ft
 from .models import Sample
 from .runways import RunwayDB
@@ -41,6 +42,7 @@ class LandingDetector:
         self._lift_idx: Optional[int] = None
         self._prelim_sent = False
         self.last: Optional[Sample] = None
+        self.dep: Optional[dict] = None        # departure being captured
 
     # ------------------------------------------------------------------ feed
     def feed(self, s: Sample) -> list[tuple[str, dict]]:
@@ -66,8 +68,13 @@ class LandingDetector:
         if self.state == "unknown":
             self.state = "ground" if s.on_ground else "air"
         elif self.state == "ground":
+            prev = self.buf[-2] if len(self.buf) > 1 else None
+            if self.dep is None and prev is not None and prev.on_ground and not s.on_ground and s.gs_kt > 30:
+                self.dep = {"win": list(self.buf), "lift": len(self.buf) - 1}
             if not s.on_ground and s.agl_ft > self.arm_agl_ft:
                 self.state = "air"
+        if self.dep is not None and s is not self.dep["win"][-1]:
+            events += self._departure_step(s)
         elif self.state == "air":
             if s.on_ground:
                 self._begin_landing()
@@ -76,6 +83,25 @@ class LandingDetector:
         return events
 
     # -------------------------------------------------------------- internals
+    def _departure_step(self, s: Sample) -> list[tuple[str, dict]]:
+        d = self.dep
+        d["win"].append(s)
+        lift = d["win"][d["lift"]]
+        d["max_h"] = max(d.get("max_h", 0.0), s.alt_ft - lift.alt_ft)
+        if s.on_ground and d["max_h"] < 20:
+            # wheels left the ground only briefly (runway bump): not the real liftoff yet
+            self.dep = None
+            return []
+        if s.alt_ft - lift.alt_ft < CLIMB_END_FT and s.t - lift.t < 150 and not \
+                (s.on_ground and s.t - lift.t > 5):
+            return []
+        self.dep = None
+        try:
+            return [("departure", analyze_departure(d["win"], d["lift"], runways=self.runways))]
+        except Exception:
+            log.exception("Departure analysis failed")
+            return []
+
     def _begin_landing(self) -> None:
         self.state = "landing"
         self.win = list(self.buf)

@@ -106,6 +106,12 @@ class Engine:
             self.hub.publish("touchdown", rep)
             log.info("Touchdown: %d fpm, %.2f G (%s)", rep["touchdown"]["vs_fpm"],
                      rep["touchdown"]["g_peak"], rep["touchdown"]["label"])
+        elif ev == "departure":
+            self.logbook.add_departure(rep)
+            self.last_report = rep
+            self.hub.publish("departure", rep)
+            log.info("Departure #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
+                     rep["score"]["grade"])
         elif ev == "landing":
             self.logbook.add(rep)
             self.last_report = rep
@@ -133,9 +139,25 @@ def save_share_image(data_url: str, name: str) -> dict:
     return {"path": str(path), "folder": str(folder), "can_open": sys.platform == "win32"}
 
 
+def departure_summary(rep: dict) -> dict:
+    lo, rw, rot, cl, f = rep["liftoff"], rep.get("runway") or {}, rep["rotation"], rep["climb"], rep.get("flight") or {}
+    return {
+        "type": "departure", "id": f"d{rep.get('id')}", "kind": "departure",
+        "score": rep["score"]["total"], "grade": rep["score"]["grade"],
+        "runway": f"{rw['airport']} {rw['ident']}" if rw else None,
+        "vr_kt": rot["vr_kt"], "vlof_kt": lo["ias_kt"], "rotation_rate_dps": rot["rotation_rate_dps"],
+        "pitch_at_liftoff_deg": rot["pitch_at_liftoff_deg"], "centerline_ft": rw.get("max_centerline_dev_ft"),
+        "headwind_kt": lo["headwind_kt"], "crosswind_kt": lo["crosswind_kt"], "gear_up_s": cl["gear_up_s"],
+        "plan": f"<b>{f.get('flight') or f.get('callsign') or ''}</b> {f.get('origin', '')}→{f.get('destination', '')}"
+        if f else None,
+    }
+
+
 def panel_summary(rep: Optional[dict]) -> Optional[dict]:
     if not rep:
         return None
+    if rep.get("type") == "departure":
+        return departure_summary(rep)
     t, rw, f = rep["touchdown"], rep.get("runway") or {}, rep.get("flight") or {}
     plan = None
     if f:
@@ -216,6 +238,21 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json(logbook.list())
             if path == "/api/app":
                 return self._json(app.info() if app else {"version": __version__, "update": None})
+            if path == "/api/departures.csv":
+                return self._send(200, logbook.export_departures_csv().encode(), "text/csv",
+                                  {"Content-Disposition": 'attachment; filename="departures.csv"'})
+            if path == "/api/departures":
+                return self._json(logbook.list_departures())
+            if path == "/api/departures/stats":
+                return self._json(logbook.departure_stats())
+            if path.startswith("/api/departures/"):
+                tail = path.rsplit("/", 1)[1]
+                if tail == "latest":
+                    rows = logbook.list_departures(1)
+                    rep = logbook.get_departure(rows[0]["id"]) if rows else None
+                else:
+                    rep = logbook.get_departure(int(tail)) if tail.isdigit() else None
+                return self._json(rep) if rep else self._json({"error": "not found"}, 404)
             if path.startswith("/api/landings/"):
                 tail = path.rsplit("/", 1)[1]
                 if tail == "latest":
@@ -306,6 +343,9 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
             tail = self.path.rsplit("/", 1)[1]
             if self.path.startswith("/api/landings/") and tail.isdigit():
                 ok = logbook.delete(int(tail))
+                return self._json({"deleted": ok}, 200 if ok else 404)
+            if self.path.startswith("/api/departures/") and tail.isdigit():
+                ok = logbook.delete_departure(int(tail))
                 return self._json({"deleted": ok}, 200 if ok else 404)
             self._json({"error": "not found"}, 404)
 

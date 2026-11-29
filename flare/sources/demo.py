@@ -143,6 +143,78 @@ def fly(end: RunwayEnd, sc: Scenario, hz: float = 30.0, t0: float = 0.0,
             return
 
 
+@dataclass
+class TakeoffScenario:
+    vr_kt: float = 140.0
+    rotation_rate: float = 2.5     # deg/s
+    target_pitch: float = 15.0
+    accel_kt_s: float = 3.2
+    wind_dir: float = 0.0
+    wind_kt: float = 0.0
+    drift_ft: float = 6.0          # how far the roll wanders off the centerline
+    gear_up_s: float = 6.0
+    start_ft: float = 200.0        # roll start, from the physical runway end
+    weight_lb: float = 150_000.0
+
+    @classmethod
+    def random(cls, rng: random.Random, runway_hdg: float) -> "TakeoffScenario":
+        return cls(
+            vr_kt=rng.uniform(125, 155), rotation_rate=rng.choice([rng.uniform(1.8, 3.2), rng.uniform(1.0, 4.5)]),
+            target_pitch=rng.uniform(12, 17), accel_kt_s=rng.uniform(2.5, 4.0),
+            wind_dir=(runway_hdg + rng.uniform(-70, 70)) % 360, wind_kt=rng.uniform(0, 15),
+            drift_ft=rng.uniform(2, 20), gear_up_s=rng.uniform(3, 14),
+            start_ft=rng.choice([rng.uniform(100, 400), rng.uniform(1500, 2500)]),
+            weight_lb=rng.uniform(120_000, 170_000),
+        )
+
+
+def fly_departure(end: RunwayEnd, sc: TakeoffScenario, hz: float = 30.0, t0: float = 0.0,
+                  rng: Optional[random.Random] = None, aircraft: str = "Demo Jet") -> Iterator[Sample]:
+    """Lined up and stopped, take-off roll, rotation, liftoff and climb to ~1,700 ft."""
+    rng = rng or random.Random()
+    dt = 1.0 / hz
+    elev = end.elevation_ft or 0.0
+    head, _ = wind_components(sc.wind_dir, sc.wind_kt, end.heading)
+    x, y, h, gs, vs, pitch = sc.start_ft, 0.0, 0.0, 0.0, 0.0, 0.0
+    t, lift_t, phase = t0, None, "hold"
+    drift_dir = rng.choice((-1, 1))
+    while True:
+        ias = max(0.0, gs + head) if gs > 0 else 0.0
+        if phase == "hold" and t - t0 >= 3.0:
+            phase = "roll"
+        if phase in ("roll", "rotate"):
+            gs += sc.accel_kt_s * dt
+            y += (drift_dir * sc.drift_ft * min(1.0, gs / sc.vr_kt) - y) * 0.6 * dt + rng.gauss(0, 0.05)
+        if phase == "roll" and ias >= sc.vr_kt:
+            phase = "rotate"
+        if phase == "rotate":
+            pitch = min(sc.target_pitch, pitch + sc.rotation_rate * dt)
+            if ias >= sc.vr_kt + 5 and pitch >= 7.0:
+                phase, lift_t = "climb", t
+        if phase == "climb":
+            pitch = min(sc.target_pitch, pitch + sc.rotation_rate * dt)
+            gs += max(0.0, 1.5 - (t - lift_t) * 0.1) * dt
+            vs += ((2200 / 60) - vs) * 0.8 * dt
+            h += vs * dt
+            y += (0 - y) * 0.2 * dt
+        x += gs * KT * dt
+        lat, lon = destination(end.lat, end.lon, end.heading, x)
+        lat, lon = destination(lat, lon, (end.heading + 90) % 360, y)
+        on_ground = phase != "climb"
+        yield Sample(
+            t=t, lat=lat, lon=lon, alt_ft=elev + h + 8.0, agl_ft=h + 8.0, on_ground=on_ground,
+            vs_fpm=vs * 60, ias_kt=ias, gs_kt=gs, pitch_deg=pitch + rng.gauss(0, 0.05),
+            bank_deg=rng.gauss(0, 0.6) if phase == "climb" else rng.gauss(0, 0.1),
+            heading_deg=end.heading, track_deg=end.heading, g_force=1.0 + rng.gauss(0, 0.01),
+            wind_dir_deg=sc.wind_dir, wind_kt=sc.wind_kt,
+            gear_down=not (lift_t is not None and t - lift_t >= sc.gear_up_s),
+            flaps_pct=25.0, aircraft=aircraft, weight_lb=sc.weight_lb,
+        )
+        t += dt
+        if h >= 1700:
+            return
+
+
 class DemoSource:
     """Endless stream of random landings at the bundled demo runways."""
     name = "demo"
@@ -159,6 +231,12 @@ class DemoSource:
     def __iter__(self) -> Iterator[Sample]:
         t = 0.0
         while True:
+            dep_end = self.rng.choice(self.runways.ends)
+            for s in fly_departure(dep_end, TakeoffScenario.random(self.rng, dep_end.heading),
+                                   hz=self.hz, t0=t, rng=self.rng):
+                t = s.t
+                yield self._pace(s)
+            t += 1.0          # the approach below starts elsewhere: a teleport, like a new flight
             end = self.rng.choice(self.runways.ends)
             sc = Scenario.random(self.rng, end.heading)
             last = None

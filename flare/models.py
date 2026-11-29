@@ -31,6 +31,7 @@ class Sample:
     td_pitch_deg: Optional[float] = None
     td_bank_deg: Optional[float] = None
     aircraft: str = ""
+    weight_lb: Optional[float] = None    # total aircraft weight
 
     def to_dict(self) -> dict:
         return asdict(self)

@@ -44,6 +44,7 @@ SIMVARS: list[tuple[str, str, str]] = [
     ("td_normal_fps", "PLANE TOUCHDOWN NORMAL VELOCITY", "feet per second"),
     ("td_pitch_deg", "PLANE TOUCHDOWN PITCH DEGREES", "degrees"),
     ("td_bank_deg", "PLANE TOUCHDOWN BANK DEGREES", "degrees"),
+    ("weight_lb", "TOTAL WEIGHT", "pounds"),
 ]
 TITLE_LEN = 256
 
@@ -185,5 +186,6 @@ class SimConnectSource:
                 wind_dir_deg=d.wind_dir_deg, wind_kt=d.wind_kt, gear_down=d.gear > 0.5,
                 flaps_pct=d.flaps_pct, beta_deg=d.beta_deg,
                 td_normal_fps=d.td_normal_fps, td_pitch_deg=-d.td_pitch_deg, td_bank_deg=-d.td_bank_deg,
+                weight_lb=d.weight_lb or None,
                 aircraft=self.title,
             )

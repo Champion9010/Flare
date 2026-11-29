@@ -131,9 +131,10 @@ class AppContext:
                     log.warning("Couldn't update in-sim panel in %s: %s", p, e)
 
     def annotate(self, report: dict) -> None:
-        """Attach the imported SimBrief flight to a landing report."""
-        from .simbrief import landing_context
-        ctx = landing_context(self.flight, report)
+        """Attach the imported SimBrief flight to a landing or departure report."""
+        from .simbrief import departure_context, landing_context
+        fn = departure_context if report.get("type") == "departure" else landing_context
+        ctx = fn(self.flight, report)
         if ctx:
             report["flight"] = ctx
 

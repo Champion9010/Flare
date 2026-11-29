@@ -68,6 +68,7 @@ function render(d) {
   if (key === lastKey) return;
   var isNew = lastKey !== null;
   lastKey = key;
+  if (L.type === "departure") { renderDeparture(L, isNew); return; }
   var h = '<div class="hero"><div><div class="vs" style="color:' + vsColor(L.vs_fpm) + '">' + L.vs_fpm +
     '<small> fpm</small></div><div class="label">' + esc(L.label) + '</div></div>';
   if (L.score !== null && L.score !== undefined)
@@ -86,6 +87,22 @@ function render(d) {
   h += '</div>';
   if (L.plan) h += '<div class="flight">' + L.plan + '</div>';
   if (L.kind === "preliminary") h += '<div class="flight">Rollout in progress…</div>';
+  $("card").innerHTML = h;
+  if (isNew) { $("card").className = ""; void $("card").offsetWidth; $("card").className = "flash"; }
+}
+
+function renderDeparture(L, isNew) {
+  var h = '<div class="hero"><div><div class="k">Departure</div><div class="vs" style="font-size:34px">' +
+    esc(L.runway || "—") + '</div><div class="label">' +
+    (L.rotation_rate_dps ? 'Rotation ' + num(L.rotation_rate_dps, 1) + '°/s' : 'Rotation —') + '</div></div>' +
+    '<div class="grade" style="border-color:' + gradeColor(L.score) + '"><b>' + esc(L.grade) + '</b><small>' + L.score + '/100</small></div></div>' +
+    '<div class="grid">' +
+    cell("Vr", num(L.vr_kt) + " kt") + cell("Liftoff", num(L.vlof_kt) + " kt") +
+    cell("Pitch", num(L.pitch_at_liftoff_deg, 1) + "°", L.pitch_at_liftoff_deg > 11 ? "warn" : "") +
+    cell("C/L max", L.centerline_ft === null ? "—" : num(L.centerline_ft) + " ft") +
+    cell(L.headwind_kt < 0 ? "Tailwind" : "Headwind", num(Math.abs(L.headwind_kt)) + " kt", L.headwind_kt < -5 ? "warn" : "") +
+    cell("Gear up", L.gear_up_s === null ? "—" : num(L.gear_up_s, 1) + " s") + '</div>';
+  if (L.plan) h += '<div class="flight">' + L.plan + '</div>';
   $("card").innerHTML = h;
   if (isNew) { $("card").className = ""; void $("card").offsetWidth; $("card").className = "flash"; }
 }

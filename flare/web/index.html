@@ -146,6 +146,10 @@ body.view-report #home { display: none; }
 .rhead h2 { margin: 0 !important; flex: 1; }
 #share-canvas { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); display: block; }
 .share-sheet { max-width: 760px; }
+.tabs { display: flex; gap: 4px; margin-left: 16px; }
+.tab { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 8px; padding: 4px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+.tab:hover { color: var(--text); }
+.tab.sel { color: var(--text); border-color: var(--line); background: var(--panel2); }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
 </style>
 </head>
@@ -181,39 +185,36 @@ body.view-report #home { display: none; }
 
   <section class="charts rview">
     <div class="card">
-      <h2>Vertical profile</h2>
-      <div class="legend"><span><i style="background:var(--accent)"></i>Height above touchdown</span>
+      <h2 id="ch-profile">Vertical profile</h2>
+      <div class="legend" id="leg-profile"><span><i style="background:var(--accent)"></i>Height above touchdown</span>
         <span id="gp-leg"><i style="background:var(--muted)"></i>3° glidepath</span></div>
       <canvas class="c-profile" id="c-profile"></canvas>
     </div>
     <div class="row2">
       <div class="card">
-        <h2>Sink rate — last 20 s</h2>
+        <h2 id="ch-vs">Sink rate — last 20 s</h2>
         <canvas class="c-vs" id="c-vs"></canvas>
       </div>
       <div class="card">
-        <h2>Speed &amp; G — last 20 s</h2>
-        <div class="legend"><span><i style="background:var(--accent)"></i>IAS</span><span><i style="background:var(--warn)"></i>G</span></div>
+        <h2 id="ch-spd">Speed &amp; G — last 20 s</h2>
+        <div class="legend" id="leg-spd"><span><i style="background:var(--accent)"></i>IAS</span><span><i style="background:var(--warn)"></i>G</span></div>
         <canvas class="c-vs" id="c-spd"></canvas>
       </div>
     </div>
     <div class="card">
-      <h2>Runway — touchdown &amp; rollout</h2>
+      <h2 id="ch-rwy">Runway — touchdown &amp; rollout</h2>
       <canvas class="c-rwy" id="c-rwy"></canvas>
       <div class="sub" id="rwy-note"></div>
     </div>
   </section>
 
   <section class="card log">
-    <div class="flex"><h2 class="grow" style="margin:0">Logbook</h2>
-      <a class="btn" href="/api/export.csv">Export CSV</a></div>
+    <div class="flex"><h2 style="margin:0">Logbook</h2>
+      <div class="tabs grow"><button class="tab sel" data-tab="landings">Landings</button><button class="tab" data-tab="departures">Departures</button></div>
+      <a class="btn" href="/api/export.csv" id="export-link">Export CSV</a></div>
     <div class="stats" id="stats" style="margin-top:12px"></div>
     <div class="tbl"><table>
-      <thead><tr>
-        <th data-k="id">#</th><th data-k="created_at">Date</th><th data-k="flight">Flight</th><th data-k="aircraft">Aircraft</th>
-        <th data-k="airport">Airport</th><th data-k="runway">Rwy</th><th data-k="vs_fpm">V/S</th>
-        <th data-k="g_peak">G</th><th data-k="score">Score</th><th data-k="kind">Type</th><th></th>
-      </tr></thead>
+      <thead id="log-head"></thead>
       <tbody id="log"></tbody>
     </table></div>
   </section>
@@ -281,6 +282,7 @@ function scoreColor(s) { return s >= 88 ? css("--good") : s >= 65 ? css("--ok") 
 let current = null, selectedId = null;
 
 function renderReport(r) {
+  if (r.type === "departure") return renderDeparture(r);
   current = r;
   const t = r.touchdown, rw = r.runway, fl = r.flare, ro = r.rollout, sc = r.score;
   const circ = 2 * Math.PI * 40, off = circ * (1 - sc.total / 100);
@@ -398,12 +400,23 @@ function line(ctx, xs, ys, X, Y, color, width = 2) {
 }
 function marker(ctx, x, y, color, label) {
   ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill();
-  if (label) { ctx.fillStyle = css("--text"); ctx.textAlign = "left"; ctx.fillText(label, x + 8, y - 6); }
+  if (label) {
+    const cw = ctx.canvas.width / (window.devicePixelRatio || 1);
+    ctx.fillStyle = css("--text");
+    if (x + 8 + ctx.measureText(label).width > cw - 4) { ctx.textAlign = "right"; ctx.fillText(label, x - 8, y - 6); }
+    else { ctx.textAlign = "left"; ctx.fillText(label, x + 8, y - 6); }
+    ctx.textAlign = "left";
+  }
 }
 function noData(cv, msg) { const { ctx, w, h } = setup(cv); ctx.fillStyle = css("--muted"); ctx.textAlign = "center"; ctx.fillText(msg, w / 2, h / 2); }
 
+const LANDING_TITLES = { "ch-profile": "Vertical profile", "ch-vs": "Sink rate — last 20 s", "ch-spd": "Speed & G — last 20 s",
+  "ch-rwy": "Runway — touchdown & rollout" };
 function drawCharts() {
   const r = current;
+  if (r && r.type === "departure") return drawDepCharts(r);
+  Object.entries(LANDING_TITLES).forEach(([id, t]) => $(id).textContent = t);
+  $("leg-profile").style.display = ""; $("leg-spd").style.display = "";
   if (!r) { ["c-profile", "c-vs", "c-spd", "c-rwy"].forEach((id) => noData($(id), "Waiting for a landing")); return; }
   const p = r.profile, pad = { l: 46, r: 12, t: 10, b: 24 };
 
@@ -502,22 +515,198 @@ function drawCharts() {
 }
 window.addEventListener("resize", () => drawCharts());
 
+// ------------------------------------------------------------------ departures: report & charts
+async function openDeparture(id) {
+  selectedDep = id; selectedId = null; renderLog();
+  const r = await (await fetch(`/api/departures/${id}`)).json();
+  showView("report"); renderReport(r);
+}
+function depPlanLine(r) {
+  const f = r.flight; if (!f) return "";
+  const ok = (v) => v === true ? `<b style="color:var(--good)">✓</b>` : v === false ? `<b style="color:var(--warn)">✗</b>` : "";
+  let check = "";
+  if (f.at_origin) check = `${ok(true)} Departed from ${esc(f.origin)}` + (f.planned_runway_used === null ? "" : f.planned_runway_used
+      ? ` · planned runway ${esc(f.origin_rwy)} ${ok(true)}` : ` · planned ${esc(f.origin_rwy)}, used ${esc(r.runway.ident)} ${ok(false)}`);
+  else if (f.departed_from) check = `${ok(false)} Departed from ${esc(f.departed_from)} (planned ${esc(f.origin)})`;
+  const tow = f.actual_weight ? ` · TOW ${f.actual_weight.toLocaleString()} ${esc(f.units)}` +
+    (f.weight_vs_plan !== undefined ? ` (${f.weight_vs_plan >= 0 ? "+" : ""}${f.weight_vs_plan.toLocaleString()} vs plan)` : "") +
+    (f.overweight ? ` <b style="color:var(--bad)">over max takeoff weight</b>` : "") : "";
+  return `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> ${esc(f.origin)} → ${esc(f.destination)} · ${esc(f.aircraft || "")}${tow}
+    ${check ? `<div style="margin-top:4px">${check}</div>` : ""}</div>`;
+}
+function renderDeparture(r) {
+  current = r;
+  const lo = r.liftoff, rw = r.runway, ro = r.roll, rot = r.rotation, cl = r.climb, sc = r.score;
+  const circ = 2 * Math.PI * 40, off = circ * (1 - sc.total / 100);
+  $("r-title").textContent = `Departure #${r.id ?? ""} · ${r.created_at.replace("T", " ")}`;
+  const xw = lo.crosswind_kt;
+  let h = `<div class="hero"><div>
+      <div class="vs" style="font-size:44px">${rw ? esc(rw.airport + " " + rw.ident) : "Departure"}</div>
+      <div class="label">Rotation ${rot.rotation_rate_dps === null ? "—" : `<span style="color:${rotColor(rot.rotation_rate_dps)}">${fmt(rot.rotation_rate_dps, 1)}°/s</span>`}</div>
+      <div class="sub">${esc(r.aircraft || "")}${rw && rw.intersection_departure ? ` · intersection departure (${fmt(rw.roll_start_ft)} ft down the runway)` : ""}</div></div>
+    <div class="ring"><svg width="92" height="92"><circle cx="46" cy="46" r="40" fill="none" stroke="${css("--panel2")}" stroke-width="8"/>
+      <circle cx="46" cy="46" r="40" fill="none" stroke="${scoreColor(sc.total)}" stroke-width="8" stroke-linecap="round"
+        stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
+      <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div></div>
+  ${depPlanLine(r)}
+  <div class="grid">
+    <div><small>Vr (rotate)</small><b>${fmt(rot.vr_kt)} kt</b></div>
+    <div><small>Liftoff speed</small><b>${fmt(lo.ias_kt)} kt</b></div>
+    <div><small>Rotate → liftoff</small><b>${fmt(rot.rotation_to_liftoff_s, 1)} s</b></div>
+    <div><small>Pitch at liftoff</small><b style="color:${rot.pitch_at_liftoff_deg > 11 ? css("--warn") : "inherit"}">${fmt(rot.pitch_at_liftoff_deg, 1)}°</b></div>
+    <div><small>Max pitch (10 s)</small><b>${fmt(rot.max_pitch_10s_deg, 1)}°</b></div>
+    <div><small>Bank at liftoff</small><b>${fmt(Math.abs(lo.bank_deg), 1)}°</b></div>
+    <div><small>Wind</small><b>${fmt(lo.wind_dir_deg).padStart(3, "0")}° / ${fmt(lo.wind_kt)} kt</b></div>
+    <div><small>${lo.headwind_kt >= 0 ? "Headwind" : "Tailwind"}</small><b style="color:${lo.headwind_kt < -5 ? css("--warn") : "inherit"}">${fmt(Math.abs(lo.headwind_kt), 1)} kt</b></div>
+    <div><small>Crosswind</small><b>${fmt(Math.abs(xw), 1)} kt ${xw > 0.5 ? "from R" : xw < -0.5 ? "from L" : ""}</b></div>
+  </div>
+  <div class="section"><h3>Takeoff roll${rw ? ` · ${esc(rw.airport)} ${esc(rw.ident)} · ${fmt(rw.length_ft)} × ${fmt(rw.width_ft)} ft` : ""}</h3>
+  <div class="grid" style="margin-top:0">
+    <div><small>Ground roll</small><b>${fmt(ro.distance_ft)} ft</b></div>
+    <div><small>Roll time</small><b>${fmt(ro.time_s, 1)} s</b></div>
+    <div><small>Avg acceleration</small><b>${fmt(ro.avg_accel_kt_s, 1)} kt/s</b></div>
+    ${rw ? `<div><small>Roll started</small><b>${fmt(rw.roll_start_ft)} ft</b></div>
+    <div><small>Runway left at liftoff</small><b style="color:${rw.remaining_at_liftoff_ft < 1500 ? css("--bad") : "inherit"}">${fmt(rw.remaining_at_liftoff_ft)} ft</b></div>
+    <div><small>Max centerline dev</small><b>${fmt(rw.max_centerline_dev_ft)} ft</b></div>` : ""}
+  </div></div>
+  <div class="section"><h3>Initial climb</h3><div class="grid" style="margin-top:0">
+    <div><small>Speed at 35 ft</small><b>${fmt(cl.ias_at_35ft_kt)} kt</b></div>
+    <div><small>Time to 1000 ft</small><b>${fmt(cl.time_to_1000ft_s, 1)} s</b></div>
+    <div><small>Avg climb</small><b>${fmt(cl.avg_climb_fpm)} fpm</b></div>
+    <div><small>Max bank < 1000 ft</small><b style="color:${cl.max_bank_below_1000_deg > 15 ? css("--warn") : "inherit"}">${fmt(cl.max_bank_below_1000_deg, 1)}°</b></div>
+    <div><small>Lowest V/S after 35 ft</small><b style="color:${cl.min_vs_after_35ft_fpm < 0 ? css("--bad") : "inherit"}">${fmt(cl.min_vs_after_35ft_fpm)} fpm</b></div>
+    <div><small>Gear up</small><b>${cl.retractable_gear ? (cl.gear_up_s === null ? "not retracted" : `${fmt(cl.gear_up_s, 1)} s · ${fmt(cl.gear_up_height_ft)} ft`) : "fixed gear"}</b></div>
+  </div></div>`;
+  const names = { centerline: "Centerline", rotation: "Rotation rate", liftoff_attitude: "Liftoff attitude", initial_climb: "Initial climb", gear: "Gear retraction" };
+  h += `<div class="section"><h3>Score breakdown</h3><div class="bars">${Object.entries(sc.breakdown).map(([k, v]) =>
+    `<div class="bar"><span>${names[k] || k}</span><div class="track"><div class="fill" style="width:${100 * v.points / v.max}%;background:${scoreColor(100 * v.points / v.max)}"></div></div><span>${fmt(v.points, 1)}/${fmt(v.max)}</span></div>`).join("")}</div></div>`;
+  $("r-body").innerHTML = h;
+  drawCharts();
+}
+function drawDepCharts(r) {
+  const p = r.profile, pad = { l: 46, r: 12, t: 10, b: 24 }, rot = r.rotation;
+  $("ch-profile").textContent = "Climb profile — height above liftoff";
+  $("ch-vs").textContent = "Pitch — rotation";
+  $("ch-spd").textContent = "Speed — takeoff roll";
+  $("ch-rwy").textContent = "Runway — takeoff roll";
+  $("leg-profile").style.display = "none"; $("leg-spd").style.display = "none";
+  const tRot = rot.rotation_to_liftoff_s ? -rot.rotation_to_liftoff_s : null;
+  { // climb profile
+    const { ctx, w, h } = setup($("c-profile"));
+    const ids = p.t.map((t, i) => i).filter((i) => p.t[i] >= -5);
+    const X1 = Math.max(10, p.t[ids.at(-1)]), Ymax = Math.max(1100, ...ids.map((i) => p.hab[i])) * 1.05;
+    const { X, Y } = axes(ctx, w, h, pad, [-5, X1], [0, Ymax], (v) => `${v}s`, (v) => `${v}`);
+    ctx.setLineDash([5, 5]);
+    [35, 1000].forEach((v) => { ctx.strokeStyle = css("--muted"); ctx.beginPath(); ctx.moveTo(X(-5), Y(v)); ctx.lineTo(X(X1), Y(v)); ctx.stroke();
+      ctx.fillStyle = css("--muted"); ctx.textAlign = "left"; ctx.fillText(`${v} ft`, X(-5) + 4, Y(v) - 4); });
+    ctx.setLineDash([]);
+    line(ctx, ids.map((i) => p.t[i]), ids.map((i) => Math.max(0, p.hab[i])), X, Y, css("--accent"));
+    marker(ctx, X(0), Y(0), css("--good"), "liftoff");
+    if (r.climb.gear_up_s !== null) marker(ctx, X(r.climb.gear_up_s), Y(r.climb.gear_up_height_ft), css("--warn"), "gear up");
+  }
+  { // pitch around rotation
+    const { ctx, w, h } = setup($("c-vs"));
+    const ids = p.t.map((t, i) => i).filter((i) => p.t[i] >= -15 && p.t[i] <= 15);
+    const ys = ids.map((i) => p.pitch[i]);
+    const { X, Y } = axes(ctx, w, h, pad, [-15, 15], [Math.min(-1, ...ys) - 1, Math.max(12, ...ys) + 2], (v) => `${v}s`, (v) => `${v}°`);
+    ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(X(0), pad.t); ctx.lineTo(X(0), h - pad.b); ctx.stroke();
+    line(ctx, ids.map((i) => p.t[i]), ys, X, Y, css("--accent"));
+    if (tRot !== null) marker(ctx, X(tRot), Y(rot.ground_pitch_deg), css("--warn"), `rotate ${fmt(rot.rotation_rate_dps, 1)}°/s`);
+    marker(ctx, X(0), Y(rot.pitch_at_liftoff_deg), css("--good"), `liftoff ${fmt(rot.pitch_at_liftoff_deg, 1)}°`);
+  }
+  { // IAS during the roll
+    const { ctx, w, h } = setup($("c-spd"));
+    const t0 = -(r.roll.time_s || 40) - 3;
+    const ids = p.t.map((t, i) => i).filter((i) => p.t[i] >= t0 && p.t[i] <= 10);
+    const ys = ids.map((i) => p.ias[i]);
+    const { X, Y } = axes(ctx, w, h, pad, [t0, 10], [0, Math.max(...ys) + 10], (v) => `${v}s`, (v) => `${v}`);
+    line(ctx, ids.map((i) => p.t[i]), ys, X, Y, css("--accent"));
+    if (tRot !== null) marker(ctx, X(tRot), Y(rot.vr_kt), css("--warn"), `Vr ${fmt(rot.vr_kt)}`);
+    marker(ctx, X(0), Y(r.liftoff.ias_kt), css("--good"), `liftoff ${fmt(r.liftoff.ias_kt)}`);
+  }
+  { // runway diagram
+    const cv = $("c-rwy"), rw = r.runway;
+    if (!rw || !p.along) { noData(cv, "Runway not identified"); $("rwy-note").textContent = ""; return; }
+    const { ctx, w, h } = setup(cv);
+    const L = rw.length_ft, X = (a) => 10 + (a + 200) / (L + 400) * (w - 20);
+    const halfPx = Math.min(40, h / 2 - 22), mid = h / 2 - 6, Y = (c) => mid + c * halfPx / (rw.width_ft / 2);
+    ctx.fillStyle = css("--panel2"); ctx.fillRect(X(0), Y(-rw.width_ft / 2), X(L) - X(0), 2 * halfPx);
+    ctx.strokeStyle = css("--line"); ctx.strokeRect(X(0), Y(-rw.width_ft / 2), X(L) - X(0), 2 * halfPx);
+    ctx.setLineDash([8, 8]); ctx.strokeStyle = css("--muted"); ctx.beginPath(); ctx.moveTo(X(0), mid); ctx.lineTo(X(L), mid); ctx.stroke(); ctx.setLineDash([]);
+    const clamp = (c) => Math.max(-rw.width_ft, Math.min(rw.width_ft, c));
+    const ids = p.t.map((t, i) => i).filter((i) => p.t[i] <= 2 && p.along[i] >= rw.roll_start_ft - 50);
+    line(ctx, ids.map((i) => p.along[i]), ids.map((i) => clamp(p.cross[i])), X, Y, css("--accent"), 2);
+    marker(ctx, X(rw.roll_start_ft), Y(0), css("--muted"), "start");
+    if (rw.rotate_at_ft !== null) marker(ctx, X(rw.rotate_at_ft), Y(0), css("--warn"), "rotate");
+    marker(ctx, X(rw.liftoff_at_ft), Y(clamp(rw.centerline_at_liftoff_ft)), css("--good"), `liftoff · ${fmt(rw.remaining_at_liftoff_ft)} ft left`);
+    ctx.fillStyle = css("--muted"); ctx.textAlign = "left"; ctx.fillText(rw.ident, X(0) + 4, h - 6);
+    $("rwy-note").textContent = "Lateral scale exaggerated.";
+  }
+}
+function toastDeparture(r) {
+  const rw = r.runway, rot = r.rotation;
+  $("toast").innerHTML = `<div class="vs" style="font-size:30px">${rw ? esc(rw.airport + " " + rw.ident) : "Departure"} · <span style="color:${scoreColor(r.score.total)}">${r.score.grade}</span></div>
+    <div class="sub">Rotation ${rot.rotation_rate_dps === null ? "—" : fmt(rot.rotation_rate_dps, 1) + "°/s"} · Vr ${fmt(rot.vr_kt)} kt ·
+    pitch at liftoff ${fmt(rot.pitch_at_liftoff_deg, 1)}°${rw ? ` · ${fmt(rw.max_centerline_dev_ft)} ft max off centerline` : ""}</div>`;
+  $("toast").classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => $("toast").classList.remove("show"), 10000);
+}
+
 // ------------------------------------------------------------------ logbook
-let rows = [], sortK = "id", sortDir = -1;
+let rows = [], deps = [], depStats = {}, sortK = "id", sortDir = -1, logTab = "landings", selectedDep = null;
+const LOG_COLS = {
+  landings: [["id", "#"], ["created_at", "Date"], ["flight", "Flight"], ["aircraft", "Aircraft"], ["airport", "Airport"],
+    ["runway", "Rwy"], ["vs_fpm", "V/S"], ["g_peak", "G"], ["score", "Score"], ["kind", "Type"], [null, ""]],
+  departures: [["id", "#"], ["created_at", "Date"], ["flight", "Flight"], ["aircraft", "Aircraft"], ["airport", "Airport"],
+    ["runway", "Rwy"], ["vr_kt", "Vr"], ["rotation_rate", "Rotation"], ["centerline_ft", "C/L max"], ["score", "Score"], [null, ""]],
+};
 async function loadLog() {
-  rows = await (await fetch("/api/landings")).json();
-  renderLog();
+  [rows, deps, depStats] = await Promise.all([
+    fetch("/api/landings").then((r) => r.json()), fetch("/api/departures").then((r) => r.json()),
+    fetch("/api/departures/stats").then((r) => r.json())]);
   const st = (await (await fetch("/api/status")).json()).stats;
-  $("stats").innerHTML = st.n ? `
+  homeStats = st;
+  renderLog();
+  renderHome();
+}
+function renderStats() {
+  const st = homeStats || {}, d = depStats || {};
+  $("stats").innerHTML = logTab === "landings" ? (st.n ? `
     <div><b>${st.n}</b><small>Landings</small></div>
     <div><b>${fmt(st.avg_vs)} fpm</b><small>Average rate</small></div>
     <div><b>${fmt(st.best_vs)} fpm</b><small>Softest</small></div>
     <div><b>${fmt(st.avg_score)}</b><small>Average score</small></div>
-    <div><b>${fmt(st.best_score)}</b><small>Best score</small></div>` : "";
-  homeStats = st;
-  renderHome();
+    <div><b>${fmt(st.best_score)}</b><small>Best score</small></div>` : "")
+  : (d.n ? `
+    <div><b>${d.n}</b><small>Departures</small></div>
+    <div><b>${fmt(d.avg_rotation, 1)}°/s</b><small>Avg rotation rate</small></div>
+    <div><b>${fmt(d.avg_centerline)} ft</b><small>Avg max centerline dev</small></div>
+    <div><b>${d.avg_gear_up === null ? "—" : fmt(d.avg_gear_up, 1) + " s"}</b><small>Avg gear-up time</small></div>
+    <div><b>${fmt(d.avg_score)}</b><small>Average score</small></div>
+    <div><b>${fmt(d.best_score)}</b><small>Best score</small></div>` : "");
 }
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
+  logTab = b.dataset.tab; sortK = "id"; sortDir = -1;
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("sel", x === b));
+  $("export-link").href = logTab === "landings" ? "/api/export.csv" : "/api/departures.csv";
+  renderLog();
+});
+function rotColor(r) { return r === null || r === undefined ? "inherit" : r >= 1.5 && r <= 3.5 ? css("--good") : r < 1 || r > 4.5 ? css("--bad") : css("--warn"); }
 function renderLog() {
+  renderStats();
+  $("log-head").innerHTML = "<tr>" + LOG_COLS[logTab].map(([k, l]) => `<th ${k ? `data-k="${k}"` : ""}>${l}</th>`).join("") + "</tr>";
+  if (logTab === "departures") {
+    const ds = [...deps].sort((a, b) => ((a[sortK] ?? -1e9) > (b[sortK] ?? -1e9) ? 1 : (a[sortK] ?? -1e9) < (b[sortK] ?? -1e9) ? -1 : 0) * sortDir);
+    $("log").innerHTML = ds.length ? ds.map((r) => `<tr data-dep="${r.id}" class="${r.id === selectedDep ? "sel" : ""}">
+      <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight || "—")}</td><td>${esc(r.aircraft || "—")}</td>
+      <td>${esc(r.airport || "—")}</td><td>${esc(r.runway || "—")}</td><td>${fmt(r.vr_kt)}</td>
+      <td style="color:${rotColor(r.rotation_rate)};font-weight:600">${r.rotation_rate === null ? "—" : fmt(r.rotation_rate, 1) + "°/s"}</td>
+      <td>${r.centerline_ft === null ? "—" : fmt(r.centerline_ft) + " ft"}</td>
+      <td><b style="color:${scoreColor(r.score)}">${r.grade}</b> ${r.score}</td>
+      <td><button class="del" title="Delete" data-deldep="${r.id}">✕</button></td></tr>`).join("")
+      : `<tr><td colspan="11" class="empty">No departures yet — they're logged automatically when you take off.</td></tr>`;
+    return;
+  }
   const s = [...rows].sort((a, b) => {
     const x = sortK === "vs_fpm" ? Math.abs(a[sortK]) : a[sortK], y = sortK === "vs_fpm" ? Math.abs(b[sortK]) : b[sortK];
     return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
@@ -531,11 +720,19 @@ function renderLog() {
     <td><button class="del" title="Delete" data-del="${r.id}">✕</button></td></tr>`).join("")
     : `<tr><td colspan="11" class="empty">Your logbook is empty.</td></tr>`;
 }
-document.querySelector("thead").addEventListener("click", (e) => {
+$("log-head").addEventListener("click", (e) => {
   const k = e.target.dataset.k; if (!k) return;
   sortDir = sortK === k ? -sortDir : -1; sortK = k; renderLog();
 });
 $("log").addEventListener("click", async (e) => {
+  const deldep = e.target.dataset.deldep;
+  if (deldep) {
+    e.stopPropagation();
+    if (!confirm(`Delete departure #${deldep}?`)) return;
+    await post(`/api/departures/${deldep}`, null, "DELETE"); loadLog(); return;
+  }
+  const dtr = e.target.closest("tr[data-dep]");
+  if (dtr) { openDeparture(+dtr.dataset.dep); return; }
   const del = e.target.dataset.del;
   if (del) {
     e.stopPropagation();
@@ -572,7 +769,10 @@ function flightLine(r) {
       : ` · planned ${esc(f.destination_rwy)}, used ${esc(r.runway.ident)} ${ok(false)}`);
   else if (f.at_alternate) check = `${ok(false)} Diverted to alternate ${esc(f.alternate)}`;
   else if (f.landed_at) check = `${ok(false)} Landed at ${esc(f.landed_at)} (planned ${esc(f.destination)})`;
-  const ldw = f.planned_ldw ? ` · planned LDW ${Math.round(f.planned_ldw).toLocaleString()} ${esc(f.units)}` +
+  const ldw = f.actual_weight ? ` · LDW ${f.actual_weight.toLocaleString()} ${esc(f.units)}` +
+      (f.weight_vs_plan !== undefined ? ` (${f.weight_vs_plan >= 0 ? "+" : ""}${f.weight_vs_plan.toLocaleString()} vs plan)` : "") +
+      (f.overweight ? ` <b style="color:var(--bad)">overweight landing</b>` : "")
+    : f.planned_ldw ? ` · planned LDW ${Math.round(f.planned_ldw).toLocaleString()} ${esc(f.units)}` +
     (f.max_ldw && f.planned_ldw > f.max_ldw ? ` <b style="color:var(--bad)">over max</b>` : "") : "";
   return `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> ${esc(f.origin)} → ${esc(f.destination)}
     · ${esc(f.aircraft || "")}${f.registration ? " " + esc(f.registration) : ""}${ldw}${check ? `<div style="margin-top:4px">${check}</div>` : ""}</div>`;
@@ -693,7 +893,7 @@ function showView(v) {
   window.scrollTo(0, 0);
 }
 async function openLanding(id) {
-  selectedId = id; renderLog();
+  selectedId = id; selectedDep = null; renderLog();
   const r = await (await fetch(`/api/landings/${id}`)).json();
   showView("report"); renderReport(r);
 }
@@ -756,9 +956,24 @@ function renderHome() {
         <div style="text-align:center"><b style="font-size:26px;color:${scoreColor(last.score)}">${esc(last.grade)}</b><div class="sub">${last.score}/100</div></div></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-open="${last.id}">View analysis</button>
         <button class="btn" id="home-share" data-id="${last.id}">Share</button></div></div>` : "";
-  const stats = st.n ? `<div class="tile"><h3>Your stats</h3><div class="statrow">
+  const ds = depStats || {};
+  const stats = (st.n || ds.n) ? `<div class="tile"><h3>Your stats</h3>
+      ${st.n ? `<div class="sub" style="margin-bottom:4px">Landings</div><div class="statrow">
       <div><b>${st.n}</b><small>Landings</small></div><div><b>${fmt(st.avg_vs)}</b><small>Avg fpm</small></div>
-      <div><b>${fmt(st.best_vs)}</b><small>Softest fpm</small></div><div><b>${fmt(st.avg_score)}</b><small>Avg score</small></div></div></div>` : "";
+      <div><b>${fmt(st.best_vs)}</b><small>Softest fpm</small></div><div><b>${fmt(st.avg_score)}</b><small>Avg score</small></div></div>` : ""}
+      ${ds.n ? `<div class="sub" style="margin:12px 0 4px">Departures</div><div class="statrow">
+      <div><b>${ds.n}</b><small>Departures</small></div><div><b>${fmt(ds.avg_rotation, 1)}°/s</b><small>Avg rotation</small></div>
+      <div><b>${fmt(ds.avg_centerline)} ft</b><small>Avg C/L dev</small></div><div><b>${fmt(ds.avg_score)}</b><small>Avg score</small></div></div>` : ""}
+    </div>` : "";
+  const ld = deps[0];
+  const depTile = ld ? `<div class="tile"><h3>Last departure</h3>
+      <div class="flex"><div class="grow">
+        <div style="font-size:28px;font-weight:800">${esc([ld.airport, ld.runway].filter(Boolean).join(" ") || "Unknown runway")}</div>
+        <div class="sub">Vr ${fmt(ld.vr_kt)} kt · rotation <span style="color:${rotColor(ld.rotation_rate)}">${ld.rotation_rate === null ? "—" : fmt(ld.rotation_rate, 1) + "°/s"}</span>
+          · ${esc(ld.flight || ld.aircraft || "")} · ${esc(ld.created_at.replace("T", " ").slice(0, 16))}</div></div>
+        <div style="text-align:center"><b style="font-size:26px;color:${scoreColor(ld.score)}">${esc(ld.grade)}</b><div class="sub">${ld.score}/100</div></div></div>
+      <div class="row" style="margin-top:12px"><button class="btn" data-opendep="${ld.id}">View analysis</button>
+        <button class="btn" id="home-share-dep" data-id="${ld.id}">Share</button></div></div>` : "";
   const rec = recent.length > 1 ? `<div class="tile"><h3>Previous landings</h3><div class="recent">${recent.map((r) =>
       `<button data-open="${r.id}"><span class="rv" style="color:${vsColor(r.vs_fpm)}">${fmt(r.vs_fpm)}</span>
         <span class="rm">${esc([r.airport, r.runway].filter(Boolean).join(" ") || "—")} · ${esc(r.flight || r.aircraft || "")}</span>
@@ -766,10 +981,12 @@ function renderHome() {
   $("home").innerHTML = `<div class="hello">${greeting()}${f && f.callsign ? ", " + esc(f.callsign) : ""}</div>
     <div class="hello-sub">${last ? "Ready for your next flight? Your last landing is below." : "Welcome to Flare — fly an approach and touch down to get your first landing analysis."}</div>
     <div class="home-grid">
-      <div style="display:grid;gap:16px;align-content:start">${next}${lastTile}</div>
+      <div style="display:grid;gap:16px;align-content:start">${next}${lastTile}${depTile}</div>
       <div style="display:grid;gap:16px;align-content:start">${ready}${stats}${rec}</div>
     </div>`;
   $("home").querySelectorAll("[data-open]").forEach((b) => b.onclick = () => openLanding(+b.dataset.open));
+  $("home").querySelectorAll("[data-opendep]").forEach((b) => b.onclick = () => openDeparture(+b.dataset.opendep));
+  const hsd = $("home-share-dep"); if (hsd) hsd.onclick = async () => openShare(await (await fetch(`/api/departures/${hsd.dataset.id}`)).json());
   const ri = $("home-reimport"); if (ri) ri.onclick = async () => renderApp(await post("/api/simbrief/fetch"));
   const hi = $("home-import"); if (hi) hi.onclick = async () => {
     await post("/api/settings", { simbrief_user: $("home-sb").value.trim() });
@@ -783,6 +1000,7 @@ function renderHome() {
 function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
   c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function drawCard(cv, r) {
+  if (r.type === "departure") return drawDepCard(cv, r);
   const c = cv.getContext("2d"), W = 1200, H = 630, t = r.touchdown, rw = r.runway, f = r.flight, sc = r.score;
   const FONT = '"Segoe UI", system-ui, -apple-system, sans-serif';
   const vcol = (v) => { const a = Math.abs(v); return a <= 200 ? "#3fb950" : a <= 300 ? "#4cc2ff" : a <= 450 ? "#d29922" : a <= 600 ? "#e3873a" : "#f85149"; };
@@ -850,8 +1068,68 @@ function drawCard(cv, r) {
   c.fillText(`${(r.created_at || "").replace("T", " ").slice(0, 16)}  ·  github.com/Champion9010/Flare`, W / 2, sy + sh + 24);
   c.textAlign = "left";
 }
+function drawDepCard(cv, r) {
+  const c = cv.getContext("2d"), W = 1200, H = 630, lo = r.liftoff, rw = r.runway, f = r.flight, sc = r.score, rot = r.rotation, cl = r.climb;
+  const FONT = '"Segoe UI", system-ui, -apple-system, sans-serif';
+  const gcol = (s) => s >= 88 ? "#3fb950" : s >= 65 ? "#d29922" : "#f85149";
+  const rcol = (v) => v === null ? "#e6edf3" : v >= 1.5 && v <= 3.5 ? "#3fb950" : v < 1 || v > 4.5 ? "#f85149" : "#d29922";
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#0a1020"); g.addColorStop(1, "#1a1f3a");
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.globalAlpha = 0.08; c.strokeStyle = "#ffffff"; c.lineWidth = 3;                 // climb-out streak
+  c.beginPath(); c.moveTo(620, 560); c.quadraticCurveTo(820, 520, 1180, 120); c.stroke(); c.globalAlpha = 1;
+  c.fillStyle = "#e6edf3"; c.font = `800 26px ${FONT}`;
+  c.fillText("FL", 60, 70); let x = 60 + c.measureText("FL").width; c.fillStyle = "#4cc2ff"; c.fillText("A", x, 70);
+  x += c.measureText("A").width; c.fillStyle = "#e6edf3"; c.fillText("RE", x, 70);
+  c.fillStyle = "#8b98a8"; c.font = `600 18px ${FONT}`; c.fillText("DEPARTURE REPORT", 152, 69);
+  c.fillStyle = "#e6edf3"; c.font = `800 120px ${FONT}`;
+  c.fillText(rw ? `${rw.airport} ${rw.ident}` : "Departure", 52, 220);
+  c.font = `700 46px ${FONT}`; c.fillStyle = "#8b98a8"; c.fillText("Rotation ", 60, 294);
+  const rx = 60 + c.measureText("Rotation ").width; c.fillStyle = rcol(rot.rotation_rate_dps);
+  c.fillText(rot.rotation_rate_dps === null ? "—" : `${rot.rotation_rate_dps.toFixed(1)}°/s`, rx, 294);
+  const what = [r.aircraft || (f && f.aircraft), f && f.flight ? `${f.flight} ${f.origin}→${f.destination}` : null].filter(Boolean).join("  ·  ");
+  c.fillStyle = "#b6c2d1"; c.font = `500 26px ${FONT}`; c.fillText(what.length > 70 ? what.slice(0, 69) + "…" : what, 60, 345);
+  const cx = 1040, cy = 170, R = 96;
+  c.lineWidth = 16; c.strokeStyle = "rgba(255,255,255,0.08)"; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = gcol(sc.total); c.lineCap = "round"; c.beginPath();
+  c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sc.total / 100); c.stroke(); c.lineCap = "butt";
+  c.textAlign = "center"; c.fillStyle = "#e6edf3"; c.font = `800 64px ${FONT}`; c.fillText(sc.grade, cx, cy + 14);
+  c.fillStyle = "#8b98a8"; c.font = `600 22px ${FONT}`; c.fillText(`${sc.total}/100`, cx, cy + 48); c.textAlign = "left";
+  const tiles = [["VR", rot.vr_kt === null ? "—" : `${rot.vr_kt} kt`], ["LIFTOFF", `${lo.ias_kt} kt`],
+    ["PITCH AT LIFTOFF", `${rot.pitch_at_liftoff_deg.toFixed(1)}°`],
+    rw ? ["MAX C/L DEV", `${Math.round(rw.max_centerline_dev_ft)} ft`] : ["CROSSWIND", `${Math.abs(lo.crosswind_kt).toFixed(0)} kt`],
+    ["TO 1000 FT", cl.time_to_1000ft_s === null ? "—" : `${cl.time_to_1000ft_s.toFixed(0)} s`],
+    ["GEAR UP", cl.gear_up_s === null ? (cl.retractable_gear ? "—" : "fixed") : `${cl.gear_up_s.toFixed(1)} s`]];
+  const tw = (W - 120 - 5 * 14) / 6;
+  tiles.forEach(([k, v], i) => {
+    const tx = 60 + i * (tw + 14), ty = 400;
+    c.fillStyle = "rgba(255,255,255,0.06)"; roundRect(c, tx, ty, tw, 92, 14); c.fill();
+    c.fillStyle = "#8b98a8"; c.font = `600 15px ${FONT}`; c.fillText(k, tx + 16, ty + 32);
+    c.fillStyle = "#e6edf3"; c.font = `700 28px ${FONT}`; c.fillText(v, tx + 16, ty + 72);
+  });
+  const sy = 530, sx = 60, sw = W - 120, sh = 34;
+  c.fillStyle = "rgba(255,255,255,0.08)"; roundRect(c, sx, sy, sw, sh, 6); c.fill();
+  if (rw) {
+    const X = (a) => sx + Math.max(0, Math.min(1, a / rw.length_ft)) * sw;
+    c.fillStyle = "rgba(76,194,255,0.25)"; c.fillRect(X(rw.roll_start_ft), sy, X(rw.liftoff_at_ft) - X(rw.roll_start_ft), sh);
+    c.fillStyle = "#3fb950"; c.beginPath(); c.arc(X(rw.liftoff_at_ft), sy + sh / 2, 10, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#8b98a8"; c.font = `600 16px ${FONT}`; c.fillText(rw.ident, sx + 8, sy + sh + 24);
+    c.textAlign = "right"; c.fillText(`${Number(rw.remaining_at_liftoff_ft).toLocaleString()} ft left at liftoff`, sx + sw, sy + sh + 24); c.textAlign = "left";
+  }
+  c.fillStyle = "#6b7788"; c.font = `500 16px ${FONT}`; c.textAlign = "center";
+  c.fillText(`${(r.created_at || "").replace("T", " ").slice(0, 16)}  ·  github.com/Champion9010/Flare`, W / 2, sy + sh + 24);
+  c.textAlign = "left";
+}
 let shareReport = null, shareFolder = null;
 function shareText(r) {
+  if (r.type === "departure") {
+    const rw = r.runway, rot = r.rotation, f = r.flight;
+    return [`🛫 Departure ${rw ? rw.airport + " " + rw.ident : ""}`.trim(),
+      rot.rotation_rate_dps !== null ? `rotation ${rot.rotation_rate_dps.toFixed(1)}°/s` : null,
+      rot.vr_kt !== null ? `Vr ${rot.vr_kt} kt` : null, `pitch at liftoff ${rot.pitch_at_liftoff_deg.toFixed(1)}°`,
+      rw ? `${Math.round(rw.max_centerline_dev_ft)} ft max off centerline` : null,
+      `Score ${r.score.grade} ${r.score.total}/100`, f && f.flight ? `${f.flight} ${f.origin}→${f.destination}` : null,
+      r.aircraft || null].filter(Boolean).join(" · ") + " — Flare";
+  }
   const t = r.touchdown, rw = r.runway, f = r.flight;
   return [`🛬 ${t.vs_fpm} fpm — ${t.label}`, `${t.g_peak.toFixed(2)} G`,
     rw ? `${rw.airport} ${rw.ident}, ${rw.touchdown_distance_ft} ft past the threshold, ${Math.abs(rw.centerline_offset_ft).toFixed(0)} ft off centerline` : null,
@@ -861,6 +1139,7 @@ function shareText(r) {
     .filter(Boolean).join(" · ") + " — Flare landing analyzer";
 }
 function openShare(r) {
+  $("share-title").textContent = r.type === "departure" ? "Share departure" : "Share landing";
   shareReport = r; drawCard($("share-canvas"), r);
   $("share-msg").textContent = ""; $("share-open").style.display = "none";
   $("share").classList.add("show");
@@ -878,7 +1157,8 @@ $("share-text").onclick = async () => {
 };
 $("share-save").onclick = async () => {
   const r = shareReport, rw = r.runway;
-  const name = `flare-${r.id || "landing"}-${rw ? rw.airport + "-" + rw.ident : "landing"}`;
+  const kind = r.type === "departure" ? "departure" : "landing";
+  const name = `flare-${kind}-${r.id || ""}-${rw ? rw.airport + "-" + rw.ident : ""}`;
   const res = await post("/api/share/save", { name, png: $("share-canvas").toDataURL("image/png") });
   if (res.path) { $("share-msg").textContent = `Saved to ${res.path}`; shareFolder = res.folder; $("share-open").style.display = res.can_open ? "" : "none"; }
   else $("share-msg").textContent = res.error || "Save failed";
@@ -900,6 +1180,8 @@ function connect() {
     $("l-wind").textContent = `${fmt(s.wind_dir_deg).padStart(3, "0")}/${fmt(s.wind_kt)}`;
   });
   es.addEventListener("touchdown", (e) => { const r = JSON.parse(e.data); toast(r); selectedId = null; showView("report"); renderReport(r); });
+  es.addEventListener("departure", (e) => { const r = JSON.parse(e.data); toastDeparture(r); selectedDep = r.id; selectedId = null;
+    showView("report"); renderReport(r); loadLog(); });
   es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); selectedId = r.id; showView("report"); renderReport(r); loadLog(); });
   es.addEventListener("app", (e) => renderApp(JSON.parse(e.data)));
   es.onopen = () => loadApp();

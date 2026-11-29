@@ -24,6 +24,15 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
 
 - **Auto-update:** Flare checks GitHub for new releases at start-up and every 6 hours. It downloads them in the background and verifies their SHA-256. New versions are installed when you restart Flare, or straight away if you click **Restart now**. It never restarts by itself mid-flight. You can turn this off in ⚙ Settings. Keep `Flare.exe` in a folder you can write to (e.g. Desktop or Documents, not Program Files) so it can replace itself.
 - **SimBrief:** enter your SimBrief username in ⚙ Settings and click **Import latest flight**. Each landing is then tagged with your flight number, route, aircraft and planned landing weight, and checked against the planned destination and runway (including diversions to the alternate). Re-import after generating a new OFP; Flare also re-imports automatically at start-up.
+- **Departures:** every takeoff is analysed and logged automatically, alongside your landings. You get:
+  - **Runway and roll:** departure runway, intersection departures, ground-roll distance and time, runway remaining at liftoff, and centerline tracking.
+  - **Rotation and liftoff:** Vr, liftoff speed and rotation rate (°/s). Pitch at liftoff is shown as a tail-strike check.
+  - **Initial climb:** time to 1,000 ft, climb rate, bank, any sink after liftoff, and gear-up time.
+  - **Wind:** head/tail/crosswind on the runway.
+  - **Score:** a departure score with a breakdown, and its own share card.
+  - **SimBrief check:** whether you departed from the planned origin and runway, and actual takeoff weight against the plan and maximum.
+
+  The logbook has **Landings** and **Departures** tabs, each with stats and CSV export. Landings now also show the actual landing weight and flag overweight landings.
 - **Home screen:** Flare opens to a Home screen instead of your previous landing. It shows your next SimBrief flight (or a prompt to import one), a ready check (sim connection, runway data, SimBrief, in-sim panel), your stats and recent landings. When you touch down it switches to the analysis automatically. Click **⌂ Home** or the Flare logo to go back.
 - **Share card:** the **Share** button on any landing makes a 1200×630 image of the landing, with the rate, grade, G, wind, touchdown distance, centerline and a runway strip. **Copy image** puts it on the clipboard to paste into Discord. **Save PNG** saves it to `Pictures\Flare`. **Copy text** gives a one-line summary.
 - **In-sim panel:** open ⚙ Settings → **In-sim panel** → **Install**, then restart MSFS. A Flare button appears in the MSFS toolbar. It shows live AGL, V/S, IAS and G, plus your last landing (rate, grade, G, wind, runway, touchdown distance and centerline). It works in VR and on a single monitor. The panel shows whatever Flare serves, so it updates along with Flare. It supports MSFS 2020 and 2024 (Microsoft Store and Steam).
