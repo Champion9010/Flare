@@ -44,8 +44,9 @@ html, body { margin: 0; height: 100%; background: #061733; color: #e6edf3;
 </div>
 <div id="state"><span id="st">Connecting…</span><span id="fl"></span></div>
 <div id="card"><div class="empty">No landing yet — touch down and your analysis appears here.</div></div>
+<script src="/i18n.js"></script>
 <script>
-var lastKey = null;
+var lastKey = null, langSet = false;
 function $(id) { return document.getElementById(id); }
 function num(v, d) { return (v === null || v === undefined) ? "—" : Number(v).toFixed(d || 0); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
@@ -56,6 +57,7 @@ function gradeColor(s) { return s >= 88 ? "#3fb950" : s >= 65 ? "#d29922" : "#f8
 function cell(k, v, cls) { return '<div><small>' + k + '</small><br><b class="' + (cls || "") + '">' + v + '</b></div>'; }
 
 function render(d) {
+  if (!langSet && typeof pickLanguage === "function") { langSet = true; startTranslation(pickLanguage(d.lang)); }
   var s = d.live;
   if (s) {
     $("agl").textContent = s.on_ground ? "GND" : num(s.agl_ft);
@@ -87,7 +89,7 @@ function render(d) {
   }
   h += '</div>';
   if (L.plan) h += '<div class="flight">' + L.plan + '</div>';
-  if (L.tip) h += '<div class="flight" style="color:#eaf2ff">💡 ' + esc(L.tip) + '</div>';
+  if (L.tip) h += '<div class="flight" style="color:#eaf2ff">💡 ' + esc(L.tip_obj && typeof tTip === "function" ? tTip(L.tip_obj) : L.tip) + '</div>';
   if (L.kind === "preliminary") h += '<div class="flight">Rollout in progress…</div>';
   $("card").innerHTML = h;
   if (isNew) { $("card").className = ""; void $("card").offsetWidth; $("card").className = "flash"; }
@@ -105,7 +107,7 @@ function renderDeparture(L, isNew) {
     cell(L.headwind_kt < 0 ? "Tailwind" : "Headwind", num(Math.abs(L.headwind_kt)) + " kt", L.headwind_kt < -5 ? "warn" : "") +
     cell("Gear up", L.gear_up_s === null ? "—" : num(L.gear_up_s, 1) + " s") + '</div>';
   if (L.plan) h += '<div class="flight">' + L.plan + '</div>';
-  if (L.tip) h += '<div class="flight" style="color:#eaf2ff">💡 ' + esc(L.tip) + '</div>';
+  if (L.tip) h += '<div class="flight" style="color:#eaf2ff">💡 ' + esc(L.tip_obj && typeof tTip === "function" ? tTip(L.tip_obj) : L.tip) + '</div>';
   $("card").innerHTML = h;
   if (isNew) { $("card").className = ""; void $("card").offsetWidth; $("card").className = "flash"; }
 }

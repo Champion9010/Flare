@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flare Landing Analyzer</title>
 <link rel="icon" type="image/png" href="/assets/favicon.png">
+<script src="/i18n.js"></script>
 <style>
 :root {
   /* Flare brand: deep navy, sky blue, orange swoosh */
@@ -346,6 +347,12 @@ body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display
     <div id="sb-flight"></div>
   </section>
   <section>
+    <h3>Language</h3>
+    <div class="row"><select id="lang-select" style="background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit">
+      <option value="auto">Automatic (Windows language)</option><option value="en">English</option><option value="de">Deutsch</option>
+      <option value="fr">Français</option><option value="es">Español</option></select></div>
+  </section>
+  <section>
     <h3>Help</h3>
     <div class="row"><button class="btn" id="tour-again">Show the welcome tour again</button></div>
   </section>
@@ -476,7 +483,7 @@ function renderReport(r) {
     const c = !g.reached ? css("--muted") : g.stable ? css("--good") : css("--bad");
     const txt = !g.reached ? "Not flown (approach started below this height)" :
       g.stable ? `Stable — ${g.at_gate.ias_kt} kt, ${g.at_gate.vs_fpm} fpm, gear ${g.at_gate.gear_down ? "down" : "UP"}, flaps ${g.at_gate.flaps_pct}%`
-               : g.violations.map(esc).join(" · ");
+               : g.violations.map((v) => esc(tViol(v))).join(" · ");
     return `<div class="gate"><span class="dot" style="background:${c}"></span><div><b>${g.gate_ft} ft</b> ${txt}</div></div>`;
   }).join("")}</div></div>`;
 
@@ -1096,6 +1103,7 @@ function renderApp(info) {
   $("up-text").style.color = u.status === "error" ? "var(--bad)" : "";
   $("up-auto").checked = !!info.settings.auto_update;
   $("ac-profile").value = info.settings.aircraft_profile || "auto";
+  $("lang-select").value = info.settings.language || "auto";
   const canInstall = u.can_install && (u.status === "ready" || u.status === "available");
   $("up-install").style.display = canInstall ? "" : "none";
   $("up-install").textContent = u.status === "ready" ? "Restart to update" : "Download & restart";
@@ -1139,6 +1147,7 @@ $("sb-user").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sb-f
 $("up-check").onclick = async () => renderApp(await post("/api/update/check"));
 $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
+$("lang-select").onchange = async () => { await post("/api/settings", { language: $("lang-select").value }); location.reload(); };
 $("ac-profile").onchange = async () => renderApp(await post("/api/settings", { aircraft_profile: $("ac-profile").value }));
 $("rw-update").onclick = async () => renderApp(await post("/api/runways/update"));
 
@@ -1208,10 +1217,10 @@ function renderHome() {
   const panels = ((info.msfs_panel || {}).sims || []);
   const panelOk = panels.some((c) => c.installed);
   const ready = `<div class="tile"><h3>Ready check</h3><div class="checks">
-      <div>${connected || /demo/i.test(simStatus) ? "🟢" : "🟡"} ${esc(simStatus || "Waiting for MSFS…")}</div>
-      <div>${info.runways ? "🟢" : "🟡"} ${info.runways ? `${info.runways.toLocaleString()} runways loaded` : "Runway database not loaded"}</div>
-      <div>${f ? "🟢" : "⚪"} ${f ? "SimBrief plan imported" : "No SimBrief plan (optional)"}</div>
-      ${panels.length ? `<div>${panelOk ? "🟢" : "⚪"} ${panelOk ? "In-sim panel installed" : "In-sim panel not installed"}
+      <div><span>${connected || /demo/i.test(simStatus) ? "🟢" : "🟡"}</span><span>${esc(simStatus || "Waiting for MSFS…")}</span></div>
+      <div><span>${info.runways ? "🟢" : "🟡"}</span><span>${info.runways ? `${info.runways.toLocaleString()} runways loaded` : "Runway database not loaded"}</span></div>
+      <div><span>${f ? "🟢" : "⚪"}</span><span>${f ? "SimBrief plan imported" : "No SimBrief plan (optional)"}</span></div>
+      ${panels.length ? `<div><span>${panelOk ? "🟢" : "⚪"}</span><span>${panelOk ? "In-sim panel installed" : "In-sim panel not installed"}</span>
         ${panelOk ? "" : `<a href="#" id="home-panel" style="color:var(--accent)">Install</a>`}</div>` : ""}
     </div></div>`;
   const lastTile = last ? `<div class="tile"><h3>Last landing</h3>
@@ -1279,6 +1288,7 @@ async function loadBadges() {
   if (document.body.classList.contains("view-badges")) renderBadges();
 }
 function badgeCard(b) {
+  b = tBadge(b);
   const pct = b.target && !b.unlocked_at ? Math.round(100 * (b.progress || 0) / b.target) : null;
   const src = b.ev_id ? ` · <a data-src="${b.ev_type}:${b.ev_id}">${b.ev_type === "departure" ? "departure" : "landing"} #${b.ev_id}</a>` : "";
   return `<div class="badge ${b.unlocked_at ? "" : "locked"}" style="--tier:${TIER[b.tier]}" title="${esc(b.tier)}">
@@ -1296,7 +1306,7 @@ function renderBadges() {
     <div class="bprog"><div style="width:${pct}%"></div></div>
     ${cats.map((c) => {
       const list = badges.items.filter((b) => b.category === c).sort((a, b) => (!!b.unlocked_at) - (!!a.unlocked_at));
-      return `<div class="bcat"><h3>${esc(c)} · ${list.filter((b) => b.unlocked_at).length}/${list.length}</h3>
+      return `<div class="bcat"><h3>${esc(t(c))} · ${list.filter((b) => b.unlocked_at).length}/${list.length}</h3>
         <div class="bgrid">${list.map(badgeCard).join("")}</div></div>`;
     }).join("")}`;
   $("badges").querySelectorAll("[data-src]").forEach((a) => a.onclick = () => {
@@ -1306,9 +1316,9 @@ function renderBadges() {
 }
 function badgesTile() {
   if (!badges.total) return "";
-  const earned = badges.items.filter((b) => b.unlocked_at).sort((a, b) => (b.unlocked_at > a.unlocked_at ? 1 : -1));
+  const earned = badges.items.filter((b) => b.unlocked_at).sort((a, b) => (b.unlocked_at > a.unlocked_at ? 1 : -1)).map(tBadge);
   const next = badges.items.filter((b) => !b.unlocked_at && b.target)
-    .map((b) => ({ ...b, f: (b.progress || 0) / b.target })).sort((a, b) => b.f - a.f)[0];
+    .map((b) => ({ ...tBadge(b), f: (b.progress || 0) / b.target })).sort((a, b) => b.f - a.f)[0];
   return `<div class="tile"><h3>Badges</h3>
     <div class="flex"><div class="grow"><b style="font-size:22px">${badges.earned}</b> <span class="sub">of ${badges.total} earned</span></div>
       <button class="btn" id="home-badges">View all</button></div>
@@ -1318,7 +1328,8 @@ function badgesTile() {
   </div>`;
 }
 function badgeToast(list) {
-  list.forEach((b, i) => setTimeout(() => {
+  list.forEach((b0, i) => setTimeout(() => {
+    const b = tBadge(b0);
     const el = document.createElement("div");
     el.className = "bt"; el.style.setProperty("--tier", TIER[b.tier]);
     el.innerHTML = `<div class="bi">${b.icon}</div><div><small>Badge unlocked · ${esc(b.tier)}</small><b>${esc(b.name)}</b><div class="sub">${esc(b.desc)}</div></div>`;
@@ -1332,15 +1343,15 @@ function coachingSection(r) {
   const tips = r.coaching || [];
   const ac = r.aircraft_class;
   if (!tips.length && !ac) return "";
-  return `<div class="section"><h3>Coaching${ac ? ` · ${esc(ac.label)}${ac.auto ? "" : " (set in Settings)"}` : ""}</h3>
-    <div class="gates">${tips.length ? tips.map((t) => `<div class="gate tip-${t.level}"><span style="flex:none">${TIP_ICON[t.level] || "💡"}</span><div>${esc(t.text)}</div></div>`).join("")
+  return `<div class="section"><h3>${t("Coaching")}${ac ? ` · ${esc(t(ac.label))}${ac.auto ? "" : " (" + t("set in Settings") + ")"}` : ""}</h3>
+    <div class="gates">${tips.length ? tips.map((tp) => `<div class="gate tip-${tp.level}"><span style="flex:none">${TIP_ICON[tp.level] || "💡"}</span><div>${esc(tTip(tp))}</div></div>`).join("")
       : `<div class="gate"><span>✅</span><div>Nothing to improve on this one — well flown.</div></div>`}</div></div>`;
 }
 function weatherSection(r) {
   const w = r.weather; if (!w) return "";
-  const chips = [w.gust_kt ? `🌀 gusting ${w.gust_kt} kt` : null, w.visibility_m !== null ? `👁 ${w.visibility_m >= 9999 ? "10 km+" : (w.visibility_m / 1000).toFixed(1) + " km"}` : null,
+  const chips = [w.gust_kt ? `🌀 ${t("gusting")} ${w.gust_kt} kt` : null, w.visibility_m !== null ? `👁 ${w.visibility_m >= 9999 ? "10 km+" : (w.visibility_m / 1000).toFixed(1) + " km"}` : null,
     w.temp_c !== null ? `🌡 ${fmt(w.temp_c)}°C` : null, w.qnh_hpa ? `QNH ${w.qnh_hpa}` : null,
-    w.precip === "RA" ? "🌧 rain" : w.precip === "SN" ? "❄ snow" : null, w.in_cloud ? "☁ in cloud" : null].filter(Boolean);
+    w.precip === "RA" ? `🌧 ${t("rain")}` : w.precip === "SN" ? `❄ ${t("snow")}` : null, w.in_cloud ? `☁ ${t("in cloud")}` : null].filter(Boolean);
   return `<div class="section"><h3>Weather at touchdown</h3><div class="metar">${esc(w.metar)}</div>
     ${chips.length ? `<div class="wxchips">${chips.map((c) => `<span>${esc(c)}</span>`).join("")}</div>` : ""}</div>`;
 }
@@ -1360,7 +1371,7 @@ function pbToast(r) {
 function earnedSection(r) {
   const list = r.badges_earned || [];
   if (!list.length) return "";
-  return `<div class="section"><h3>Badges earned</h3><div class="bmini">${list.map((b) =>
+  return `<div class="section"><h3>Badges earned</h3><div class="bmini">${list.map(tBadge).map((b) =>
     `<span style="--tier:${TIER[b.tier]};width:auto;border-radius:18px;padding:0 10px 0 6px;gap:6px;display:flex;font-size:13px">${b.icon} ${esc(b.name)}</span>`).join("")}</div></div>`;
 }
 
@@ -1452,8 +1463,8 @@ function rpDraw() {
     ctx.lineWidth = 1;
     const cx = X(xOf(t)), cy = Y(rpAt(S, "h", t));
     rpPlane(ctx, cx, cy - 4, rpAt(S, "pitch", t) || 0, "#ffffff", 20);
-    if (!S.dep && t >= 0 && t < 3) { ctx.fillStyle = "#3fcf6a"; ctx.font = "bold 13px system-ui"; ctx.fillText("TOUCHDOWN", cx, cy - 26); }
-    if (S.dep && t >= 0 && t < 3) { ctx.fillStyle = "#3fcf6a"; ctx.font = "bold 13px system-ui"; ctx.fillText("LIFTOFF", cx, cy - 26); }
+    if (!S.dep && t >= 0 && t < 3) { ctx.fillStyle = "#3fcf6a"; ctx.font = "bold 13px system-ui"; ctx.fillText(window.t("TOUCHDOWN"), cx, cy - 26); }
+    if (S.dep && t >= 0 && t < 3) { ctx.fillStyle = "#3fcf6a"; ctx.font = "bold 13px system-ui"; ctx.fillText(window.t("LIFTOFF"), cx, cy - 26); }
   }
   // ---- top view
   {
@@ -1610,11 +1621,12 @@ const TOUR = [
 let tourStep = 0;
 function showTour(step = 0) {
   tourStep = step;
-  const [icon, title, body] = TOUR[step];
+  const [icon, title0, body0] = TOUR[step];
+  const [title, body] = tTour(step, [title0, body0]);
   $("tour-icon").textContent = icon; $("tour-title").textContent = title; $("tour-body").textContent = body;
   $("tour-dots").innerHTML = TOUR.map((_, i) => `<i class="${i === step ? "on" : ""}"></i>`).join("");
   $("tour-back").style.display = step ? "" : "none";
-  $("tour-next").textContent = step === TOUR.length - 1 ? "Let's fly" : "Next";
+  $("tour-next").textContent = t(step === TOUR.length - 1 ? "Let's fly" : "Next");
   $("tour").classList.add("show");
 }
 async function endTour() { $("tour").classList.remove("show"); renderApp(await post("/api/settings", { tour_done: true })); }
@@ -1637,7 +1649,7 @@ function drawBrand(c, label, FONT) {
   } else {
     c.fillStyle = "#eaf2ff"; c.font = `800 30px ${FONT}`; c.fillText("Flare", 60, 70); x = 60 + c.measureText("Flare").width + 14;
   }
-  c.fillStyle = "#8ea6c9"; c.font = `600 18px ${FONT}`; c.textBaseline = "alphabetic"; c.fillText(label, x, 62);
+  c.fillStyle = "#8ea6c9"; c.font = `600 18px ${FONT}`; c.textBaseline = "alphabetic"; c.fillText(t(label), x, 62);
   const sg = c.createLinearGradient(0, 0, 1200, 0);
   sg.addColorStop(0, "#ff7a00"); sg.addColorStop(0.45, "#ffa21a"); sg.addColorStop(1, "rgba(58,168,255,0)");
   c.fillStyle = sg; c.fillRect(0, 624, 1200, 6);
@@ -1659,7 +1671,7 @@ function drawCard(cv, r) {
   c.fillStyle = vcol(t.vs_fpm); c.font = `800 168px ${FONT}`;
   const vs = String(t.vs_fpm); c.fillText(vs, 52, 250);
   const vw = c.measureText(vs).width; c.fillStyle = "#8b98a8"; c.font = `500 40px ${FONT}`; c.fillText("fpm", 64 + vw, 250);
-  c.fillStyle = "#e6edf3"; c.font = `700 52px ${FONT}`; c.fillText(t.label, 60, 316);
+  c.fillStyle = "#e6edf3"; c.font = `700 52px ${FONT}`; c.fillText(window.t(t.label), 60, 316);
   // where / what
   const where = [rw ? `${rw.airport} ${rw.ident}` : null, r.aircraft || (f && f.aircraft), f && f.flight ? `${f.flight} ${f.origin}→${f.destination}` : null]
     .filter(Boolean).join("  ·  ");
@@ -1684,7 +1696,7 @@ function drawCard(cv, r) {
   tiles.forEach(([k, v], i) => {
     const tx = 60 + i * (tw + 14), ty = 400;
     c.fillStyle = "rgba(255,255,255,0.06)"; roundRect(c, tx, ty, tw, 92, 14); c.fill();
-    c.fillStyle = "#8b98a8"; c.font = `600 15px ${FONT}`; c.fillText(k, tx + 16, ty + 32);
+    c.fillStyle = "#8b98a8"; c.font = `600 15px ${FONT}`; c.fillText(window.t(k), tx + 16, ty + 32);
     c.fillStyle = k === "BOUNCES" && r.bounces.length ? "#f85149" : "#e6edf3"; c.font = `700 28px ${FONT}`; c.fillText(v, tx + 16, ty + 72);
   });
   // runway strip with touchdown point
@@ -1719,8 +1731,9 @@ function drawDepCard(cv, r) {
   drawBrand(c, "DEPARTURE REPORT", FONT);
   c.fillStyle = "#e6edf3"; c.font = `800 120px ${FONT}`;
   c.fillText(rw ? `${rw.airport} ${rw.ident}` : "Departure", 52, 220);
-  c.font = `700 46px ${FONT}`; c.fillStyle = "#8b98a8"; c.fillText("Rotation ", 60, 294);
-  const rx = 60 + c.measureText("Rotation ").width; c.fillStyle = rcol(rot.rotation_rate_dps);
+  const rotLbl = t("Rotation") + " ";
+  c.font = `700 46px ${FONT}`; c.fillStyle = "#8b98a8"; c.fillText(rotLbl, 60, 294);
+  const rx = 60 + c.measureText(rotLbl).width; c.fillStyle = rcol(rot.rotation_rate_dps);
   c.fillText(rot.rotation_rate_dps === null ? "—" : `${rot.rotation_rate_dps.toFixed(1)}°/s`, rx, 294);
   const what = [r.aircraft || (f && f.aircraft), f && f.flight ? `${f.flight} ${f.origin}→${f.destination}` : null].filter(Boolean).join("  ·  ");
   c.fillStyle = "#b6c2d1"; c.font = `500 26px ${FONT}`; c.fillText(what.length > 70 ? what.slice(0, 69) + "…" : what, 60, 345);
@@ -1739,7 +1752,7 @@ function drawDepCard(cv, r) {
   tiles.forEach(([k, v], i) => {
     const tx = 60 + i * (tw + 14), ty = 400;
     c.fillStyle = "rgba(255,255,255,0.06)"; roundRect(c, tx, ty, tw, 92, 14); c.fill();
-    c.fillStyle = "#8b98a8"; c.font = `600 15px ${FONT}`; c.fillText(k, tx + 16, ty + 32);
+    c.fillStyle = "#8b98a8"; c.font = `600 15px ${FONT}`; c.fillText(window.t(k), tx + 16, ty + 32);
     c.fillStyle = "#e6edf3"; c.font = `700 28px ${FONT}`; c.fillText(v, tx + 16, ty + 72);
   });
   const sy = 530, sx = 60, sw = W - 120, sh = 34;
@@ -1835,6 +1848,7 @@ function connect() {
 (async () => {
   showView("home");
   await loadApp();
+  startTranslation(pickLanguage(appInfo && appInfo.settings && appInfo.settings.language));
   if (appInfo && appInfo.settings && !appInfo.settings.tour_done) showTour(0);
   await loadBadges();
   await loadLog();
