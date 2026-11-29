@@ -94,7 +94,9 @@ jobs:
             $app = Invoke-RestMethod http://127.0.0.1:8799/api/app
             "Version: $($app.version)"
             $html = (Invoke-WebRequest http://127.0.0.1:8799/ -UseBasicParsing).Content
-            if ($html -notmatch "FL<span>A</span>RE") { throw "dashboard not served" }
+            if ($html -notmatch "/assets/wordmark.png") { throw "dashboard not served" }
+            $logo = Invoke-WebRequest http://127.0.0.1:8799/assets/wordmark.png -UseBasicParsing
+            if ($logo.Headers["Content-Type"] -ne "image/png") { throw "logo not served" }
           } finally { Stop-Process -Id $p.Id -Force }
 
       - name: Package zip

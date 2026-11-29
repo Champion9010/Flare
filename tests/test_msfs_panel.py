@@ -47,6 +47,7 @@ def test_build_package_layout(tmp_path):
     assert paths == {
         "html_ui/InGamePanels/FlarePanel/FlarePanel.html", "html_ui/InGamePanels/FlarePanel/FlarePanel.css",
         "html_ui/InGamePanels/FlarePanel/FlarePanel.js", "html_ui/Textures/Menu/toolbar/ICON_TOOLBAR_FLARE.svg",
+        "html_ui/icons/toolbar/ICON_TOOLBAR_FLARE.svg",
         "InGamePanels/flare-ingamepanel.spb"}
     for c in layout["content"]:
         assert (root / c["path"]).stat().st_size == c["size"]

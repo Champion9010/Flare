@@ -211,7 +211,7 @@ window.customElements.define("flare-panel", FlarePanel);
 checkAutoload();
 """
 
-_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
 <g fill="#ffffff">
 <path d="M27 12 H54 L50 21 H35 L33 27 H47 L43 36 H30 L25 52 H14 Z"/>
 <path d="M4 19 H25 L23 24 H8 Z" opacity="0.85"/>
@@ -236,7 +236,9 @@ def build_package(dest: Path, version: str, port: int = 8765) -> Path:
         f"{HTML_DIR}/FlarePanel.html": _PANEL_HTML.encode(),
         f"{HTML_DIR}/FlarePanel.css": _PANEL_CSS.encode(),
         f"{HTML_DIR}/FlarePanel.js": _PANEL_JS.replace("__URL__", f"http://localhost:{port}/").encode(),
+        # Toolbar icon: MSFS 2020 looks in Textures/Menu/toolbar, MSFS 2024 in icons/toolbar.
         f"html_ui/Textures/Menu/toolbar/{ICON}.svg": _ICON_SVG.encode(),
+        f"html_ui/icons/toolbar/{ICON}.svg": _ICON_SVG.encode(),
         f"InGamePanels/{PACKAGE}.spb": build_spb(
             f"{PACKAGE}.spb", PANEL_ID, PANEL_NAME, f"{HTML_DIR}/FlarePanel.html", ICON,
             min_size=(14, 14), default_size=(22, 30), top=25, right=2),
