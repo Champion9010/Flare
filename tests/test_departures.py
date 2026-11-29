@@ -155,3 +155,17 @@ def test_runway_bump_during_roll_is_not_a_liftoff():
     r = out[0][1]
     assert r["rotation"]["vr_kt"] == pytest.approx(140, abs=3)        # the real rotation, not the bump
     assert r["runway"]["roll_start_ft"] == pytest.approx(300, abs=60)
+
+
+def test_slow_flight_load_resets_state_and_departure_still_logged():
+    """MSFS 2024: aircraft 'airborne' in the menu, then a flight loads on the ground far away after a long
+    gap in sim time. Must not log a bogus landing, and the takeoff that follows must be captured."""
+    det = LandingDetector(runways=DB)
+    samples = list(fly_departure(end("27L"), TakeoffScenario(), rng=random.Random(3)))
+    first = samples[0]
+    menu = [replace(first, t=float(k), lat=first.lat + 1.0, on_ground=False, agl_ft=5000, alt_ft=5000, gs_kt=0)
+            for k in range(3)]
+    out = []
+    for s in menu + [replace(s, t=s.t + 60) for s in samples]:     # 57 s gap while the flight loads
+        out += det.feed(s)
+    assert [e for e, _ in out] == ["departure"]

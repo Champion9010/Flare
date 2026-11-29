@@ -55,32 +55,46 @@ class LandingDetector:
                     self.reset()
                 else:
                     return events               # paused / duplicate frame
-            elif s.t - last.t < 2.0 and haversine_ft(last.lat, last.lon, s.lat, s.lon) > \
-                    max(3000.0, (s.t - last.t) * 1200 * 1.68781):
-                log.info("Teleport/slew detected; clearing state")
-                self.reset()
+            else:
+                # A jump no aircraft could fly (loading a flight, slew, map teleport), however
+                # long the gap; flight loading in MSFS 2024 can take many seconds of sim time.
+                dist = haversine_ft(last.lat, last.lon, s.lat, s.lon)
+                if dist > max(3000.0, (s.t - last.t) * 1200 * 1.68781):
+                    log.info("Teleport/slew detected (%.1f nm in %.1f s); clearing state",
+                             dist / 6076.12, s.t - last.t)
+                    self.reset()
         self.last = s
 
         self.buf.append(s)
         while self.buf and self.buf[0].t < s.t - self.history_s:
             self.buf.popleft()
 
+        started_dep = False
         if self.state == "unknown":
-            self.state = "ground" if s.on_ground else "air"
+            self._set_state("ground" if s.on_ground else "air", s)
         elif self.state == "ground":
             prev = self.buf[-2] if len(self.buf) > 1 else None
             if self.dep is None and prev is not None and prev.on_ground and not s.on_ground and s.gs_kt > 30:
                 self.dep = {"win": list(self.buf), "lift": len(self.buf) - 1}
+                started_dep = True
+                log.info("Liftoff at %.0f kt IAS / %.0f kt GS; capturing departure", s.ias_kt, s.gs_kt)
             if not s.on_ground and s.agl_ft > self.arm_agl_ft:
-                self.state = "air"
-        if self.dep is not None and s is not self.dep["win"][-1]:
-            events += self._departure_step(s)
+                self._set_state("air", s)
         elif self.state == "air":
             if s.on_ground:
                 self._begin_landing()
         elif self.state == "landing":
             events += self._landing_step(s)
+
+        if self.dep is not None and not started_dep:
+            events += self._departure_step(s)
         return events
+
+    def _set_state(self, new: str, s: Sample) -> None:
+        if new != self.state:
+            log.info("Flight phase %s -> %s (on ground %s, AGL %.0f ft, GS %.0f kt)",
+                     self.state, new, s.on_ground, s.agl_ft, s.gs_kt)
+            self.state = new
 
     # -------------------------------------------------------------- internals
     def _departure_step(self, s: Sample) -> list[tuple[str, dict]]:
@@ -90,6 +104,8 @@ class LandingDetector:
         d["max_h"] = max(d.get("max_h", 0.0), s.alt_ft - lift.alt_ft)
         if s.on_ground and d["max_h"] < 20:
             # wheels left the ground only briefly (runway bump): not the real liftoff yet
+            log.info("Liftoff at %.0f kt was a bump on the runway (max %.0f ft); still on the roll",
+                     lift.ias_kt, d["max_h"])
             self.dep = None
             return []
         if s.alt_ft - lift.alt_ft < CLIMB_END_FT and s.t - lift.t < 150 and not \
@@ -103,6 +119,8 @@ class LandingDetector:
             return []
 
     def _begin_landing(self) -> None:
+        if self.last is not None:
+            self._set_state("landing", self.last)
         self.state = "landing"
         self.win = list(self.buf)
         self.td_idx = len(self.win) - 1
@@ -154,6 +172,8 @@ class LandingDetector:
             events.append(("landing", self._analyze(kind)))
         except Exception:  # never let one bad analysis kill the stream
             log.exception("Landing analysis failed")
+        if self.last is not None:
+            self._set_state(next_state, self.last)
         self.state = next_state
         self.win = []
         self.contacts = []

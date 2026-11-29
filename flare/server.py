@@ -107,13 +107,21 @@ class Engine:
             log.info("Touchdown: %d fpm, %.2f G (%s)", rep["touchdown"]["vs_fpm"],
                      rep["touchdown"]["g_peak"], rep["touchdown"]["label"])
         elif ev == "departure":
-            self.logbook.add_departure(rep)
+            try:
+                self.logbook.add_departure(rep)
+            except Exception:
+                log.exception("Couldn't save departure")
+                return
             self.last_report = rep
             self.hub.publish("departure", rep)
             log.info("Departure #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
         elif ev == "landing":
-            self.logbook.add(rep)
+            try:
+                self.logbook.add(rep)
+            except Exception:
+                log.exception("Couldn't save landing")
+                return
             self.last_report = rep
             self.hub.publish("landing", rep)
             log.info("Landing #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
@@ -250,6 +258,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 if tail == "latest":
                     rows = logbook.list_departures(1)
                     rep = logbook.get_departure(rows[0]["id"]) if rows else None
+                    if not rep:
+                        return self._json({"error": "No departures logged yet"}, 404)
                 else:
                     rep = logbook.get_departure(int(tail)) if tail.isdigit() else None
                 return self._json(rep) if rep else self._json({"error": "not found"}, 404)
