@@ -154,7 +154,8 @@ def cmd_selftest(a: argparse.Namespace) -> int:
     from .sources import simconnect
     lines = [f"version={__version__}", f"frozen={FROZEN}", f"webview={gui.available()}",
              f"simconnect_dll={simconnect.find_dll()}", f"demo_runways={len(RunwayDB.load(BUNDLED_DEMO))}",
-             f"web={(Path(__file__).parent / 'web' / 'index.html').is_file()}"]
+             f"web={(Path(__file__).parent / 'web' / 'index.html').is_file()}",
+             f"assets={(Path(__file__).parent / 'web' / 'assets' / 'wordmark.png').is_file()}"]
     out = "\n".join(lines) + "\n"
     if a.out:
         Path(a.out).write_text(out)

@@ -142,10 +142,10 @@ _PANEL_CSS = """ingame-ui#FlarePanel { display: flex; flex-direction: column; wi
 ingame-ui#FlarePanel .ingameUiWrapper, ingame-ui#FlarePanel .ingameUiContent {
   display: flex !important; flex-direction: column !important; width: 100% !important; height: 100% !important;
   min-width: 0 !important; min-height: 0 !important; overflow: hidden !important; flex: 1 1 auto !important; }
-#FlareWrap { position: relative; display: flex; flex: 1 1 auto; width: 100%; height: 100%; overflow: hidden; background: #0d1117; }
+#FlareWrap { position: relative; display: flex; flex: 1 1 auto; width: 100%; height: 100%; overflow: hidden; background: #061733; }
 #FlareFrame { flex: 1 1 auto; border: 0; width: 100%; height: 100%; }
 #FlareOffline { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: none; flex-direction: column;
-  align-items: center; justify-content: center; text-align: center; padding: 16px; color: #e6edf3; background: #0d1117; }
+  align-items: center; justify-content: center; text-align: center; padding: 16px; color: #e6edf3; background: #061733; }
 #FlareOffline.show { display: flex; }
 #FlareOffline .t { font-size: 18px; font-weight: bold; margin-bottom: 6px; }
 #FlareOffline .s { font-size: 13px; color: #8b98a8; }
@@ -212,9 +212,12 @@ checkAutoload();
 """
 
 _ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<path d="M6 12 L30 34" stroke="#ffffff" stroke-width="6" stroke-linecap="round" fill="none"/>
-<circle cx="32" cy="36" r="6" fill="#ffffff"/>
-<path d="M24 60 L28 42 L36 42 L40 60 Z" fill="#ffffff" opacity="0.75"/>
+<g fill="#ffffff">
+<path d="M27 12 H54 L50 21 H35 L33 27 H47 L43 36 H30 L25 52 H14 Z"/>
+<path d="M4 19 H25 L23 24 H8 Z" opacity="0.85"/>
+<path d="M7 27 H22 L20 32 H11 Z" opacity="0.7"/>
+<path d="M10 35 H19 L17 40 H13 Z" opacity="0.55"/>
+</g>
 </svg>
 """
 

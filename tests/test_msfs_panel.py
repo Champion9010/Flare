@@ -1,6 +1,7 @@
 import json
 import struct
 import threading
+import urllib.error
 import urllib.request
 
 import pytest
@@ -136,3 +137,23 @@ def test_save_share_image(tmp_path, monkeypatch):
         save_share_image("data:image/jpeg;base64,AAAA", "x")
     with pytest.raises(ValueError):
         save_share_image("data:image/png;base64," + base64.b64encode(b"not a png").decode(), "x")
+
+
+def test_brand_assets_served(tmp_path):
+    from flare.detector import LandingDetector
+    lb = Logbook(tmp_path / "l.db")
+    hub = Hub()
+    eng = Engine(iter(()), LandingDetector(), lb, hub)
+    srv = serve(eng, lb, hub, "127.0.0.1", 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        for name in ("wordmark.png", "icon.png", "favicon.png"):
+            r = urllib.request.urlopen(base + "/assets/" + name)
+            assert r.headers["Content-Type"] == "image/png" and r.read(4) == b"\x89PNG"
+            assert r.headers.get_all("Cache-Control") == ["max-age=86400"]
+        for bad in ("../server.py", "..%2fserver.py", ".hidden", "nope.png"):
+            with pytest.raises(urllib.error.HTTPError):
+                urllib.request.urlopen(base + "/assets/" + bad)
+    finally:
+        srv.shutdown()

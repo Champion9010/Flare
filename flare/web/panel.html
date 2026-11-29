@@ -7,30 +7,31 @@
 <style>
 /* Shown inside the MSFS toolbar panel (Coherent GT) and usable in any browser.
    Kept to conservative CSS/JS: no CSS variables in calc, no optional chaining. */
-html, body { margin: 0; height: 100%; background: #0d1117; color: #e6edf3;
+html, body { margin: 0; height: 100%; background: #061733; color: #e6edf3;
   font-family: "Roboto", "Segoe UI", sans-serif; font-size: 14px; overflow: hidden; }
-#live { display: flex; justify-content: space-between; padding: 8px 10px; background: #161b22; border-bottom: 1px solid #2a333e; }
+#live { display: flex; justify-content: space-between; padding: 8px 10px; background: linear-gradient(180deg, #0c2a5a, #081d42);
+  border-bottom: 2px solid #ff7a00; }
 #live div { text-align: center; flex: 1; }
 #live b { display: block; font-size: 17px; }
-#live small, .grid small, .k { color: #8b98a8; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
-#state { padding: 4px 10px; font-size: 11px; color: #8b98a8; display: flex; justify-content: space-between; }
+#live small, .grid small, .k { color: #8ea6c9; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+#state { padding: 4px 10px; font-size: 11px; color: #8ea6c9; display: flex; justify-content: space-between; }
 #card { padding: 10px 12px; }
 #card.flash { animation: flash 1.2s ease-out 1; }
-@keyframes flash { 0% { background: #1f3b52; } 100% { background: #0d1117; } }
+@keyframes flash { 0% { background: #1f3b52; } 100% { background: #061733; } }
 .hero { display: flex; align-items: center; }
 .vs { font-size: 46px; font-weight: bold; line-height: 1; }
-.vs small { font-size: 14px; color: #8b98a8; font-weight: normal; }
+.vs small { font-size: 14px; color: #8ea6c9; font-weight: normal; }
 .label { font-size: 17px; font-weight: bold; margin-top: 3px; }
 .grade { margin-left: auto; text-align: center; border: 3px solid #d29922; border-radius: 50%; width: 62px; height: 62px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .grade b { font-size: 22px; line-height: 1; }
-.grade small { font-size: 10px; color: #8b98a8; }
-.grid { display: flex; flex-wrap: wrap; margin-top: 10px; background: #161b22; border-radius: 8px; }
+.grade small { font-size: 10px; color: #8ea6c9; }
+.grid { display: flex; flex-wrap: wrap; margin-top: 10px; background: #0b2246; border-radius: 8px; }
 .grid div { width: 33.33%; box-sizing: border-box; padding: 6px 8px; }
 .grid b { font-size: 14px; }
-.flight { margin-top: 8px; font-size: 12px; color: #8b98a8; }
-.flight b { color: #4cc2ff; }
-.empty { padding: 30px 12px; text-align: center; color: #8b98a8; }
+.flight { margin-top: 8px; font-size: 12px; color: #8ea6c9; }
+.flight b { color: #3aa8ff; }
+.empty { padding: 30px 12px; text-align: center; color: #8ea6c9; }
 .ok { color: #3fb950; } .warn { color: #e3873a; } .bad { color: #f85149; }
 </style>
 </head>
@@ -50,7 +51,7 @@ function num(v, d) { return (v === null || v === undefined) ? "—" : Number(v).
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
   return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function vsColor(vs) { var a = Math.abs(vs);
-  return a <= 200 ? "#3fb950" : a <= 300 ? "#4cc2ff" : a <= 450 ? "#d29922" : a <= 600 ? "#e3873a" : "#f85149"; }
+  return a <= 200 ? "#3fb950" : a <= 300 ? "#3aa8ff" : a <= 450 ? "#d29922" : a <= 600 ? "#e3873a" : "#f85149"; }
 function gradeColor(s) { return s >= 88 ? "#3fb950" : s >= 65 ? "#d29922" : "#f85149"; }
 function cell(k, v, cls) { return '<div><small>' + k + '</small><br><b class="' + (cls || "") + '">' + v + '</b></div>'; }
 

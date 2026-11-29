@@ -74,7 +74,7 @@ jobs:
           Get-Content selftest.txt
           if ($p.ExitCode -ne 0) { throw "selftest exited with $($p.ExitCode)" }
           $t = Get-Content selftest.txt -Raw
-          foreach ($want in "webview=True", "web=True", "demo_runways=6", "version=$env:VERSION") {
+          foreach ($want in "webview=True", "web=True", "assets=True", "demo_runways=6", "version=$env:VERSION") {
             if ($t -notmatch [regex]::Escape($want)) { throw "selftest missing $want" }
           }
 

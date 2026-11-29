@@ -4,30 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flare Landing Analyzer</title>
+<link rel="icon" type="image/png" href="/assets/favicon.png">
 <style>
 :root {
-  --bg: #0d1117; --panel: #161b22; --panel2: #1c232c; --line: #2a333e; --text: #e6edf3;
-  --muted: #8b98a8; --accent: #4cc2ff; --good: #3fb950; --ok: #d29922; --bad: #f85149;
-  --warn: #e3873a; --chart-grid: #26303b;
+  /* Flare brand: deep navy, sky blue, orange swoosh */
+  --bg: #061733; --panel: #0b2246; --panel2: #102b56; --line: #1c3c6e; --text: #eaf2ff;
+  --muted: #8ea6c9; --accent: #3aa8ff; --brand: #ff7a00; --brand2: #ffa21a;
+  --good: #3fcf6a; --ok: #f0b429; --bad: #ff5a5f; --warn: #ff8c2a; --chart-grid: #163460;
+  --header: linear-gradient(180deg, #0c2a5a 0%, #081d42 100%);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: #f4f6f9; --panel: #ffffff; --panel2: #f0f3f7; --line: #d8dee6; --text: #1b2430;
-    --muted: #5f6b7a; --accent: #0b74c9; --good: #1a7f37; --ok: #9a6700; --bad: #cf222e;
-    --warn: #bc4c00; --chart-grid: #e3e8ee;
+    --bg: #eef3fb; --panel: #ffffff; --panel2: #eaf1fb; --line: #d2deef; --text: #0b2447;
+    --muted: #5a6f8f; --accent: #0b6fd6; --brand: #f06a00; --brand2: #ff8f1a;
+    --good: #1a8f45; --ok: #a86d00; --bad: #d7263d; --warn: #c45200; --chart-grid: #e1e9f5;
+    --header: linear-gradient(180deg, #ffffff 0%, #f3f7fd 100%);
   }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
   font: 14px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
-header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line);
-  background: var(--panel); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
-.brand { font-weight: 800; letter-spacing: .12em; font-size: 16px; }
-.brand span { color: var(--accent); }
+header { display: flex; align-items: center; gap: 10px; padding: 6px 16px; border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, var(--brand), var(--brand2) 30%, var(--accent) 70%, transparent) 1;
+  background: var(--header); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; }
+.brand img { height: 34px; width: auto; display: block; margin-right: 4px; }
 .pill { padding: 3px 10px; border-radius: 99px; background: var(--panel2); color: var(--muted); font-size: 12px;
   border: 1px solid var(--line); white-space: nowrap; }
 .pill.live { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
-.live-tiles { display: flex; gap: 18px; margin-left: auto; flex-wrap: wrap; }
+.live-tiles { display: flex; gap: 14px; margin-left: auto; flex-wrap: wrap; }
 .lt { text-align: right; min-width: 58px; }
 .lt b { display: block; font-variant-numeric: tabular-nums; font-size: 16px; }
 .lt small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
@@ -99,7 +104,11 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .banner.show { display: flex; }
 .banner .grow { flex: 1; min-width: 200px; }
-.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.primary { background: linear-gradient(180deg, var(--brand2), var(--brand)); color: #fff; border-color: var(--brand);
+  font-weight: 600; text-shadow: 0 1px 1px rgba(0,0,0,.25); }
+.btn.primary:hover { filter: brightness(1.08); border-color: var(--brand2); }
+.route .arrow { color: var(--brand) !important; }
+.hello { background: linear-gradient(90deg, var(--text), var(--accent)); -webkit-background-clip: text; background-clip: text; }
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: flex-start; justify-content: center;
   z-index: 30; padding: 60px 16px 16px; overflow-y: auto; }
 .modal.show { display: flex; }
@@ -183,7 +192,7 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 </head>
 <body>
 <header>
-  <div class="brand" id="brand" title="Home">FL<span>A</span>RE</div>
+  <div class="brand" id="brand" title="Home"><img src="/assets/wordmark.png" alt="Flare"></div>
   <button class="hbtn" id="btn-home">⌂ Home</button>
   <button class="hbtn" id="btn-badges">🏆 Badges</button>
   <span id="status" class="pill">Connecting…</span>
@@ -1100,6 +1109,22 @@ function earnedSection(r) {
 // ------------------------------------------------------------------ shareable landing card
 function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
   c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+const WORDMARK = new Image();
+WORDMARK.src = "/assets/wordmark.png";
+function drawBrand(c, label, FONT) {
+  // Flare wordmark top-left, report label beside it, orange swoosh along the bottom edge
+  let x = 60;
+  if (WORDMARK.complete && WORDMARK.naturalWidth) {
+    const h = 62, w = WORDMARK.naturalWidth * h / WORDMARK.naturalHeight;
+    c.drawImage(WORDMARK, 48, 22, w, h); x = 48 + w + 14;
+  } else {
+    c.fillStyle = "#eaf2ff"; c.font = `800 30px ${FONT}`; c.fillText("Flare", 60, 70); x = 60 + c.measureText("Flare").width + 14;
+  }
+  c.fillStyle = "#8ea6c9"; c.font = `600 18px ${FONT}`; c.textBaseline = "alphabetic"; c.fillText(label, x, 62);
+  const sg = c.createLinearGradient(0, 0, 1200, 0);
+  sg.addColorStop(0, "#ff7a00"); sg.addColorStop(0.45, "#ffa21a"); sg.addColorStop(1, "rgba(58,168,255,0)");
+  c.fillStyle = sg; c.fillRect(0, 624, 1200, 6);
+}
 function drawCard(cv, r) {
   if (r.type === "departure") return drawDepCard(cv, r);
   const c = cv.getContext("2d"), W = 1200, H = 630, t = r.touchdown, rw = r.runway, f = r.flight, sc = r.score;
@@ -1107,16 +1132,12 @@ function drawCard(cv, r) {
   const vcol = (v) => { const a = Math.abs(v); return a <= 200 ? "#3fb950" : a <= 300 ? "#4cc2ff" : a <= 450 ? "#d29922" : a <= 600 ? "#e3873a" : "#f85149"; };
   const gcol = (s) => s >= 88 ? "#3fb950" : s >= 65 ? "#d29922" : "#f85149";
   // background
-  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#0a1020"); g.addColorStop(1, "#14203a");
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#051430"); g.addColorStop(1, "#0d3470");
   c.fillStyle = g; c.fillRect(0, 0, W, H);
   c.globalAlpha = 0.07; c.strokeStyle = "#ffffff"; c.lineWidth = 2;               // perspective runway lines
   for (let i = -6; i <= 6; i++) { c.beginPath(); c.moveTo(W * 0.78 + i * 6, 0); c.lineTo(W * 0.78 + i * 120, H); c.stroke(); }
   c.globalAlpha = 1;
-  // brand
-  c.fillStyle = "#e6edf3"; c.font = `800 26px ${FONT}`; c.textBaseline = "alphabetic";
-  c.fillText("FL", 60, 70); let x = 60 + c.measureText("FL").width; c.fillStyle = "#4cc2ff"; c.fillText("A", x, 70);
-  x += c.measureText("A").width; c.fillStyle = "#e6edf3"; c.fillText("RE", x, 70);
-  c.fillStyle = "#8b98a8"; c.font = `600 18px ${FONT}`; c.fillText("LANDING REPORT", 60 + 92, 69);
+  drawBrand(c, "LANDING REPORT", FONT);
   // big landing rate
   c.fillStyle = vcol(t.vs_fpm); c.font = `800 168px ${FONT}`;
   const vs = String(t.vs_fpm); c.fillText(vs, 52, 250);
@@ -1174,14 +1195,11 @@ function drawDepCard(cv, r) {
   const FONT = '"Segoe UI", system-ui, -apple-system, sans-serif';
   const gcol = (s) => s >= 88 ? "#3fb950" : s >= 65 ? "#d29922" : "#f85149";
   const rcol = (v) => v === null ? "#e6edf3" : v >= 1.5 && v <= 3.5 ? "#3fb950" : v < 1 || v > 4.5 ? "#f85149" : "#d29922";
-  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#0a1020"); g.addColorStop(1, "#1a1f3a");
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#051430"); g.addColorStop(1, "#0f2f66");
   c.fillStyle = g; c.fillRect(0, 0, W, H);
   c.globalAlpha = 0.08; c.strokeStyle = "#ffffff"; c.lineWidth = 3;                 // climb-out streak
   c.beginPath(); c.moveTo(620, 560); c.quadraticCurveTo(820, 520, 1180, 120); c.stroke(); c.globalAlpha = 1;
-  c.fillStyle = "#e6edf3"; c.font = `800 26px ${FONT}`;
-  c.fillText("FL", 60, 70); let x = 60 + c.measureText("FL").width; c.fillStyle = "#4cc2ff"; c.fillText("A", x, 70);
-  x += c.measureText("A").width; c.fillStyle = "#e6edf3"; c.fillText("RE", x, 70);
-  c.fillStyle = "#8b98a8"; c.font = `600 18px ${FONT}`; c.fillText("DEPARTURE REPORT", 152, 69);
+  drawBrand(c, "DEPARTURE REPORT", FONT);
   c.fillStyle = "#e6edf3"; c.font = `800 120px ${FONT}`;
   c.fillText(rw ? `${rw.airport} ${rw.ident}` : "Departure", 52, 220);
   c.font = `700 46px ${FONT}`; c.fillStyle = "#8b98a8"; c.fillText("Rotation ", 60, 294);

@@ -19,7 +19,7 @@ def run_window(url: str, app, title: str = "Flare") -> None:
     import webview
 
     main = webview.create_window(title, url, width=1400, height=900, min_size=(420, 500),
-                                 background_color="#0d1117", text_select=True)
+                                 background_color="#061733", text_select=True)
     overlay = {"w": None}
 
     def open_overlay():
@@ -31,7 +31,7 @@ def run_window(url: str, app, title: str = "Flare") -> None:
                 overlay["w"] = None
         # Same compact view as the in-sim panel: live data plus the last landing.
         w = webview.create_window("Flare overlay", url + "panel", width=380, height=350,
-                                  on_top=True, resizable=True, background_color="#0d1117")
+                                  on_top=True, resizable=True, background_color="#061733")
         w.events.closed += lambda: overlay.update(w=None)
         overlay["w"] = w
 
