@@ -74,6 +74,7 @@ class Presence:
         self.sharing = False                   # whether the last cycle sent our position
         self.wanted_until = 0.0                # someone has the map open (traffic is fetched even if not sharing)
         self._lock = threading.Lock()
+        self._kick = threading.Event()
         self._was_sharing = False
         from .trails import TrailStore
         self.trails = TrailStore()
@@ -163,13 +164,18 @@ class Presence:
                                for p in pilots if p.get("lat") is not None and p.get("lon") is not None],
                     "atc": [], "sectors": {}, "error": self.error, "sharing": self.sharing}
 
+    def kick(self) -> None:
+        """Settings changed (e.g. private mode): report or leave the map now, not at the next cycle."""
+        self._kick.set()
+
     def run(self) -> None:
         while True:
             try:
                 self.cycle()
             except Exception:
                 log.exception("Presence failed")
-            time.sleep(INTERVAL_S)
+            self._kick.wait(INTERVAL_S)
+            self._kick.clear()
 
     def start(self) -> None:
         threading.Thread(target=self.run, daemon=True, name="flare-presence").start()

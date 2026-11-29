@@ -244,6 +244,12 @@ body.view-lb #home, body.view-lb .rview, body.view-lb #badges, body.view-lb #sta
 .lb-me .stats small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
 .lb-empty { text-align: center; color: var(--muted); padding: 30px; }
 .prem { display: inline-flex; vertical-align: middle; flex: none; }
+.vis-toggle { width: 100%; display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 7px 10px; border-radius: 9px;
+  border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.vis-toggle i { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px #22c55e33; flex: none; }
+.vis-toggle.private i { background: #71717a; box-shadow: 0 0 0 3px #71717a33; }
+.vis-toggle small { margin-left: auto; color: var(--muted); font-size: 11px; }
+.private-pill { cursor: pointer; background: #3f3f46; color: #f4f4f5; border-color: #52525b; }
 .prem-card { border: 1px solid #e6b42266; background: linear-gradient(135deg, #e6b42214, transparent 60%); border-radius: 12px; padding: 14px; }
 .prem-card h4 { margin: 0 0 6px; display: flex; gap: 8px; align-items: center; font-size: 16px; }
 .prem-feats { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; gap: 4px; }
@@ -378,6 +384,7 @@ body.view-map { overflow: hidden; }
   <span id="phase" class="pill">—</span>
   <span id="flight-chip" class="flight-chip"></span>
   <button class="hbtn" id="btn-overlay" style="display:none" title="Open a small always-on-top window with live data and your last landing">Overlay</button>
+  <button class="pill private-pill" id="private-pill" title="Private mode: other Flare pilots can't see you. Click to become visible." style="display:none">🕶 Private</button>
   <button class="hbtn" id="btn-settings" title="Settings, SimBrief and updates">⚙ Settings</button>
   <button class="hbtn" id="btn-theme" title="Theme: automatic / light / dark">🌓</button>
   <div class="live-tiles">
@@ -421,6 +428,7 @@ body.view-map { overflow: hidden; }
       <div class="flex"><b class="grow" id="map-title">Live map</b><button class="hbtn" id="map-collapse">–</button></div>
       <div id="map-panel-body">
         <div class="map-sub" id="map-sub">Waiting for the simulator…</div>
+        <button class="vis-toggle" id="vis-toggle" title="Private mode hides you from other Flare pilots"></button>
         <label class="mrow"><input type="checkbox" id="ml-follow" checked> Follow my aircraft</label>
         <label class="mrow"><input type="checkbox" id="ml-plan" checked> SimBrief route</label>
         <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
@@ -575,7 +583,7 @@ body.view-map { overflow: hidden; }
   </section>
   <section>
     <h3>Flare live map</h3>
-    <label class="row"><input type="checkbox" id="share-position"> Show me to other Flare pilots on the live map</label>
+    <label class="row"><input type="checkbox" id="share-position"> Show me to other Flare pilots on the live map (off = private mode)</label>
     <div class="row"><input type="text" id="callsign" class="wiz-input" style="width:170px" maxlength="10" placeholder="Callsign"></div>
     <div class="msg">While your simulator is connected, Flare shares your position, altitude, speed, callsign, aircraft type and planned
       airports with other Flare users. Nothing else is sent, and you disappear from the map a minute after you stop flying.
@@ -1359,6 +1367,7 @@ function renderApp(info) {
   $("sim-select").value = info.settings.simulator || "auto";
   if (document.activeElement !== $("mapbox-token")) $("mapbox-token").value = info.settings.mapbox_token || "";
   $("share-position").checked = info.settings.share_position !== false;
+  renderVisibility(info.settings.share_position !== false);
   $("my-fid").textContent = info.flare_id || "—";
   $("lb-on").checked = info.settings.leaderboard !== false;
   if (document.activeElement !== $("pilot-name")) $("pilot-name").value = info.settings.pilot_name || "";
@@ -1423,6 +1432,19 @@ $("friend-add-btn").onclick = () => {
 };
 $("friend-add").onkeydown = (e) => { if (e.key === "Enter") $("friend-add-btn").click(); };
 $("copy-fid").onclick = () => { try { navigator.clipboard.writeText($("my-fid").textContent); } catch (e) {} };
+function renderVisibility(visible) {
+  $("private-pill").style.display = visible ? "none" : "";
+  const b = $("vis-toggle");
+  b.classList.toggle("private", !visible);
+  b.innerHTML = visible ? `<i></i> <span>${t("Visible to Flare pilots")}</span><small>${t("Go private")}</small>`
+    : `<i></i> <span>${t("Private mode")}</span><small>${t("Go visible")}</small>`;
+}
+async function setVisible(on) {
+  renderApp(await post("/api/settings", { share_position: on }));
+  if (MAP.map) setTimeout(pollNetworks, 1500);
+}
+$("vis-toggle").onclick = () => setVisible(!(appInfo && appInfo.settings && appInfo.settings.share_position !== false));
+$("private-pill").onclick = () => setVisible(true);
 $("share-position").onchange = async () => renderApp(await post("/api/settings", { share_position: $("share-position").checked }));
 $("callsign").onchange = async () => renderApp(await post("/api/settings", { callsign: $("callsign").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 10) }));
 $("mapbox-token").onchange = async () => { mapboxFailed = false; renderApp(await post("/api/settings", { mapbox_token: $("mapbox-token").value.trim() })); if (MAP.map) mapTiles(); };

@@ -955,3 +955,18 @@ Object.assign(I18N.es, { "Flare Premium": "Flare Premium", "Get Flare Premium": 
 Object.assign(I18N.de, { "Traffic trails": "Verkehrsspuren" });
 Object.assign(I18N.fr, { "Traffic trails": "Traînées du trafic" });
 Object.assign(I18N.es, { "Traffic trails": "Estelas del tráfico" });
+Object.assign(I18N.de, { "Visible to Flare pilots": "Für Flare-Piloten sichtbar", "Private mode": "Privatmodus", "Go private": "Privat schalten",
+  "Go visible": "Sichtbar schalten", "🕶 Private": "🕶 Privat",
+  "Show me to other Flare pilots on the live map (off = private mode)": "Mich anderen Flare-Piloten auf der Live-Karte zeigen (aus = Privatmodus)",
+  "Private mode: other Flare pilots can't see you. Click to become visible.": "Privatmodus: Andere Flare-Piloten sehen dich nicht. Klicken, um sichtbar zu werden.",
+  "Private mode hides you from other Flare pilots": "Der Privatmodus verbirgt dich vor anderen Flare-Piloten" });
+Object.assign(I18N.fr, { "Visible to Flare pilots": "Visible des pilotes Flare", "Private mode": "Mode privé", "Go private": "Passer en privé",
+  "Go visible": "Redevenir visible", "🕶 Private": "🕶 Privé",
+  "Show me to other Flare pilots on the live map (off = private mode)": "M'afficher aux autres pilotes Flare sur la carte en direct (désactivé = mode privé)",
+  "Private mode: other Flare pilots can't see you. Click to become visible.": "Mode privé : les autres pilotes Flare ne vous voient pas. Cliquez pour redevenir visible.",
+  "Private mode hides you from other Flare pilots": "Le mode privé vous cache des autres pilotes Flare" });
+Object.assign(I18N.es, { "Visible to Flare pilots": "Visible para pilotos de Flare", "Private mode": "Modo privado", "Go private": "Pasar a privado",
+  "Go visible": "Hacerme visible", "🕶 Private": "🕶 Privado",
+  "Show me to other Flare pilots on the live map (off = private mode)": "Mostrarme a otros pilotos de Flare en el mapa en directo (desactivado = modo privado)",
+  "Private mode: other Flare pilots can't see you. Click to become visible.": "Modo privado: otros pilotos de Flare no te ven. Haz clic para ser visible.",
+  "Private mode hides you from other Flare pilots": "El modo privado te oculta de otros pilotos de Flare" });

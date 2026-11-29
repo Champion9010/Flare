@@ -550,6 +550,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     for k in INTERNAL_SETTINGS:                 # internal: never set from outside
                         changes.pop(k, None)
                     app.settings.update(changes)
+                    if ("share_position" in changes or "callsign" in changes) and engine.presence is not None:
+                        engine.presence.kick()                  # private mode: leave the map straight away
                 return self._json(app.info())
             if path == "/api/update/check":
                 app.check_update()

@@ -115,3 +115,21 @@ def test_flare_id_and_friends_setting(tmp_path):
     assert app.info()["flare_id"] == flare_id(settings.get("presence_key"))
     settings.update({"friends": "12345678,1234567"})
     assert app.info()["settings"]["friends"] == "12345678,1234567"
+
+
+def test_private_mode_leaves_at_once(tmp_path):
+    import threading
+    p, eng, settings, calls = make(tmp_path)
+    eng.last_sample, eng.last_sample_wall = sample(), time.time()
+    p.cycle()
+    assert calls[-1][0] == "POST"
+    settings.update({"share_position": False})              # private mode
+    t = threading.Thread(target=p.run, daemon=True)
+    p.kick()
+    t.start()
+    for _ in range(50):
+        if any(c[0] == "DELETE" for c in calls):
+            break
+        time.sleep(0.02)
+    assert any(c[0] == "DELETE" for c in calls)               # removed from the map without waiting 15 s
+    assert p.report() is None

@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.19.1] - 2026-11-29
+
+### Added
+- **Private mode.** Appear offline to other Flare pilots with one click from the live map panel. A 🕶 Private indicator in the top bar shows you're hidden; click it to become visible again. You leave other pilots' maps, and your public live-tracking page, straight away. Your flights are still logged and still count on the leaderboard.
+
 ## [0.19.0] - 2026-11-29
 
 ### Added
