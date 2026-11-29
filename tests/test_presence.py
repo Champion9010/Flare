@@ -1,0 +1,105 @@
+import json
+import random
+import time
+
+import pytest
+
+from flare.app import Settings
+from flare.presence import Presence, public_id
+from flare.runways import BUNDLED_DEMO, RunwayDB
+from flare.sources.demo import Scenario, fly
+
+
+@pytest.fixture(autouse=True)
+def live_server(monkeypatch):
+    monkeypatch.setenv("FLARE_SERVER", "https://live.example")
+
+
+class FakeEngine:
+    status = "Connected to MSFS"
+    last_sample = None
+    last_sample_wall = 0.0
+
+
+def sample():
+    db = RunwayDB.load(BUNDLED_DEMO)
+    return list(fly(db.ends[0], Scenario(), rng=random.Random(1)))[100]
+
+
+def make(tmp_path, **kw):
+    calls = []
+    others = [{"id": "other1", "callsign": "EZY1", "lat": 51.0, "lon": 0.0, "alt": 9000, "hdg": 90, "gs": 300, "sim": "xplane"}]
+
+    def post(url, body, method="POST"):
+        calls.append((method, url, body))
+        if method == "DELETE":
+            return {"ok": True}
+        return {"id": public_id(body["key"]), "pilots": others + [{"id": public_id(body["key"]), "lat": body["lat"], "lon": body["lon"]}]}
+
+    def get(url):
+        calls.append(("GET", url, None))
+        return {"pilots": others}
+    eng = FakeEngine()
+    settings = Settings(tmp_path / "s.json")
+    p = Presence(settings, eng, flight=lambda: {"callsign": "BAW 12", "aircraft": "A20N", "origin": "EGLL",
+                                                 "destination": "LFPG"}, post=post, get=get, **kw)
+    return p, eng, settings, calls
+
+
+def test_shares_only_when_connected_and_fresh(tmp_path):
+    p, eng, settings, calls = make(tmp_path)
+    p.cycle()
+    assert calls == []                                   # no sim yet, map not open: nothing sent at all
+    eng.last_sample, eng.last_sample_wall = sample(), time.time()
+    p.cycle()
+    method, url, body = calls[-1]
+    assert method == "POST" and url.endswith("/v1/position")
+    assert body["callsign"] == "BAW12" and body["type"] == "A20N" and body["dep"] == "EGLL" and body["sim"] == "msfs"
+    assert len(body["key"]) == 32 and set(body) == {"key", "lat", "lon", "alt", "hdg", "gs", "on_ground", "callsign",
+                                                    "type", "dep", "arr", "sim", "version"}
+    d = p.online()
+    assert [x["callsign"] for x in d["pilots"]] == ["EZY1"] and d["sharing"]     # ourselves filtered out
+    assert settings.get("presence_key") == body["key"]                            # stable identity
+    eng.last_sample_wall = time.time() - 60                                       # sim went quiet
+    p.cycle()
+    assert calls[-2][0] == "DELETE" and calls[-1][0] == "GET"                     # leave at once, keep showing traffic
+
+
+def test_opt_out_demo_and_own_callsign(tmp_path):
+    p, eng, settings, calls = make(tmp_path)
+    eng.last_sample, eng.last_sample_wall = sample(), time.time()
+    settings.update({"callsign": "flr42"})
+    assert p.report()["callsign"] == "FLR42"
+    settings.update({"share_position": False})
+    assert p.report() is None
+    p.online()                                           # map open: traffic still shown
+    assert calls[-1][0] == "GET" and not p.sharing
+    demo, eng2, _, _ = make(tmp_path / "d", enabled=False)
+    eng2.last_sample, eng2.last_sample_wall = sample(), time.time()
+    assert demo.report() is None
+
+
+def test_unreachable_service(tmp_path):
+    p, eng, settings, calls = make(tmp_path)
+    p.get = lambda url: (_ for _ in ()).throw(OSError("down"))
+    d = p.online()
+    assert d["error"] == "Flare live service unreachable" and d["pilots"] == []
+
+
+def test_key_hidden_and_layer_migration(tmp_path):
+    from flare.app import AppContext
+    from flare.updater import Updater
+    (tmp_path / "s.json").write_text(json.dumps({"map_layers": "vatsim:atc", "presence_key": "f" * 32}), encoding="utf-8")
+    s = Settings(tmp_path / "s.json")
+    assert s.get("map_layers") == "flare:pilots,vatsim:atc"      # existing users see Flare pilots
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), s)
+    assert "presence_key" not in app.info()["settings"]
+    assert Settings(tmp_path / "new.json").get("map_layers") == "flare:pilots"
+
+
+def test_no_server_in_build(tmp_path, monkeypatch):
+    monkeypatch.delenv("FLARE_SERVER")
+    p, eng, settings, calls = make(tmp_path)
+    eng.last_sample, eng.last_sample_wall = sample(), time.time()
+    d = p.online()
+    assert calls == [] and d["error"] and d["pilots"] == []

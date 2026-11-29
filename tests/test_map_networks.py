@@ -194,3 +194,52 @@ def test_mapbox_token_choice(tmp_path, monkeypatch):
     assert app.map_info()["mapbox_token"] == "pk.mine" and app.map_info()["own_token"]        # user's own wins
     app.settings.update({"mapbox_token": "sk.secret-token"})
     assert app.map_info()["mapbox_token"] == ""                                               # never a secret token
+
+
+TRACON = {"type": "FeatureCollection", "features": [
+    {"type": "Feature", "properties": {"id": "EGJJ", "prefix": ["EGJJ"], "name": "Jersey Control"}, "geometry": SQUARE},
+    {"type": "Feature", "properties": {"id": "N90", "prefix": ["NY", "N90"], "name": "New York"}, "geometry": SQUARE},
+    {"type": "Feature", "properties": {"id": "N90", "prefix": ["NY"], "suffix": "DEP", "name": "New York Departure"},
+     "geometry": SQUARE},
+    {"type": "Feature", "geometry": SQUARE}]}
+
+
+def test_tracon_sectors():
+    from flare.networks import _place
+    spy = VatSpy(DAT, GEO, TRACON)
+    a = _place("EGJJ_C_CTR", "CTR", "125.2", None, spy)          # a CTR with no FIR outline: Jersey Control area
+    assert a["fir"] == "T:EGJJ" and a["name"] == "Jersey Control" and spy.geometry(a["fir"])
+    assert _place("EGTT_CTR", "CTR", "1", None, spy)["fir"] == "EGTT"     # real FIRs still win
+    assert spy.tracon_for("NY_CAM_APP") == "T:N90" and spy.tracon_for("NY_DEP") == "T:N90:DEP"
+    app = _place("EGLL_APP", "APP", "1", None, spy)
+    assert app["fir"] is None and app["lat"] == 51.4775                   # no area known: airport badge only
+
+
+def test_ground_layout(tmp_path):
+    from flare.ground import Ground, simplify, tile_bounds
+    osm = {"elements": [
+        {"type": "way", "tags": {"aeroway": "taxiway", "ref": "A"}, "geometry": [{"lat": 49.2, "lon": -2.2}, {"lat": 49.21, "lon": -2.19}]},
+        {"type": "way", "tags": {"aeroway": "apron"}, "geometry": [{"lat": 49.2, "lon": -2.2}, {"lat": 49.21, "lon": -2.2}, {"lat": 49.2, "lon": -2.19}]},
+        {"type": "way", "tags": {"aeroway": "parking_position", "ref": "12"}, "geometry": [{"lat": 49.2, "lon": -2.2}, {"lat": 49.201, "lon": -2.201}]},
+        {"type": "node", "tags": {"aeroway": "gate", "ref": "3"}, "lat": 49.205, "lon": -2.195},
+        {"type": "node", "tags": {"aeroway": "parking_position", "ref": "7"}, "lat": 49.206, "lon": -2.196},
+        {"type": "way", "tags": {"aeroway": "runway", "ref": "08/26", "width": "46"}, "geometry": [{"lat": 49.2, "lon": -2.2}, {"lat": 49.2, "lon": -2.18}]}]}
+    d = simplify(osm)
+    assert d["taxiways"][0][0] == "A" and len(d["aprons"]) == 1 and d["gates"] == [["3", 49.205, -2.195]]
+    assert ["12", 49.201, -2.201] in d["stands"] and ["7", 49.206, -2.196] in d["stands"] and d["runways"][0][2] == 46.0
+    db = RunwayDB.load(BUNDLED_DEMO)
+    e = db.ends[0]
+    import math
+    x = int((e.lon + 180) / 360 * 4096)
+    y = int((1 - math.log(math.tan(math.radians(e.lat)) + 1 / math.cos(math.radians(e.lat))) / math.pi) / 2 * 4096)
+    s_, w_, n_, e_ = tile_bounds(x, y)
+    assert s_ <= e.lat <= n_ and w_ <= e.lon <= e_
+    calls = []
+    g = Ground(tmp_path, runways=lambda: db, fetch=lambda q: calls.append(q) or json.dumps(osm).encode())
+    assert g.tile(x, y)["taxiways"] and g.tile(x, y)["stands"] and len(calls) == 1       # cached
+    assert g.tile(0, 0) == {"empty": True} and len(calls) == 1                            # no airport: never asked
+    assert (tmp_path / "ground" / f"12_{x}_{y}.json").exists()
+    g2 = Ground(tmp_path / "x", runways=lambda: db, fetch=lambda q: (_ for _ in ()).throw(OSError("down")))
+    assert g2.tile(x, y)["error"]
+    with pytest.raises(ValueError):
+        g.tile(5000, 1)

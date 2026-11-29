@@ -795,3 +795,26 @@ Object.assign(I18N.es, { "Map": "Mapa", "Streets": "Calles", "Satellite": "Saté
   "Using Flare's built-in Mapbox map. You can paste your own public token (starts with pk.) instead.": "Flare usa su mapa de Mapbox integrado. Puedes pegar tu propio token público (empieza por pk.).",
   "That doesn't look like a Mapbox public token (it should start with pk.).": "Eso no parece un token público de Mapbox (debe empezar por pk.).",
   "No Mapbox token yet — the map uses free OpenStreetMap-based tiles. Paste a Mapbox public token (starts with pk.) to switch.": "Aún no hay token de Mapbox — el mapa usa teselas gratuitas basadas en OpenStreetMap. Pega un token público de Mapbox (empieza por pk.) para cambiar." });
+
+const FLARE_LIVE_MSG = "While your simulator is connected, Flare shares your position, altitude, speed, callsign, aircraft type and planned airports with other Flare users. Nothing else is sent, and you disappear from the map a minute after you stop flying. Leave the callsign empty to use the one from your SimBrief plan.";
+Object.assign(I18N.de, { "Flare pilots": "Flare-Piloten", "Flare live map": "Flare-Live-Karte", "Callsign": "Rufzeichen",
+  "Show me to other Flare pilots on the live map": "Mich anderen Flare-Piloten auf der Live-Karte zeigen",
+  "you're visible": "du bist sichtbar", "you're not sharing": "du teilst nicht", "Flare live service unreachable": "Flare-Live-Dienst nicht erreichbar",
+  [FLARE_LIVE_MSG]: "Solange dein Simulator verbunden ist, teilt Flare Position, Höhe, Geschwindigkeit, Rufzeichen, Flugzeugtyp und geplante Flughäfen mit anderen Flare-Nutzern. Sonst wird nichts gesendet, und du verschwindest eine Minute nach dem Flug von der Karte. Lass das Rufzeichen leer, um das aus deinem SimBrief-Plan zu verwenden." });
+Object.assign(I18N.fr, { "Flare pilots": "Pilotes Flare", "Flare live map": "Carte en direct Flare", "Callsign": "Indicatif",
+  "Show me to other Flare pilots on the live map": "M'afficher aux autres pilotes Flare sur la carte en direct",
+  "you're visible": "vous êtes visible", "you're not sharing": "vous ne partagez pas", "Flare live service unreachable": "Service en direct Flare injoignable",
+  [FLARE_LIVE_MSG]: "Tant que votre simulateur est connecté, Flare partage votre position, altitude, vitesse, indicatif, type d'avion et aéroports prévus avec les autres utilisateurs de Flare. Rien d'autre n'est envoyé, et vous disparaissez de la carte une minute après la fin du vol. Laissez l'indicatif vide pour utiliser celui de votre plan SimBrief." });
+Object.assign(I18N.es, { "Flare pilots": "Pilotos de Flare", "Flare live map": "Mapa en directo de Flare", "Callsign": "Indicativo",
+  "Show me to other Flare pilots on the live map": "Mostrarme a otros pilotos de Flare en el mapa en directo",
+  "you're visible": "eres visible", "you're not sharing": "no estás compartiendo", "Flare live service unreachable": "Servicio en directo de Flare inaccesible",
+  [FLARE_LIVE_MSG]: "Mientras tu simulador esté conectado, Flare comparte tu posición, altitud, velocidad, indicativo, tipo de avión y aeropuertos previstos con otros usuarios de Flare. No se envía nada más y desapareces del mapa un minuto después de dejar de volar. Deja el indicativo vacío para usar el de tu plan de SimBrief." });
+Object.assign(I18N.de, { "Airport layout (zoom in)": "Flughafenlayout (hineinzoomen)", "Gate": "Gate" });
+Object.assign(I18N.fr, { "Airport layout (zoom in)": "Plan de l'aéroport (zoomer)", "Gate": "Porte" });
+Object.assign(I18N.es, { "Airport layout (zoom in)": "Plano del aeropuerto (acercar)", "Gate": "Puerta" });
+Object.assign(I18N.de, { "Delivery": "Delivery", "Ground": "Rollkontrolle", "Tower": "Turm", "Approach": "Anflug", "Centre": "Kontrolle",
+  "Flight service": "Fluginformation", "Facility type": "Position", "Frequency": "Frequenz", "Time online": "Online seit", "Close": "Schließen" });
+Object.assign(I18N.fr, { "Delivery": "Délivrance", "Ground": "Sol", "Tower": "Tour", "Approach": "Approche", "Centre": "Centre",
+  "Flight service": "Information de vol", "Facility type": "Type de position", "Frequency": "Fréquence", "Time online": "En ligne depuis", "Close": "Fermer" });
+Object.assign(I18N.es, { "Delivery": "Autorizaciones", "Ground": "Rodadura", "Tower": "Torre", "Approach": "Aproximación", "Centre": "Control",
+  "Flight service": "Información de vuelo", "Facility type": "Tipo de posición", "Frequency": "Frecuencia", "Time online": "Tiempo en línea", "Close": "Cerrar" });

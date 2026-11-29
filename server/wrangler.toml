@@ -1,0 +1,14 @@
+# Flare live-traffic service: "who else is flying with Flare right now".
+# Deploy: npx wrangler deploy   (needs a Cloudflare API token with "Edit Cloudflare Workers")
+name = "flare-live"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "PRESENCE"
+class_name = "Presence"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Presence"]

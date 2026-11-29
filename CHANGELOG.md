@@ -2,6 +2,22 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.16.0] - 2026-11-29
+
+### Added
+- **Flare pilots on the live map.** Everyone flying with Flare now appears on each other's map in orange, showing callsign, aircraft, route and simulator. You can turn this off or set your own callsign in Settings → Flare live map. Only your position, altitude, speed, callsign, aircraft type and planned airports are shared, and you drop off the map a minute after you stop flying.
+- **Airport layout.** Zoom in on an airport to see taxiways (with their names), aprons, terminals, numbered stands and gates, from OpenStreetMap.
+- **Controller details.** Click an online sector or airport badge to see the callsign, controller name, position, frequency, time online and the controller's info text.
+- **Approach and local control areas.** These are now drawn as their own airspace, for example Jersey Control (EGJJ_C_APP / EGJJ_C_CTR) and London Heathrow approach. The outlines come from the SimAware TRACON project.
+
+### Changed
+- **One world on the map.** Zooming out stops when the world fills the window, instead of repeating the map side by side. You can now zoom in further, down to stand level.
+- **Selected sector highlight.** Clicking a sector highlights its own airspace outline instead of drawing a square box around it.
+- **New free fallback map.** Without a Mapbox token, Flare now uses OpenStreetMap tiles recoloured to match the theme. CARTO's free tiles had started showing "API key required".
+
+### Fixed
+- Settings and other dialogs opened behind the map when the Map view was showing.
+
 ## [0.15.0] - 2026-11-29
 
 ### Added

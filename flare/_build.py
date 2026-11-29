@@ -1,2 +1,3 @@
-"""Values stamped in by the release build (see .github/workflows/windows-exe.yml). Empty in source."""
+# Filled in by CI (packaging/stamp_build.py) for release builds; empty in source checkouts.
 MAPBOX_TOKEN = ""
+LIVE_SERVER = ""

@@ -83,6 +83,10 @@ def cmd_run(a: argparse.Namespace) -> int:
     engine.annotate = app.annotate
     from .networks import Networks
     engine.networks = Networks(HOME)
+    from .ground import Ground
+    engine.ground = Ground(HOME, runways=lambda: detector.runways)
+    from .presence import Presence
+    engine.presence = Presence(settings, engine, flight=lambda: app.flight, enabled=not a.demo)
     engine.profile_override = lambda: settings.get("aircraft_profile")
     try:
         from .achievements import Achievements
@@ -101,6 +105,7 @@ def cmd_run(a: argparse.Namespace) -> int:
         _error_box(f"Port {a.port} is in use by another program.")
         return 3
     engine.start()
+    engine.presence.start()
     threading.Thread(target=srv.serve_forever, daemon=True, name="flare-http").start()
 
     if runways_path is not None and not len(runways):

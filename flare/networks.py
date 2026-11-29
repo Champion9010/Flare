@@ -26,6 +26,8 @@ FEEDS = {
 }
 VATSPY_DAT = "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/master/VATSpy.dat"
 VATSPY_GEOJSON = "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/master/Boundaries.geojson"
+# Approach/terminal areas (and small control areas such as Jersey) from the SimAware TRACON project
+TRACON_GEOJSON = "https://github.com/vatsimnetwork/simaware-tracon-project/releases/latest/download/TRACONBoundaries.geojson"
 FEED_TTL_S = 30
 VATSPY_TTL_S = 7 * 24 * 3600
 VATSIM_FACILITY = {1: "FSS", 2: "DEL", 3: "GND", 4: "TWR", 5: "APP", 6: "CTR"}
@@ -55,7 +57,7 @@ def kind_from_callsign(cs: str) -> Optional[str]:
 class VatSpy:
     """Airports (ICAO -> lat/lon) and FIR outlines keyed by callsign prefix."""
 
-    def __init__(self, dat_text: str = "", geojson: Optional[dict] = None):
+    def __init__(self, dat_text: str = "", geojson: Optional[dict] = None, tracon: Optional[dict] = None):
         self.airports: dict[str, tuple[float, float, str]] = {}
         self.fir_prefix: dict[str, str] = {}          # callsign prefix -> boundary id
         self.fir_name: dict[str, str] = {}
@@ -67,6 +69,19 @@ class VatSpy:
                 fid = (f.get("properties") or {}).get("id")
                 if fid and f.get("geometry"):
                     self.boundaries.setdefault(fid, f["geometry"])
+        self.tracon_prefix: dict[str, list[tuple[str, str]]] = {}   # prefix -> [(suffix, boundary id)]
+        for f in (tracon or {}).get("features", []):
+            p = f.get("properties") or {}
+            tid, geom = p.get("id"), f.get("geometry")
+            if not tid or not geom:
+                continue
+            suffix = str(p.get("suffix") or "").upper()
+            bid = f"T:{tid}" + (f":{suffix}" if suffix else "")
+            self.boundaries.setdefault(bid, geom)
+            self.fir_name.setdefault(bid, p.get("name") or tid)
+            prefixes = p.get("prefix") or [tid]
+            for pre in ([prefixes] if isinstance(prefixes, str) else prefixes):
+                self.tracon_prefix.setdefault(str(pre).upper(), []).append((suffix, bid))
 
     def _parse_dat(self, text: str) -> None:
         section = None
@@ -103,6 +118,18 @@ class VatSpy:
                 return bid
         return None
 
+    def tracon_for(self, callsign: str) -> Optional[str]:
+        """Approach-area boundary for callsigns like EGJJ_C_CTR, KNY_APP, EGLL_N_APP (longest prefix wins)."""
+        parts = (callsign or "").upper().split("_")
+        suffix, parts = parts[-1], parts[:-1]
+        for n in range(len(parts), 0, -1):
+            cands = self.tracon_prefix.get("_".join(parts[:n]))
+            if cands:
+                exact = [b for s, b in cands if s == suffix]
+                plain = [b for s, b in cands if not s]
+                return (exact or plain or [cands[0][1]])[0]
+        return None
+
     def geometry(self, bid: str) -> Optional[dict]:
         g = self.boundaries.get(bid)
         if g and "_firs" in g:                         # a UIR is the union of its FIRs
@@ -135,7 +162,9 @@ def normalise_vatsim(d: dict, spy: VatSpy) -> dict:
         kind = "ATIS" if c.get("facility") == -1 else VATSIM_FACILITY.get(c.get("facility")) or kind_from_callsign(cs)
         if not kind:
             continue
-        atc.append(_place(cs, kind, c.get("frequency"), c.get("name"), spy))
+        a = _place(cs, kind, c.get("frequency"), c.get("name"), spy)
+        a["since"], a["info"] = c.get("logon_time"), _lines(c.get("text_atis"))
+        atc.append(a)
     return {"pilots": pilots, "atc": atc}
 
 
@@ -161,6 +190,11 @@ def normalise_ivao(d: dict, spy: VatSpy) -> dict:
         if kind not in ("DEL", "GND", "TWR", "APP", "CTR", "FSS", "ATIS"):
             continue
         a = _place(cs, kind, sess.get("frequency"), None, spy)
+        atis = c.get("atis") or {}
+        a["since"] = c.get("createdAt")
+        a["info"] = _lines(atis.get("lines") if isinstance(atis, dict) else atis)
+        if c.get("userId"):
+            a["controller"] = f"IVAO {c['userId']}"
         tr = c.get("lastTrack") or {}
         if a["lat"] is None and _num(tr.get("latitude")) is not None:
             a["lat"], a["lon"] = _num(tr.get("latitude")), _num(tr.get("longitude"))
@@ -190,22 +224,40 @@ def normalise_poscon(d: Any, spy: VatSpy) -> dict:
         cs = c.get("position") or c.get("callsign") or c.get("telephony") or ""
         kind = kind_from_callsign(cs)
         if kind:
-            atc.append(_place(cs, kind, c.get("vhfFreq") or c.get("frequency"), c.get("telephony"), spy))
+            a = _place(cs, kind, c.get("vhfFreq") or c.get("frequency"), None, spy)
+            a["since"] = c.get("login") or c.get("logon_time")
+            if c.get("telephony"):
+                a["info"] = [str(c["telephony"])]
+            atc.append(a)
     return {"pilots": pilots, "atc": atc}
 
 
-def _place(cs: str, kind: str, freq, name, spy: VatSpy) -> dict:
-    a = {"callsign": cs, "kind": kind, "freq": str(freq) if freq else None, "name": name,
-         "lat": None, "lon": None, "fir": None}
+def _lines(v) -> list:
+    """Controller info / ATIS text as a short list of lines."""
+    if isinstance(v, str):
+        v = v.splitlines()
+    return [str(x).strip()[:200] for x in (v or []) if str(x).strip()][:12] if isinstance(v, list) else []
+
+
+def _place(cs: str, kind: str, freq, controller, spy: VatSpy) -> dict:
+    """controller: the person's name where the network gives it; name: the facility (FIR, area or airport)."""
+    a = {"callsign": cs, "kind": kind, "freq": str(freq) if freq else None, "name": None,
+         "controller": controller or None, "lat": None, "lon": None, "fir": None, "since": None, "info": []}
     if kind in ("CTR", "FSS"):
         a["fir"] = spy.fir_for(cs)
+        if not a["fir"] and kind == "CTR":            # small control areas (e.g. Jersey) live in the TRACON data
+            a["fir"] = spy.tracon_for(cs)
         if a["fir"]:
             a["name"] = a["name"] or spy.fir_name.get(a["fir"])
     else:
+        if kind == "APP":
+            a["fir"] = spy.tracon_for(cs)
         icao = cs.upper().split("_")[0]
         ap = spy.airports.get(icao) or (spy.airports.get("K" + icao) if len(icao) == 3 else None)
         if ap:
             a["lat"], a["lon"], a["name"] = ap[0], ap[1], a["name"] or ap[2]
+        if a["fir"]:
+            a["name"] = a["name"] or spy.fir_name.get(a["fir"])
     return a
 
 
@@ -240,8 +292,13 @@ class Networks:
             if self._spy is None or (not self._spy.airports and not self._spy.boundaries):
                 dat = self._cached_file("VATSpy.dat", VATSPY_DAT)
                 geo = self._cached_file("Boundaries.geojson", VATSPY_GEOJSON)
+                tra = self._cached_file("TRACONBoundaries.geojson", TRACON_GEOJSON)
+                try:
+                    tracon = json.loads(tra) if tra else None
+                except ValueError:
+                    tracon = None
                 self._spy = VatSpy(dat.decode("utf-8", "replace") if dat else "",
-                                   json.loads(geo) if geo else None)
+                                   json.loads(geo) if geo else None, tracon)
             return self._spy
 
     def online(self, network: str) -> dict:

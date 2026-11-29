@@ -19,7 +19,8 @@ log = logging.getLogger(__name__)
 
 DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False,
                     "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": "",
-                    "theme": "auto", "map_style": "auto", "map_layers": "", "mapbox_token": ""}
+                    "theme": "auto", "map_style": "auto", "map_layers": "flare:pilots", "mapbox_token": "",
+                    "share_position": True, "callsign": "", "presence_key": ""}
 
 
 class Settings:
@@ -27,7 +28,11 @@ class Settings:
         self.path = Path(path)
         self.data = dict(DEFAULT_SETTINGS)
         try:
-            self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
+            if "share_position" not in saved:          # from before Flare live traffic: show Flare pilots
+                layers = [x for x in (saved.get("map_layers") or "").split(",") if x]
+                saved["map_layers"] = ",".join(["flare:pilots"] + layers)
+            self.data.update(saved)
         except Exception:
             pass
 
@@ -68,7 +73,7 @@ class AppContext:
             "version": __version__,
             "frozen": bool(getattr(sys, "frozen", False)),
             "update": dict(self.updater.state),
-            "settings": dict(self.settings.data),
+            "settings": {k: v for k, v in self.settings.data.items() if k != "presence_key"},
             "runways": len(self.detector.runways or []) if self.detector else 0,
             "runway_status": self.runway_status,
             "can_overlay": self.open_overlay is not None,

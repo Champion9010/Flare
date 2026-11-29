@@ -75,6 +75,9 @@ class Engine:
         from .livetrack import LiveTrack
         self.live = LiveTrack()
         self.networks = None            # Networks service (online traffic/ATC), set by the app
+        self.ground = None              # airport ground layout (OpenStreetMap), set by the app
+        self.presence = None            # Flare live traffic (other Flare pilots), set by the app
+        self.last_sample_wall = 0.0     # wall-clock time of the newest sample
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
 
@@ -91,6 +94,7 @@ class Engine:
             try:
                 for s in self.source:
                     self.last_sample = s
+                    self.last_sample_wall = time.time()
                     for ev, rep in self.detector.feed(s):
                         self._on_event(ev, rep)
                     for fl in self.flights.feed(s):
@@ -353,8 +357,20 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                                    "state": engine.detector.state,
                                    "trail": engine.live.snapshot(float(since) if since else None),
                                    "plan": (app.flight or {}).get("route_points") if app else None})
+            if path.startswith("/api/ground/"):
+                parts = path.split("/")[3:]
+                if engine.ground is None or len(parts) != 2 or not all(x.isdigit() for x in parts):
+                    return self._json({"error": "not found"}, 404)
+                try:
+                    return self._json(engine.ground.tile(int(parts[0]), int(parts[1])))
+                except ValueError:
+                    return self._json({"error": "bad tile"}, 400)
             if path.startswith("/api/net/"):
                 net = path.rsplit("/", 1)[1]
+                if net == "flare":
+                    if engine.presence is None:
+                        return self._json({"error": "not available"}, 404)
+                    return self._json(engine.presence.online())
                 if engine.networks is None:
                     return self._json({"error": "not available"}, 404)
                 try:
@@ -455,7 +471,9 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     changes = json.loads(body or b"{}")
                 except ValueError:
                     return self._json({"error": "bad json"}, 400)
-                app.settings.update(changes)
+                if isinstance(changes, dict):
+                    changes.pop("presence_key", None)      # the private live-map key is never set from outside
+                    app.settings.update(changes)
                 return self._json(app.info())
             if path == "/api/update/check":
                 app.check_update()

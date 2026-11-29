@@ -245,10 +245,29 @@ body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display
 .tour-dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0; }
 .tour-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
 .tour-dots i.on { background: var(--brand); }
-#map-view { display: none; grid-column: 1 / -1; padding: 0; position: relative; overflow: hidden; }
+#map-view { display: none; grid-column: 1 / -1; padding: 0; position: relative; overflow: hidden; isolation: isolate; z-index: 0; }
 body.view-map #map-view { display: block; }
 body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map #stats-view, body.view-map section.log { display: none; }
 #map { height: calc(100vh - 120px); min-height: 420px; background: var(--panel2); }
+.leaflet-interactive:focus, .leaflet-marker-icon:focus { outline: none; }
+.atc-card { display: none; position: absolute; right: 12px; bottom: 28px; z-index: 1000; width: 340px; max-height: 60%; overflow: auto;
+  background: rgba(15,15,16,.94); color: #f4f4f5; border: 1px solid #2e2e33; border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+.atc-card .atc-x { position: absolute; right: 10px; top: 10px; }
+.atc-one + .atc-one { border-top: 1px solid #2e2e33; margin-top: 12px; padding-top: 12px; }
+.atc-cs { font-size: 22px; font-weight: 700; text-align: center; letter-spacing: .5px; }
+.atc-who { text-align: center; color: #a1a1aa; font-size: 12px; margin-bottom: 10px; }
+.atc-stats { display: flex; gap: 10px; }
+.atc-stats div { flex: 1; }
+.atc-stats b { display: block; font-size: 16px; }
+.atc-stats small { color: #a1a1aa; font-size: 9px; text-transform: uppercase; letter-spacing: 1px; }
+.atc-info { margin-top: 10px; font-size: 12px; line-height: 1.45; word-break: break-word; }
+.leaflet-layer.tiles-dark { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.35); }
+.leaflet-layer.tiles-grey { filter: grayscale(.8) brightness(1.02); }
+.leaflet-tooltip.gnd-label { background: rgba(15,15,16,.82); color: #f4f4f5; border: 0; box-shadow: none; padding: 0 4px;
+  font-size: 10px; font-weight: 600; border-radius: 3px; }
+.leaflet-tooltip.gnd-label::before { display: none; }
+.leaflet-tooltip.gnd-label.twy { background: #d4a017; color: #111; }
+.leaflet-tooltip.gnd-label.stand { background: transparent; color: var(--text); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
 .map-panel { position: absolute; top: 12px; left: 12px; z-index: 500; width: 250px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 12px; padding: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.3); max-height: calc(100% - 100px); overflow-y: auto; }
 .map-panel.collapsed #map-panel-body { display: none; }
@@ -317,13 +336,16 @@ body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map 
   <section class="card" id="stats-view"></section>
   <section class="card" id="map-view">
     <div id="map"></div>
+    <div id="atc-card" class="atc-card"></div>
     <div class="map-panel" id="map-panel">
       <div class="flex"><b class="grow" id="map-title">Live map</b><button class="hbtn" id="map-collapse">–</button></div>
       <div id="map-panel-body">
         <div class="map-sub" id="map-sub">Waiting for the simulator…</div>
         <label class="mrow"><input type="checkbox" id="ml-follow" checked> Follow my aircraft</label>
         <label class="mrow"><input type="checkbox" id="ml-plan" checked> SimBrief route</label>
+        <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
         <div class="map-h">Online networks</div>
+        <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"> Flare pilots</label>
         <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="pilots"> VATSIM traffic</label>
         <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="atc"> VATSIM ATC</label>
         <label class="mrow"><input type="checkbox" data-net="ivao" data-what="pilots"> IVAO traffic</label>
@@ -464,6 +486,14 @@ body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map 
     <h3>Map</h3>
     <div class="row"><input type="text" id="mapbox-token" class="wiz-input" style="flex:1" placeholder="Mapbox access token (optional)"></div>
     <div class="msg" id="mapbox-msg">Flare's map uses Mapbox. You can use your own free Mapbox public token (starts with pk.) instead of the built-in one.</div>
+  </section>
+  <section>
+    <h3>Flare live map</h3>
+    <label class="row"><input type="checkbox" id="share-position"> Show me to other Flare pilots on the live map</label>
+    <div class="row"><input type="text" id="callsign" class="wiz-input" style="width:170px" maxlength="10" placeholder="Callsign"></div>
+    <div class="msg">While your simulator is connected, Flare shares your position, altitude, speed, callsign, aircraft type and planned
+      airports with other Flare users. Nothing else is sent, and you disappear from the map a minute after you stop flying.
+      Leave the callsign empty to use the one from your SimBrief plan.</div>
   </section>
   <section>
     <h3>Language</h3>
@@ -1228,6 +1258,8 @@ function renderApp(info) {
   $("lang-select").value = info.settings.language || "auto";
   $("sim-select").value = info.settings.simulator || "auto";
   if (document.activeElement !== $("mapbox-token")) $("mapbox-token").value = info.settings.mapbox_token || "";
+  $("share-position").checked = info.settings.share_position !== false;
+  if (document.activeElement !== $("callsign")) $("callsign").value = info.settings.callsign || "";
   const mi = info.map || {};
   $("mapbox-msg").textContent = t(mi.own_token ? (mi.mapbox_token ? "Using your own Mapbox token." : "That doesn't look like a Mapbox public token (it should start with pk.).")
     : mi.built_in ? "Using Flare's built-in Mapbox map. You can paste your own public token (starts with pk.) instead."
@@ -1276,6 +1308,8 @@ $("sb-user").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sb-f
 $("up-check").onclick = async () => renderApp(await post("/api/update/check"));
 $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
+$("share-position").onchange = async () => renderApp(await post("/api/settings", { share_position: $("share-position").checked }));
+$("callsign").onchange = async () => renderApp(await post("/api/settings", { callsign: $("callsign").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 10) }));
 $("mapbox-token").onchange = async () => { mapboxFailed = false; renderApp(await post("/api/settings", { mapbox_token: $("mapbox-token").value.trim() })); if (MAP.map) mapTiles(); };
 $("sim-select").onchange = async () => renderApp(await post("/api/settings", { simulator: $("sim-select").value }));
 $("xp-host").onchange = async () => renderApp(await post("/api/settings", { xplane_host: $("xp-host").value.trim() || "127.0.0.1" }));
@@ -1783,11 +1817,8 @@ const MAPBOX_ATTR = '<a href="https://www.mapbox.com/about/maps/" class="mbx-log
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> <a href="https://www.mapbox.com/map-feedback/" target="_blank"><b>Improve this map</b></a>';
 const MAPBOX_STYLES = { dark: "mapbox/dark-v11", light: "mapbox/light-v11", streets: "mapbox/streets-v12", satellite: "mapbox/satellite-streets-v12" };
 let mapboxFailed = false;
-const TILES = {
-  dark: ["https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'],
-  light: ["https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'],
-  osm: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'],
-};
+const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TILES = { dark: [OSM_TILES, OSM_ATTR, "tiles-dark"], light: [OSM_TILES, OSM_ATTR, "tiles-grey"], osm: [OSM_TILES, OSM_ATTR, ""] };
 function mapTiles() {
   const st = ((appInfo && appInfo.settings) || {}).map_style || "auto";
   let key = st === "auto" ? (isDark() ? "dark" : "light") : st;
@@ -1798,7 +1829,7 @@ function mapTiles() {
   if (token && !mapboxFailed && MAPBOX_STYLES[key]) {
     // Mapbox raster tiles (512px tiles, so zoomOffset -1)
     MAP.tiles = L.tileLayer(`https://api.mapbox.com/styles/v1/${MAPBOX_STYLES[key]}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
-      { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 19 }).addTo(MAP.map);
+      { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 20, noWrap: true }).addTo(MAP.map);
     let errors = 0, loaded = 0;
     MAP.tiles.on("tileload", () => loaded++);
     MAP.tiles.on("tileerror", () => {
@@ -1809,7 +1840,8 @@ function mapTiles() {
     });
   } else {
     if (key === "streets" || key === "satellite") key = isDark() ? "dark" : "light";
-    MAP.tiles = L.tileLayer(TILES[key][0], { attribution: TILES[key][1], maxZoom: 18, subdomains: "abcd", detectRetina: true }).addTo(MAP.map);
+    MAP.tiles = L.tileLayer(TILES[key][0], { attribution: TILES[key][1], maxZoom: 20, maxNativeZoom: 19, noWrap: true,
+      className: TILES[key][2] }).addTo(MAP.map);
   }
   MAP.tiles.bringToBack();
 }
@@ -1856,7 +1888,16 @@ function drawPlan(points) {
 async function openMap() {
   try { await loadLeaflet(); } catch (e) { $("map").innerHTML = `<div class="empty">${t("The map couldn't load.")}</div>`; return; }
   if (!MAP.map) {
-    MAP.map = L.map("map", { zoomControl: false, worldCopyJump: true }).setView([51.5, -0.1], 5);
+    // one world only: no repeated copies, and you can't zoom out past the point where it fills the window
+    MAP.map = L.map("map", { zoomControl: false, worldCopyJump: false, maxZoom: 20, maxBounds: [[-85, -180], [85, 180]],
+      maxBoundsViscosity: 1 }).setView([51.5, -0.1], 5);
+    MAP.map.on("resize", fitMinZoom);
+    MAP.map.on("click", () => clearAtcSel());
+    MAP.ground = L.layerGroup().addTo(MAP.map);
+    MAP.groundTiles = {};
+    MAP.map.on("moveend", drawGround);
+    $("ml-ground").checked = localStorage.getItem("flare.ground") !== "0";
+    $("ml-ground").onchange = () => { try { localStorage.setItem("flare.ground", $("ml-ground").checked ? "1" : "0"); } catch (e) {} drawGround(); };
     L.control.zoom({ position: "topright" }).addTo(MAP.map);
     mapTiles();
     MAP.trail = L.layerGroup().addTo(MAP.map);
@@ -1872,7 +1913,7 @@ async function openMap() {
     restoreLayers();
   }
   $("map-style").value = ((appInfo && appInfo.settings) || {}).map_style || "auto";
-  setTimeout(() => MAP.map.invalidateSize(), 50);
+  setTimeout(() => { MAP.map.invalidateSize(); fitMinZoom(); }, 50);
   pollNetworks(true);
   if (MAP.flight) showFlightOnMap(MAP.flight); else liveMode();
 }
@@ -1987,8 +2028,98 @@ async function openFlightMap(id) {
   const f = await (await fetch(`/api/flights/${id}`)).json();
   MAP.flight = f; showView("map");
 }
+function fitMinZoom() {
+  const w = MAP.map.getSize().x;
+  MAP.map.setMinZoom(Math.max(1, Math.ceil(Math.log2(Math.max(w, 256) / 256))));
+}
+// ---- airport ground layout (OpenStreetMap): taxiways, aprons, terminals, stands and gates
+const GROUND_MIN_ZOOM = 14;
+function tileXY(lat, lon, z) {
+  const n = 2 ** z, r = lat * Math.PI / 180;
+  return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)];
+}
+async function drawGround() {
+  if (!MAP.map) return;
+  const z = MAP.map.getZoom();
+  if (!$("ml-ground").checked || z < GROUND_MIN_ZOOM) { MAP.ground.clearLayers(); MAP.groundShown = null; return; }
+  const b = MAP.map.getBounds();
+  const [x0, y0] = tileXY(b.getNorth(), b.getWest(), 12), [x1, y1] = tileXY(b.getSouth(), b.getEast(), 12);
+  const keys = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) keys.push(`${x}/${y}`);
+  if (keys.length > 9) return;
+  await Promise.all(keys.filter((k) => !MAP.groundTiles[k]).map(async (k) => {
+    try { MAP.groundTiles[k] = await (await fetch(`/api/ground/${k}`)).json(); } catch (e) { MAP.groundTiles[k] = { error: "offline" }; }
+    if (MAP.groundTiles[k].error) setTimeout(() => { delete MAP.groundTiles[k]; }, 120000);
+  }));
+  const shown = keys.join(",") + "|" + (z >= 16) + "|" + isDark();
+  if (MAP.groundShown === shown) return;
+  MAP.groundShown = shown;
+  MAP.ground.clearLayers();
+  const dark = isDark(), labels = z >= 16;
+  const c = dark ? { apron: "#3f3f46", term: "#52525b", twy: "#d4a017", rwy: "#27272a", stand: "#ff7a00", gate: "#a1a1aa" }
+                 : { apron: "#d4d4d8", term: "#a1a1aa", twy: "#ca8a04", rwy: "#52525b", stand: "#ea580c", gate: "#52525b" };
+  for (const k of keys) {
+    const d = MAP.groundTiles[k];
+    if (!d || d.error || d.empty) continue;
+    for (const g of d.aprons || []) L.polygon(g, { stroke: false, fillColor: c.apron, fillOpacity: .55, interactive: false }).addTo(MAP.ground);
+    for (const g of d.terminals || []) L.polygon(g, { color: c.term, weight: 1, fillColor: c.term, fillOpacity: .8, interactive: false }).addTo(MAP.ground);
+    for (const [ref, g] of d.runways || []) L.polyline(g, { color: c.rwy, weight: Math.min(26, 2 ** (z - 13) * 1.4), opacity: .9, interactive: false }).addTo(MAP.ground);
+    for (const [ref, g] of d.taxiways || []) {
+      const line = L.polyline(g, { color: c.twy, weight: z >= 16 ? 2.5 : 1.5, opacity: .9 }).addTo(MAP.ground);
+      if (ref) {
+        line.bindTooltip(esc(ref), { sticky: true, className: "gnd-label" });
+        if (labels && g.length) L.marker(g[Math.floor(g.length / 2)], { icon: L.divIcon({ className: "", html: "" }), interactive: false })
+          .bindTooltip(esc(ref), { permanent: true, direction: "center", className: "gnd-label twy" }).addTo(MAP.ground);
+      }
+    }
+    for (const [ref, la, lo] of d.stands || []) {
+      const m = L.circleMarker([la, lo], { radius: z >= 17 ? 4 : 2.5, color: c.stand, weight: 1, fillColor: c.stand, fillOpacity: .9 }).addTo(MAP.ground);
+      if (ref) m.bindTooltip(esc(ref), labels ? { permanent: true, direction: "right", offset: [4, 0], className: "gnd-label stand" } : { className: "gnd-label" });
+    }
+    for (const [ref, la, lo] of d.gates || []) {
+      const m = L.circleMarker([la, lo], { radius: 3, color: c.gate, weight: 1.5, fillOpacity: 0 }).addTo(MAP.ground);
+      if (ref) m.bindTooltip(`${t("Gate")} ${esc(ref)}`, labels ? { permanent: true, direction: "left", offset: [-4, 0], className: "gnd-label" } : { className: "gnd-label" });
+    }
+  }
+}
+// ---- controller details: click a sector or an airport badge
+const FACILITY = { DEL: "Delivery", GND: "Ground", TWR: "Tower", APP: "Approach", CTR: "Centre", FSS: "Flight service", ATIS: "ATIS" };
+function onlineFor(since) {
+  const t0 = since ? Date.parse(since) : NaN;
+  if (isNaN(t0)) return "—";
+  const m = Math.max(0, Math.floor((Date.now() - t0) / 60000));
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+function selectAtc(key, layer, base, owners, net, refresh) {
+  clearAtcSel(refresh);
+  MAP.atcSel = { key, layer, base };
+  if (layer) {
+    layer.setStyle({ weight: 3, fillOpacity: .28, color: base.color === "#22c55e" ? "#4ade80" : "#ffb15c" });
+    layer.bringToFront();
+  }
+  const netName = { vatsim: "VATSIM", ivao: "IVAO", poscon: "POSCON" }[net] || net;
+  $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>` + owners.map((a) => `
+    <div class="atc-one">
+      <div class="atc-cs">${esc(a.callsign)}</div>
+      <div class="atc-who">${a.controller ? esc(a.controller) + " • " : ""}${netName}</div>
+      <div class="atc-stats">
+        <div><b>${t(FACILITY[a.kind] || a.kind)}</b><small>${t("Facility type")}</small></div>
+        <div><b>${esc(a.freq || "—")}</b><small>${t("Frequency")}</small></div>
+        <div><b>${onlineFor(a.since)}</b><small>${t("Time online")}</small></div>
+      </div>
+      ${a.name || (a.info || []).length ? `<div class="atc-info">${a.name ? `<b>${esc(a.name)}</b><br>` : ""}${(a.info || []).map(esc).join("<br>")}</div>` : ""}
+    </div>`).join("");
+  $("atc-card").style.display = "block";
+  $("atc-card").querySelector(".atc-x").onclick = () => clearAtcSel();
+}
+function clearAtcSel(keepCard) {
+  if (MAP.atcSel && MAP.atcSel.layer) { try { MAP.atcSel.layer.setStyle(MAP.atcSel.base); } catch (e) {} }
+  MAP.atcSel = null;
+  if (!keepCard) $("atc-card").style.display = "none";
+}
 // ---- online networks
-const NET_COLORS = { vatsim: "#e4e4e7", ivao: "#e4e4e7", poscon: "#e4e4e7" };
+const NET_COLORS = { flare: "#ff7a00", vatsim: "#e4e4e7", ivao: "#e4e4e7", poscon: "#e4e4e7" };
+const SIM_NAMES = { msfs: "MSFS", xplane: "X-Plane" };
 const ATC_COLORS = { DEL: "#71717a", GND: "#16a34a", TWR: "#dc2626", APP: "#d97706", ATIS: "#52525b" };
 async function pollNetworks(now) {
   clearTimeout(MAP.netTimer);
@@ -2003,13 +2134,14 @@ async function pollNetworks(now) {
     if (!w.pilots && !w.atc) continue;
     let d;
     try { d = await (await fetch(`/api/net/${net}`)).json(); } catch (e) { status.push(`${net.toUpperCase()}: ${t("offline")}`); continue; }
-    if (d.error) status.push(esc(d.error));
+    if (net === "flare") status.push(d.error ? esc(t(d.error)) : `Flare: ${d.pilots.length} ${t("pilots")} · ${t(d.sharing ? "you're visible" : "you're not sharing")}`);
+    else if (d.error) status.push(esc(d.error));
     else status.push(`${net.toUpperCase()}: ${d.pilots.length} ${t("pilots")}, ${d.atc.length} ATC`);
     if (w.pilots) {
       g.pilots.clearLayers();
       for (const p of d.pilots) {
         L.marker([p.lat, p.lon], { icon: planeIcon(p.hdg, NET_COLORS[net], 18), keyboard: false })
-          .bindTooltip(`<b>${esc(p.callsign)}</b> ${esc(p.type || "")}<br>${Math.round(p.alt).toLocaleString()} ft · ${Math.round(p.gs)} kt${p.dep || p.arr ? `<br>${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}`)
+          .bindTooltip(`<b>${esc(p.callsign)}</b> ${esc(p.type || "")}<br>${Math.round(p.alt).toLocaleString()} ft · ${Math.round(p.gs)} kt${p.dep || p.arr ? `<br>${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}${p.sim ? `<br><small>Flare · ${esc(SIM_NAMES[p.sim] || p.sim)}</small>` : ""}`)
           .addTo(g.pilots);
       }
     }
@@ -2018,20 +2150,28 @@ async function pollNetworks(now) {
       const fill = isDark() ? "#ededef" : "#18181b";
       for (const [fid, geom] of Object.entries(d.sectors || {})) {
         const owners = d.atc.filter((a) => a.fir === fid);
-        const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: { color: "#ff8a1f", weight: 1.2, fillColor: fill, fillOpacity: .06 } })
+        const tracon = fid.startsWith("T:");
+        const base = tracon ? { color: "#22c55e", weight: 1.2, fillColor: "#22c55e", fillOpacity: .08 }
+          : { color: "#ff8a1f", weight: 1.2, fillColor: fill, fillOpacity: .06 };
+        const selKey = net + "|" + fid;
+        const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: base })
           .bindTooltip(owners.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}${a.name ? "<br>" + esc(a.name) : ""}`).join("<br>"), { sticky: true })
+          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); selectAtc(selKey, layer, base, owners, net); })
           .addTo(g.atc);
+        if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
         const c = layer.getBounds().getCenter();
         L.marker(c, { icon: L.divIcon({ className: "", html: "" }), interactive: false })
           .bindTooltip(esc(owners[0].callsign), { permanent: true, direction: "center", className: "sector-label" }).addTo(g.atc);
       }
       const byAirport = {};
-      for (const a of d.atc) if (a.lat !== null && !a.fir) (byAirport[a.callsign.split("_")[0]] = byAirport[a.callsign.split("_")[0]] || []).push(a);
+      for (const a of d.atc) if (a.lat !== null && (!a.fir || a.kind === "APP")) (byAirport[a.callsign.split("_")[0]] = byAirport[a.callsign.split("_")[0]] || []).push(a);
       for (const list of Object.values(byAirport)) {
         const kinds = [...new Set(list.map((a) => a.kind))].sort((x, y) => ["DEL", "GND", "TWR", "APP", "ATIS"].indexOf(x) - ["DEL", "GND", "TWR", "APP", "ATIS"].indexOf(y));
         L.marker([list[0].lat, list[0].lon], { icon: L.divIcon({ className: "", iconSize: [kinds.length * 13, 12],
           html: `<div class="atc-icon">${kinds.map((k) => `<i style="background:${ATC_COLORS[k] || "#71717a"}">${k === "ATIS" ? "i" : k[0]}</i>`).join("")}</div>` }) })
-          .bindTooltip(list.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}`).join("<br>")).addTo(g.atc);
+          .bindTooltip(list.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}`).join("<br>"))
+          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); selectAtc(net + "|@" + list[0].callsign.split("_")[0], null, null, list, net); })
+          .addTo(g.atc);
       }
     }
   }
