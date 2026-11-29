@@ -347,6 +347,15 @@ body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display
     <div id="sb-flight"></div>
   </section>
   <section>
+    <h3>Simulator</h3>
+    <div class="row"><select id="sim-select" style="background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit">
+      <option value="auto">Detect automatically</option><option value="msfs">Microsoft Flight Simulator 2020 / 2024</option>
+      <option value="xplane">X-Plane 12 / 11</option></select>
+      <input type="text" id="xp-host" placeholder="X-Plane address" style="width:170px"></div>
+    <div class="msg">X-Plane needs no plugin: Flare reads it over the network (UDP port 49000). For X-Plane on another PC, enter its address.
+      Restart Flare after changing these.</div>
+  </section>
+  <section>
     <h3>Language</h3>
     <div class="row"><select id="lang-select" style="background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit">
       <option value="auto">Automatic (Windows language)</option><option value="en">English</option><option value="de">Deutsch</option>
@@ -1104,6 +1113,8 @@ function renderApp(info) {
   $("up-auto").checked = !!info.settings.auto_update;
   $("ac-profile").value = info.settings.aircraft_profile || "auto";
   $("lang-select").value = info.settings.language || "auto";
+  $("sim-select").value = info.settings.simulator || "auto";
+  if (document.activeElement !== $("xp-host")) $("xp-host").value = info.settings.xplane_host || "127.0.0.1";
   const canInstall = u.can_install && (u.status === "ready" || u.status === "available");
   $("up-install").style.display = canInstall ? "" : "none";
   $("up-install").textContent = u.status === "ready" ? "Restart to update" : "Download & restart";
@@ -1147,6 +1158,8 @@ $("sb-user").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sb-f
 $("up-check").onclick = async () => renderApp(await post("/api/update/check"));
 $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
+$("sim-select").onchange = async () => renderApp(await post("/api/settings", { simulator: $("sim-select").value }));
+$("xp-host").onchange = async () => renderApp(await post("/api/settings", { xplane_host: $("xp-host").value.trim() || "127.0.0.1" }));
 $("lang-select").onchange = async () => { await post("/api/settings", { language: $("lang-select").value }); location.reload(); };
 $("ac-profile").onchange = async () => renderApp(await post("/api/settings", { aircraft_profile: $("ac-profile").value }));
 $("rw-update").onclick = async () => renderApp(await post("/api/runways/update"));
@@ -1217,7 +1230,7 @@ function renderHome() {
   const panels = ((info.msfs_panel || {}).sims || []);
   const panelOk = panels.some((c) => c.installed);
   const ready = `<div class="tile"><h3>Ready check</h3><div class="checks">
-      <div><span>${connected || /demo/i.test(simStatus) ? "🟢" : "🟡"}</span><span>${esc(simStatus || "Waiting for MSFS…")}</span></div>
+      <div><span>${connected || /demo/i.test(simStatus) ? "🟢" : "🟡"}</span><span>${esc(simStatus || "Waiting for the simulator…")}</span></div>
       <div><span>${info.runways ? "🟢" : "🟡"}</span><span>${info.runways ? `${info.runways.toLocaleString()} runways loaded` : "Runway database not loaded"}</span></div>
       <div><span>${f ? "🟢" : "⚪"}</span><span>${f ? "SimBrief plan imported" : "No SimBrief plan (optional)"}</span></div>
       ${panels.length ? `<div><span>${panelOk ? "🟢" : "⚪"}</span><span>${panelOk ? "In-sim panel installed" : "In-sim panel not installed"}</span>

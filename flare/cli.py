@@ -63,11 +63,10 @@ def cmd_run(a: argparse.Namespace) -> int:
         source = DemoSource(speed=a.speed, runways=RunwayDB.load(BUNDLED_DEMO))
         db_path = a.db or HOME / "demo_logbook.db"
     else:
-        from .sources.simconnect import SimConnectSource
         runways_path = a.runways or DEFAULT_PATH
         runways = RunwayDB.load(runways_path)
         try:
-            source = SimConnectSource()
+            source = make_source(a.sim or settings.get("simulator"), a.xplane or settings.get("xplane_host"))
         except RuntimeError as e:
             _error_box(str(e))
             return 2
@@ -134,6 +133,27 @@ def cmd_run(a: argparse.Namespace) -> int:
     return 0
 
 
+def make_source(sim: str, xplane: str):
+    """MSFS (SimConnect), X-Plane (UDP), or both at once ("auto")."""
+    from .sources.xplane import XPlaneSource
+    host, _, port = (xplane or "127.0.0.1").partition(":")
+    xp = XPlaneSource(host or "127.0.0.1", int(port or 49000))
+    if sim == "xplane":
+        return xp
+    try:
+        from .sources.simconnect import SimConnectSource
+        msfs = SimConnectSource()
+    except RuntimeError as e:
+        if sim == "msfs":
+            raise
+        logging.getLogger("flare").info("MSFS not available (%s); listening for X-Plane only", e)
+        return xp
+    if sim == "msfs":
+        return msfs
+    from .sources.auto import AutoSource
+    return AutoSource([msfs, xp])
+
+
 def cmd_update_runways(a: argparse.Namespace) -> int:
     print("Downloading OurAirports runway data...")
     p = RunwayDB.download(a.runways or DEFAULT_PATH)
@@ -176,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
 
     r = sub.add_parser("run", help="connect to MSFS and open the app (default)")
     r.add_argument("--demo", action="store_true", help="synthetic flights, no simulator needed")
+    r.add_argument("--sim", choices=["auto", "msfs", "xplane"], help="which simulator to read (default: auto)")
+    r.add_argument("--xplane", metavar="HOST[:PORT]", help="X-Plane address (default 127.0.0.1:49000)")
     r.add_argument("--speed", type=float, default=1.0, help="demo playback speed")
     r.add_argument("--ui", choices=["auto", "window", "browser", "none"], default="auto",
                    help="desktop window (default), browser tab, or no UI")

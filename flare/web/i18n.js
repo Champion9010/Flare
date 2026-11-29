@@ -680,3 +680,13 @@ const STABLE_RX = /^Stable — (\d+) kt, (-?\d+) fpm, gear (down|UP), flaps (\d+
 I18N_RX.de.unshift([STABLE_RX, (m, a, b, g, f) => `Stabil — ${a} kt, ${b} fpm, Fahrwerk ${g === "down" ? "ausgefahren" : "EINGEFAHREN"}, Klappen ${f} %`]);
 I18N_RX.fr.unshift([STABLE_RX, (m, a, b, g, f) => `Stable — ${a} kt, ${b} fpm, train ${g === "down" ? "sorti" : "RENTRÉ"}, volets ${f} %`]);
 I18N_RX.es.unshift([STABLE_RX, (m, a, b, g, f) => `Estable — ${a} kt, ${b} fpm, tren ${g === "down" ? "abajo" : "ARRIBA"}, flaps ${f} %`]);
+
+Object.assign(I18N.de, { "Simulator": "Simulator", "X-Plane address": "X-Plane-Adresse", "Waiting for the simulator…": "Warte auf den Simulator…",
+  "Connected to X-Plane": "Mit X-Plane verbunden", "Waiting for X-Plane": "Warte auf X-Plane", "Waiting for MSFS or X-Plane": "Warte auf MSFS oder X-Plane",
+  "X-Plane needs no plugin: Flare reads it over the network (UDP port 49000). For X-Plane on another PC, enter its address. Restart Flare after changing these.": "X-Plane braucht kein Plugin: Flare liest es über das Netzwerk (UDP-Port 49000). Läuft X-Plane auf einem anderen PC, gib dessen Adresse ein. Starte Flare nach Änderungen neu." });
+Object.assign(I18N.fr, { "Simulator": "Simulateur", "X-Plane address": "Adresse X-Plane", "Waiting for the simulator…": "En attente du simulateur…",
+  "Connected to X-Plane": "Connecté à X-Plane", "Waiting for X-Plane": "En attente de X-Plane", "Waiting for MSFS or X-Plane": "En attente de MSFS ou X-Plane",
+  "X-Plane needs no plugin: Flare reads it over the network (UDP port 49000). For X-Plane on another PC, enter its address. Restart Flare after changing these.": "X-Plane ne nécessite aucun plugin : Flare le lit via le réseau (port UDP 49000). Si X-Plane tourne sur un autre PC, saisissez son adresse. Redémarrez Flare après modification." });
+Object.assign(I18N.es, { "Simulator": "Simulador", "X-Plane address": "Dirección de X-Plane", "Waiting for the simulator…": "Esperando al simulador…",
+  "Connected to X-Plane": "Conectado a X-Plane", "Waiting for X-Plane": "Esperando a X-Plane", "Waiting for MSFS or X-Plane": "Esperando a MSFS o X-Plane",
+  "X-Plane needs no plugin: Flare reads it over the network (UDP port 49000). For X-Plane on another PC, enter its address. Restart Flare after changing these.": "X-Plane no necesita plugin: Flare lo lee por la red (puerto UDP 49000). Si X-Plane está en otro PC, escribe su dirección. Reinicia Flare tras cambiarlo." });
