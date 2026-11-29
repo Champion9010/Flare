@@ -2,6 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.18.0] - 2026-11-29
+
+### Added
+- **Leaderboard.** Global rankings across all Flare pilots. Rank pilots by flight time, number of flights, distance, average landing score or smoothest landing, for today, this week, this month, this year or all time. There are also rankings for the busiest airports and the most-flown aircraft. The top three get gold, silver and bronze medals, and your own position and totals are pinned at the top.
+- **What counts.** Completed flights count automatically, including ones already in your logbook. Flights where you slewed or teleported don't count.
+- **Your name and opting out.** Choose the name shown on the leaderboard, or opt out completely, in Settings → Leaderboard.
+- **Flare Premium badge.** Premium members show a gold crown badge on the leaderboard and on the live map, ready for when Flare Premium launches.
+
 ## [0.17.3] - 2026-11-29
 
 ### Changed

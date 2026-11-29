@@ -76,7 +76,8 @@ class Engine:
         self.live = LiveTrack()
         self.networks = None            # Networks service (online traffic/ATC), set by the app
         self.ground = None              # airport ground layout (OpenStreetMap), set by the app
-        self.presence = None            # Flare live traffic (other Flare pilots), set by the app
+        self.presence = None
+        self.leaderboard = None         # Flare leaderboard (uploads flights, fetches rankings), set by the app            # Flare live traffic (other Flare pilots), set by the app
         self.last_sample_wall = 0.0     # wall-clock time of the newest sample
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
@@ -122,6 +123,8 @@ class Engine:
             log.exception("Couldn't save flight")
             return
         self.hub.publish("flight", {k: v for k, v in rep.items() if k != "track"})
+        if self.leaderboard is not None:
+            self.leaderboard.kick()
         log.info("Flight #%s logged: %s -> %s, %s min block, grade %s", rep["id"], rep.get("origin"),
                  rep.get("destination"), rep["times"]["block_min"], rep["score"]["grade"])
 
@@ -357,6 +360,18 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                                    "state": engine.detector.state,
                                    "trail": engine.live.snapshot(float(since) if since else None),
                                    "plan": (app.flight or {}).get("route_points") if app else None})
+            if path in ("/api/leaderboard", "/api/leaderboard/me"):
+                if engine.leaderboard is None:
+                    return self._json({"error": "not available", "rows": []}, 404)
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
+                period, sort = q.get("period", "month"), q.get("sort", "time")
+                if path.endswith("/me"):
+                    return self._json(engine.leaderboard.me(period, sort))
+                try:
+                    limit, offset = int(q.get("limit", 25)), int(q.get("offset", 0))
+                except ValueError:
+                    return self._json({"error": "bad paging"}, 400)
+                return self._json(engine.leaderboard.board(q.get("board", "users"), period, sort, limit, offset))
             if path.startswith("/api/ground/"):
                 parts = path.split("/")[3:]
                 if engine.ground is None or len(parts) != 2 or not all(x.isdigit() for x in parts):
@@ -472,7 +487,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 except ValueError:
                     return self._json({"error": "bad json"}, 400)
                 if isinstance(changes, dict):
-                    changes.pop("presence_key", None)      # the private live-map key is never set from outside
+                    for k in ("presence_key", "lb_synced", "lb_profile_sent"):   # internal: never set from outside
+                        changes.pop(k, None)
                     app.settings.update(changes)
                 return self._json(app.info())
             if path == "/api/update/check":

@@ -20,7 +20,8 @@ log = logging.getLogger(__name__)
 DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False,
                     "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": "",
                     "theme": "auto", "map_style": "auto", "map_layers": "flare:pilots", "mapbox_token": "",
-                    "share_position": True, "callsign": "", "presence_key": "", "friends": ""}
+                    "share_position": True, "callsign": "", "presence_key": "", "friends": "",
+                    "leaderboard": True, "pilot_name": "", "lb_synced": 0, "lb_profile_sent": ""}
 
 
 class Settings:
@@ -73,7 +74,8 @@ class AppContext:
             "version": __version__,
             "frozen": bool(getattr(sys, "frozen", False)),
             "update": dict(self.updater.state),
-            "settings": {k: v for k, v in self.settings.data.items() if k != "presence_key"},
+            "settings": {k: v for k, v in self.settings.data.items()
+                         if k not in ("presence_key", "lb_synced", "lb_profile_sent")},
             "runways": len(self.detector.runways or []) if self.detector else 0,
             "runway_status": self.runway_status,
             "can_overlay": self.open_overlay is not None,

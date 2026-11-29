@@ -211,6 +211,39 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 .rp-ctl input[type=range] { flex: 1; accent-color: var(--brand); }
 .rp-ctl select { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 8px; font: inherit; }
 #stats-view { display: none; grid-column: 1 / -1; padding: 24px; }
+#lb-view { display: none; grid-column: 1 / -1; padding: 24px; max-width: 900px; width: 100%; justify-self: center; }
+body.view-lb #lb-view { display: block; }
+body.view-lb #home, body.view-lb .rview, body.view-lb #badges, body.view-lb #stats-view { display: none; }
+.lb-head { text-align: center; margin-bottom: 16px; }
+.lb-tabs { display: flex; gap: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+.lb-tabs button { flex: 1; background: none; border: 0; color: var(--muted); font: inherit; font-weight: 700; font-size: 12px;
+  letter-spacing: .06em; text-transform: uppercase; padding: 9px; border-radius: 7px; cursor: pointer; }
+.lb-tabs button.on { background: var(--brand); color: #fff; }
+.lb-filters { display: flex; gap: 12px; margin: 14px 0; flex-wrap: wrap; }
+.lb-filters label { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 150px; }
+.lb-filters span { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.lb-filters select { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 9px 10px; font: inherit; }
+.lb-list { display: grid; gap: 6px; }
+.lb-row { display: flex; align-items: center; gap: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 0 0 0 12px; min-height: 52px; overflow: hidden; }
+.lb-row.top1 { border-left: 3px solid #e6b422; } .lb-row.top2 { border-left: 3px solid #a8a8b3; } .lb-row.top3 { border-left: 3px solid #d0763a; }
+.lb-row.me { outline: 2px solid var(--brand); }
+.lb-rank { width: 30px; text-align: center; font-weight: 800; flex: none; }
+.lb-av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; flex: none; }
+.lb-name { flex: 1; min-width: 0; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.lb-name small { display: block; color: var(--muted); font-weight: 400; font-size: 11px; }
+.lb-name .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-val { align-self: stretch; display: grid; place-items: center; min-width: 120px; padding: 0 14px; font-weight: 800;
+  background: var(--panel); border-left: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.lb-pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 14px; }
+.lb-me { display: flex; gap: 14px; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 14px; margin-bottom: 12px; flex-wrap: wrap; }
+.lb-me .big { font-size: 26px; font-weight: 800; }
+.lb-me .stats { display: flex; gap: 18px; margin-left: auto; flex-wrap: wrap; }
+.lb-me .stats b { display: block; font-size: 15px; }
+.lb-me .stats small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+.lb-empty { text-align: center; color: var(--muted); padding: 30px; }
+.prem { display: inline-flex; vertical-align: middle; flex: none; }
 body.view-stats #stats-view { display: block; }
 body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display: none; }
 .metar { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--panel2); border-radius: 8px; padding: 8px 10px;
@@ -326,6 +359,7 @@ body.view-map { overflow: hidden; }
   <button class="hbtn" id="btn-home">⌂ Home</button>
   <button class="hbtn" id="btn-badges">🏆 Badges</button>
   <button class="hbtn" id="btn-stats">📈 Stats</button>
+  <button class="hbtn" id="btn-lb">🏅 Leaderboard</button>
   <button class="hbtn" id="btn-map">🗺 Map</button>
   <span id="status" class="pill">Connecting…</span>
   <span id="phase" class="pill">—</span>
@@ -349,6 +383,24 @@ body.view-map { overflow: hidden; }
   <section class="card" id="home"></section>
   <section class="card" id="badges"></section>
   <section class="card" id="stats-view"></section>
+  <section class="card" id="lb-view">
+    <div class="lb-head"><div class="hello">Leaderboard</div>
+      <div class="muted">Rankings across Flare pilots, airports and aircraft.</div></div>
+    <div class="lb-tabs" id="lb-tabs">
+      <button data-board="users" class="on">Pilots</button><button data-board="airports">Airports</button><button data-board="aircraft">Aircraft</button></div>
+    <div class="lb-filters">
+      <label><span>Time period</span><select id="lb-period">
+        <option value="today">Today</option><option value="week">This week</option><option value="month" selected>This month</option>
+        <option value="year">This year</option><option value="all">All time</option></select></label>
+      <label id="lb-sort-wrap"><span>Sort by</span><select id="lb-sort">
+        <option value="time">Flight time</option><option value="flights">Flights</option><option value="distance">Distance</option>
+        <option value="score">Landing score (average)</option><option value="smooth">Smoothest landing</option></select></label>
+      <label><span>Per page</span><select id="lb-limit"><option>25</option><option>50</option><option>100</option></select></label>
+    </div>
+    <div id="lb-me"></div>
+    <div id="lb-list" class="lb-list"></div>
+    <div class="lb-pager"><button class="btn" id="lb-prev">‹ Previous</button><span id="lb-page"></span><button class="btn" id="lb-next">Next ›</button></div>
+  </section>
   <section class="card" id="map-view">
     <div id="map"></div>
     <div id="atc-card" class="atc-card"></div>
@@ -512,6 +564,12 @@ body.view-map { overflow: hidden; }
       Leave the callsign empty to use the one from your SimBrief plan.</div>
     <div class="row" style="margin-top:10px"><span>Your Flare ID:</span> <b id="my-fid">—</b>
       <button class="btn" id="copy-fid" style="padding:2px 8px">Copy</button></div>
+    <h3 style="margin-top:14px">Leaderboard</h3>
+    <label class="row"><input type="checkbox" id="lb-on"> Show my flights on the Flare leaderboard</label>
+    <div class="row"><input type="text" id="pilot-name" class="wiz-input" style="width:220px" maxlength="20" placeholder="Pilot name (shown on the leaderboard)">
+      <span id="prem-status"></span></div>
+    <div class="msg">Completed flights (block time, distance, landing score and touchdown rate, aircraft and airports) count towards
+      the rankings. Flights where you slewed or teleported don't count. Turning this off hides you from every board.</div>
     <h3 style="margin-top:14px">Friends</h3>
     <div class="row"><input type="text" id="friend-add" class="wiz-input" style="width:200px" inputmode="numeric" placeholder="Flare ID or VATSIM/IVAO CID">
       <button class="btn" id="friend-add-btn">Add friend</button></div>
@@ -1284,6 +1342,8 @@ function renderApp(info) {
   if (document.activeElement !== $("mapbox-token")) $("mapbox-token").value = info.settings.mapbox_token || "";
   $("share-position").checked = info.settings.share_position !== false;
   $("my-fid").textContent = info.flare_id || "—";
+  $("lb-on").checked = info.settings.leaderboard !== false;
+  if (document.activeElement !== $("pilot-name")) $("pilot-name").value = info.settings.pilot_name || "";
   const fl = [...friendSet()];
   $("friend-list").innerHTML = fl.length ? fl.map((f) => `<span class="friend-chip">★ ${esc(f)} <button data-unfriend="${esc(f)}" title="Remove">✕</button></span>`).join("")
     : `<span class="msg">${t("No friends added yet.")}</span>`;
@@ -1337,6 +1397,8 @@ $("sb-user").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sb-f
 $("up-check").onclick = async () => renderApp(await post("/api/update/check"));
 $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
+$("lb-on").onchange = async () => renderApp(await post("/api/settings", { leaderboard: $("lb-on").checked }));
+$("pilot-name").onchange = async () => renderApp(await post("/api/settings", { pilot_name: $("pilot-name").value.trim().replace(/\s+/g, " ").slice(0, 20) }));
 $("friend-add-btn").onclick = () => {
   const v = $("friend-add").value.replace(/[^0-9]/g, "");
   if (v.length >= 4) { $("friend-add").value = ""; setFriend(v, true); }
@@ -1360,6 +1422,8 @@ function showView(v) {
   document.body.classList.toggle("view-badges", v === "badges");
   document.body.classList.toggle("view-stats", v === "stats");
   document.body.classList.toggle("view-map", v === "map");
+  document.body.classList.toggle("view-lb", v === "lb");
+  if (v === "lb") { renderLeaderboard(); window.scrollTo(0, 0); return; }
   if (v === "map") { openMap(); return; }
   if (v === "report") requestAnimationFrame(drawCharts);
   else if (v === "badges") renderBadges();
@@ -1374,6 +1438,7 @@ async function openLanding(id) {
 }
 $("btn-home").onclick = () => showView("home");
 $("btn-stats").onclick = () => showView("stats");
+$("btn-lb").onclick = () => showView("lb");
 $("btn-map").onclick = () => { MAP.flight = null; showView("map"); };
 $("btn-badges").onclick = async () => { await loadBadges(); showView("badges"); };
 $("brand").onclick = () => showView("home");
@@ -2253,7 +2318,7 @@ function clickTraffic(ev) {
   return !!p;
 }
 function pilotTip(p) {
-  return `<b>${esc(p.callsign)}</b> ${esc(p.type || "")}${p.friend ? " ★" : ""}<br>${Math.round(p.alt || 0).toLocaleString()} ft · ${Math.round(p.gs || 0)} kt` +
+  return `<b>${esc(p.callsign)}</b>${p.premium ? " " + premiumBadge(14) : ""} ${esc(p.type || "")}${p.friend ? " ★" : ""}<br>${Math.round(p.alt || 0).toLocaleString()} ft · ${Math.round(p.gs || 0)} kt` +
     `${p.dep || p.arr ? `<br>${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}<br><small>${NET_NAMES[p.net] || p.net}${p.sim ? " · " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</small>`;
 }
 function showPilot(p) {
@@ -2262,7 +2327,7 @@ function showPilot(p) {
   const idLabel = p.net === "flare" ? t("Flare ID") : "CID";
   $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>
     <div class="atc-one">
-      <div class="atc-cs" style="color:${p.color}">${esc(p.callsign)}</div>
+      <div class="atc-cs" style="color:${p.color}">${esc(p.callsign)} ${p.premium ? premiumBadge(20) : ""}</div>
       <div class="atc-who">${p.name ? esc(p.name) + " • " : ""}${NET_NAMES[p.net] || p.net}${p.sim ? " • " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</div>
       <div class="atc-stats">
         <div><b>${Math.round(p.alt || 0).toLocaleString()}</b><small>${t("Altitude")} ft</small></div>
@@ -2350,6 +2415,85 @@ async function pollNetworks() {
   $("net-status").innerHTML = status.join("<br>");
   if (nets.length) MAP.netTimer = setTimeout(pollNetworks, 30000);
 }
+
+// ------------------------------------------------------------------ premium badge
+// Shown next to Flare Premium members (set on the Flare live service).
+function premiumBadge(size = 18) {
+  return `<span class="prem" title="${t("Flare Premium")}"><svg width="${size}" height="${size}" viewBox="0 0 24 24">
+    <path d="M12 1.5l9.1 5.25v10.5L12 22.5l-9.1-5.25V6.75z" fill="#e6b422" stroke="#8a6a0a" stroke-width="1"/>
+    <path d="M6.8 15.6l-1-6.3 3.6 2.6L12 7.2l2.6 4.7 3.6-2.6-1 6.3z" fill="#fff8dc"/>
+    <rect x="6.8" y="16.3" width="10.4" height="1.6" rx=".5" fill="#fff8dc"/></svg></span>`;
+}
+function medal(rank) {
+  const c = { 1: ["#e6b422", "#8a6a0a"], 2: ["#b8b8c2", "#5c5c66"], 3: ["#d0763a", "#7a3e14"] }[rank];
+  return `<svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 1.5l9.1 5.25v10.5L12 22.5l-9.1-5.25V6.75z" fill="${c[0]}" stroke="${c[1]}"/>
+    <path d="M12 6.5l4.8 2.8v5.4L12 17.5l-4.8-2.8V9.3z" fill="rgba(255,255,255,.28)"/></svg>`;
+}
+
+// ------------------------------------------------------------------ leaderboard
+const LB = { board: "users", offset: 0 };
+function fmtMin(m) { m = Math.round(m || 0); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; }
+function lbValue(sort, r) {
+  if (sort === "time") return fmtMin(r.value);
+  if (sort === "distance") return `${Math.round(r.value).toLocaleString()} nm`;
+  if (sort === "smooth") return `-${Math.round(r.value)} fpm`;
+  if (sort === "score") return `${Math.round(r.value)}`;
+  return `${r.value.toLocaleString()}`;
+}
+function avatar(name, seed) {
+  const hue = Math.round(((Number(seed) || [...String(name)].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) * 137.508) % 360);
+  const ini = String(name || "?").replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "✈";
+  return `<div class="lb-av" style="background:hsl(${hue} 32% 38%)">${esc(ini)}</div>`;
+}
+function pilotName(r) { return r.name || `${t("Flare pilot")} ${r.fid}`; }
+async function renderLeaderboard() {
+  const period = $("lb-period").value, sort = $("lb-sort").value, limit = Number($("lb-limit").value);
+  $("lb-sort-wrap").style.display = LB.board === "users" ? "" : "none";
+  document.querySelectorAll("#lb-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.board === LB.board));
+  $("lb-list").innerHTML = `<div class="lb-empty">${t("Loading…")}</div>`;
+  const q = `board=${LB.board}&period=${period}&sort=${sort}&limit=${limit}&offset=${LB.offset}`;
+  let d, me = null;
+  try {
+    [d, me] = await Promise.all([fetch(`/api/leaderboard?${q}`).then((r) => r.json()),
+      LB.board === "users" ? fetch(`/api/leaderboard/me?period=${period}&sort=${sort}`).then((r) => r.json()).catch(() => null) : null]);
+  } catch (e) { d = { error: "Leaderboard unreachable", rows: [] }; }
+  const myFid = appInfo && appInfo.flare_id, friends = friendSet();
+  if (me && !me.error) {
+    $("lb-me").innerHTML = `<div class="lb-me">${avatar(pilotName(me), me.fid)}
+      <div><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em">${t("Your position")}</div>
+        <div class="big">${me.opted_out ? "—" : me.rank ? "#" + me.rank : "—"}</div></div>
+      <div><b>${esc(pilotName(me))}</b> ${me.premium ? premiumBadge(16) : ""}
+        <div class="muted" style="font-size:12px">${me.opted_out ? t("You're hidden from the leaderboard (Settings → Leaderboard).")
+          : me.name ? `${t("Flare ID")} ${me.fid}` : t("Set your pilot name in Settings → Leaderboard.")}</div></div>
+      <div class="stats"><div><b>${fmtMin(me.totals.minutes)}</b><small>${t("Flight time")}</small></div>
+        <div><b>${me.totals.flights}</b><small>${t("Flights")}</small></div>
+        <div><b>${me.totals.distance_nm.toLocaleString()} nm</b><small>${t("Distance")}</small></div>
+        <div><b>${me.totals.score ?? "—"}</b><small>${t("Avg landing")}</small></div></div></div>`;
+  } else $("lb-me").innerHTML = "";
+  if (d.error && !(d.rows || []).length) { $("lb-list").innerHTML = `<div class="lb-empty">${esc(t(d.error))}</div>`; }
+  else if (!(d.rows || []).length) { $("lb-list").innerHTML = `<div class="lb-empty">${t("No flights in this period yet — be the first!")}</div>`; }
+  else $("lb-list").innerHTML = d.rows.map((r) => {
+    const top = r.rank <= 3 ? ` top${r.rank}` : "";
+    const rank = r.rank <= 3 ? medal(r.rank) : r.rank;
+    if (LB.board === "users") {
+      const mine = myFid && r.fid === myFid, fr = friends.has(String(r.fid));
+      return `<div class="lb-row${top}${mine ? " me" : ""}"><div class="lb-rank">${rank}</div>${avatar(pilotName(r), r.fid)}
+        <div class="lb-name"><span class="nm">${esc(pilotName(r))}</span>${r.premium ? premiumBadge() : ""}${fr ? '<span style="color:#22c55e">★</span>' : ""}
+          ${mine ? `<small>(${t("you")})</small>` : ""}</div>
+        <div class="lb-val">${lbValue(sort, r)}</div></div>`;
+    }
+    const sub = LB.board === "aircraft" ? `<small>${fmtMin(r.minutes)}</small>` : "";
+    return `<div class="lb-row${top}"><div class="lb-rank">${rank}</div><div class="lb-name"><div><span class="nm">${esc(r.name)}</span>${sub}</div></div>
+      <div class="lb-val">${r.value.toLocaleString()} ${t(r.value === 1 ? "flight" : "flights")}</div></div>`;
+  }).join("");
+  const n = (d.rows || []).length;
+  $("lb-prev").disabled = LB.offset === 0; $("lb-next").disabled = n < limit;
+  $("lb-page").textContent = n ? `${LB.offset + 1}–${LB.offset + n}` : "";
+}
+document.querySelectorAll("#lb-tabs button").forEach((b) => b.onclick = () => { LB.board = b.dataset.board; LB.offset = 0; renderLeaderboard(); });
+["lb-period", "lb-sort", "lb-limit"].forEach((id) => $(id).onchange = () => { LB.offset = 0; renderLeaderboard(); });
+$("lb-prev").onclick = () => { LB.offset = Math.max(0, LB.offset - Number($("lb-limit").value)); renderLeaderboard(); };
+$("lb-next").onclick = () => { LB.offset += Number($("lb-limit").value); renderLeaderboard(); };
 
 // ------------------------------------------------------------------ changelog / what's new
 function mdInline(s) {

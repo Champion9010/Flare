@@ -106,6 +106,9 @@ def cmd_run(a: argparse.Namespace) -> int:
         return 3
     engine.start()
     engine.presence.start()
+    from .leaderboard import Leaderboard
+    engine.leaderboard = Leaderboard(settings, logbook, key=engine.presence.key, enabled=not a.demo)
+    engine.leaderboard.start()
     threading.Thread(target=srv.serve_forever, daemon=True, name="flare-http").start()
 
     if runways_path is not None and not len(runways):
