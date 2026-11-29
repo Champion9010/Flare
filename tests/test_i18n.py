@@ -22,13 +22,19 @@ def tip_ids():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
-def test_every_tip_and_badge_is_translated():
+def run_node(tmp_path, script: str) -> str:
+    # via a file: Windows limits command lines to ~32k characters
+    f = tmp_path / "check.js"
+    f.write_text("global.navigator={language:'en'};global.document={documentElement:{}};" + script, encoding="utf-8")
+    return subprocess.run(["node", str(f)], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+
+
+def test_every_tip_and_badge_is_translated(tmp_path):
     script = I18N.read_text(encoding="utf-8") + """
 ;console.log(JSON.stringify({tips: Object.fromEntries(Object.entries(I18N_TIPS).map(([k, v]) => [k, Object.keys(v)])),
   badges: Object.fromEntries(Object.entries(I18N_BADGES).map(([k, v]) => [k, Object.keys(v)])),
   langs: Object.keys(FLARE_LANGS)}));"""
-    out = subprocess.run(["node", "-e", "global.navigator={language:'en'};global.document={documentElement:{}};" + script],
-                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    out = run_node(tmp_path, script)
     data = json.loads(out)
     assert data["langs"] == ["en", "de", "fr", "es"]
     ids = tip_ids()
@@ -39,7 +45,7 @@ def test_every_tip_and_badge_is_translated():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
-def test_templates_fill_all_placeholders():
+def test_templates_fill_all_placeholders(tmp_path):
     script = I18N.read_text(encoding="utf-8") + """
 ;const bad = [];
 for (const [lang, tips] of Object.entries(I18N_TIPS)) for (const [id, tpl] of Object.entries(tips)) {
@@ -49,6 +55,5 @@ for (const [lang, tips] of Object.entries(I18N_TIPS)) for (const [id, tpl] of Ob
   if (/\\{\\w+\\}/.test(out)) bad.push(lang + ":" + id);
 }
 console.log(JSON.stringify(bad));"""
-    out = subprocess.run(["node", "-e", "global.navigator={language:'en'};global.document={documentElement:{}};" + script],
-                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    out = run_node(tmp_path, script)
     assert json.loads(out) == []
