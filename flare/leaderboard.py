@@ -23,6 +23,11 @@ BATCH = 50
 CACHE_S = 60
 
 
+def flight_uid(row_id: int, rep: dict) -> str:
+    """Stable id for a logged flight, kept when it's restored from the cloud onto another PC."""
+    return rep.get("cloud_uid") or f"{row_id}:{rep.get('created_at', '')}"
+
+
 def flight_entry(row_id: int, rep: dict) -> Optional[dict]:
     """What gets uploaded for one logged flight, or None if it doesn't count."""
     if rep.get("slewed") or not rep.get("landing_id"):
@@ -37,7 +42,7 @@ def flight_entry(row_id: int, rep: dict) -> Optional[dict]:
     except ValueError:
         ended = None
     plan = rep.get("flight") or {}
-    return {"uid": f"{row_id}:{rep.get('created_at', '')}", "ended": ended, "block_min": block,
+    return {"uid": flight_uid(row_id, rep), "ended": ended, "block_min": block,
             "distance_nm": dist.get("flown_nm") or dist.get("great_circle_nm") or 0,
             "score": rep.get("landing_score"), "fpm": rep.get("landing_vs_fpm"),
             "type": (plan.get("aircraft") if plan.get("route_matches", True) else "") or rep.get("aircraft") or "",

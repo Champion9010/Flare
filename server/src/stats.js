@@ -36,7 +36,8 @@ export function cleanName(v) {
 }
 
 export function isPremium(u, now = Date.now()) {
-  return !!(u && u.premium && (!u.premium_until || u.premium_until > now));
+  if (!u) return false;
+  return !!((u.premium && (!u.premium_until || u.premium_until > now)) || (u.paid_until && u.paid_until > now));
 }
 
 /** Create or update a user's profile; only writes when something changed. */
@@ -116,10 +117,12 @@ export function board(sql, { board: kind = "users", period = "month", sort = "ti
   }
   const q = userQuery(sort);
   const rows = sql.exec(`SELECT f.fid AS fid, u.name AS name, u.premium AS premium, u.premium_until AS premium_until,
+      u.paid_until AS paid_until, u.color AS color,
       ${q.expr} AS value, COUNT(*) AS flights FROM flights f JOIN users u USING (fid)
       WHERE f.ended >= ? AND u.hidden = 0 ${q.where} GROUP BY f.fid ${q.having}
       ORDER BY value ${q.dir}, flights DESC LIMIT ? OFFSET ?`, since, limit, offset).toArray();
   return { rows: rows.map((r, i) => ({ rank: offset + i + 1, fid: r.fid, name: r.name || "", premium: isPremium(r, now),
+    color: isPremium(r, now) ? r.color || null : null,
     value: Math.round(r.value * 10) / 10, flights: r.flights })) };
 }
 
@@ -152,6 +155,6 @@ export function setPremium(sql, fid, premium, until = 0, now = Date.now()) {
 
 /** fid -> premium, for showing the badge on the live map. */
 export function premiumSet(sql, now = Date.now()) {
-  return new Set(sql.exec("SELECT fid, premium, premium_until FROM users WHERE premium = 1").toArray()
+  return new Set(sql.exec("SELECT fid, premium, premium_until, paid_until FROM users WHERE premium = 1 OR paid_until > ?", now).toArray()
     .filter((u) => isPremium(u, now)).map((u) => u.fid));
 }

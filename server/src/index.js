@@ -10,10 +10,19 @@
 //   POST   /v1/me           {key, period, sort}             -> own totals, rank, premium
 //   GET    /v1/leaderboard?board=users|airports|aircraft&period=&sort=&limit=&offset=
 //   POST   /v1/admin/premium  {fid, premium, until}  (Authorization: Bearer <ADMIN_TOKEN secret>)
+//   POST   /v1/billing/lemonsqueezy     Lemon Squeezy webhook (X-Signature, LS_WEBHOOK_SECRET)
+//   POST   /v1/premium/status {key}      premium state, checkout links, profile, party
+//   POST   /v1/premium/activate {key, licence}   /v1/premium/deactivate {key, licence, instance}
+//   POST   /v1/premium/style {key, color, bio, home, public}        (premium)
+//   POST   /v1/cloud/put {key, flights} · /v1/cloud/list {key, offset}  (premium)
+//   POST   /v1/party {key, action: create|join|leave, code?, name?}  (create: premium)
+//   GET    /p/<flare id>  ·  /v1/pilot/<flare id>   public profile + live tracking (premium, opt-in)
 //   GET    /v1/health
 // Keys never leave the service: pilots are identified by a one-way hash and an 8-digit Flare ID.
-import { Board, clean, flareId, publicId } from "./presence.js";
+import { Board, clean } from "./presence.js";
 import * as stats from "./stats.js";
+import * as premium from "./premium.js";
+import { profilePage } from "./pages.js";
 
 const HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, DELETE",
@@ -34,22 +43,30 @@ export class Presence {
     this.board = new Board();
     this.sql = state.storage.sql;
     stats.migrate(this.sql);
+    premium.migrate(this.sql);
     this._premium = null;
+    this._parties = null;
     this._premiumAt = 0;
     this._boardCache = new Map();
   }
 
   premium() {
-    if (!this._premium || Date.now() - this._premiumAt > 300_000) {
-      this._premium = stats.premiumSet(this.sql);
+    if (!this._premium || Date.now() - this._premiumAt > 120_000) {
+      this._premium = premium.premiumStyles(this.sql);
+      this._parties = premium.partyMap(this.sql);
       this._premiumAt = Date.now();
     }
     return this._premium;
   }
 
+  dirty() { this._premium = null; this._boardCache.clear(); }
+
   traffic() {
-    const prem = this.premium();
-    return this.board.snapshot().map((p) => (prem.has(p.fid) ? { ...p, premium: true } : p));
+    const prem = this.premium(), parties = this._parties;
+    return this.board.snapshot().map((p) => {
+      const st = prem.get(p.fid), party = parties.get(p.fid);
+      return st || party ? { ...p, ...(st ? { premium: true, color: st.color } : {}), ...(party ? { party } : {}) } : p;
+    });
   }
 
   async body(request) {
@@ -64,6 +81,36 @@ export class Presence {
     const ip = request.headers.get("CF-Connecting-IP") || "local";
 
     if (path === "/v1/traffic" && method === "GET") return json({ pilots: this.traffic() });
+
+    // public profile + live tracking (premium pilots who switched it on)
+    const pm = path.match(/^\/(p|v1\/pilot)\/(\d{8})$/);
+    if (pm && method === "GET") {
+      const fid = Number(pm[2]), u = premium.user(this.sql, fid);
+      const visible = u && u.public && !u.hidden && premium.isPremium(u);
+      if (pm[1] === "p") return new Response(profilePage(visible ? fid : null), { status: visible ? 200 : 404,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      if (!visible) return json({ error: "not found" }, 404);
+      const live = this.traffic().find((x) => x.fid === fid) || null;
+      const month = stats.me(this.sql, fid, { period: "month", sort: "time" }), all = stats.me(this.sql, fid, { period: "all", sort: "time" });
+      const recent = this.sql.exec(`SELECT ended, block_min, distance_nm, score, fpm, type, dep, arr FROM flights WHERE fid = ?
+        ORDER BY ended DESC LIMIT 10`, fid).toArray();
+      return json({ fid, name: u.name || "", color: u.color || null, bio: u.bio || "", home: u.home || "", premium: true,
+        live: live && { lat: live.lat, lon: live.lon, alt: live.alt, hdg: live.hdg, gs: live.gs, callsign: live.callsign,
+          type: live.type, dep: live.dep, arr: live.arr, on_ground: live.on_ground },
+        month: { ...month.totals, rank: month.rank }, all: all.totals, recent });
+    }
+
+    if (path === "/v1/billing/lemonsqueezy" && method === "POST") {
+      const raw = await request.text();
+      if (!(await premium.verifySignature(this.env.LS_WEBHOOK_SECRET, raw, request.headers.get("X-Signature") || ""))) {
+        return json({ error: "bad signature" }, 401);
+      }
+      let payload;
+      try { payload = JSON.parse(raw); } catch { return json({ error: "bad json" }, 400); }
+      const fid = premium.applyWebhook(this.sql, payload, this.env);
+      this.dirty();
+      return json({ ok: true, fid });
+    }
 
     if (path === "/v1/leaderboard" && method === "GET") {
       const q = Object.fromEntries(url.searchParams);
@@ -84,7 +131,7 @@ export class Presence {
       const fid = Number(b.fid);
       if (!Number.isInteger(fid) || fid < 10000000 || fid > 99999999) return json({ error: "bad fid" }, 400);
       const u = stats.setPremium(this.sql, fid, !!b.premium, b.until);
-      this._premium = null; this._boardCache.clear();
+      this.dirty();
       return json({ ok: true, user: u });
     }
 
@@ -93,7 +140,7 @@ export class Presence {
     let b;
     try { b = await this.body(request); } catch { return json({ error: "bad json" }, 400); }
     if (!b || typeof b.key !== "string" || !KEY.test(b.key)) return json({ error: "bad key" }, 400);
-    const id = await publicId(b.key), fid = await flareId(b.key);
+    const { id, fid } = await premium.resolve(this.sql, b.key);
 
     if (path === "/v1/position") {
       if (method === "DELETE") { this.board.leave(id); return json({ ok: true }); }
@@ -117,6 +164,31 @@ export class Presence {
       return json({ fid, name: u.name, hidden: !!u.hidden, premium: stats.isPremium(u) });
     }
     if (path === "/v1/me") return json(stats.me(this.sql, fid, { period: b.period, sort: b.sort }));
+    if (path === "/v1/premium/status") {
+      await premium.recheckLicences(this.sql, fid, this.env);
+      return json(premium.status(this.sql, fid, this.env));
+    }
+    if (path === "/v1/premium/activate") {
+      const r = await premium.activateLicence(this.sql, b.key, b.licence, this.env);
+      this.dirty();
+      return json(r.error ? r : { ...r, status: premium.status(this.sql, r.fid, this.env) }, r.error ? 400 : 200);
+    }
+    if (path === "/v1/premium/deactivate") {
+      const r = await premium.deactivateLicence(this.sql, b.key, b.licence, b.instance);
+      return json(r, r.error ? 400 : 200);
+    }
+    if (path === "/v1/premium/style") {
+      const r = premium.setStyle(this.sql, fid, b);
+      this.dirty();
+      return json(r, r.error ? 402 : 200);
+    }
+    if (path === "/v1/cloud/put") { const r = premium.cloudPut(this.sql, fid, b.flights); return json(r, r.error ? 402 : 200); }
+    if (path === "/v1/cloud/list") { const r = premium.cloudList(this.sql, fid, b.offset, b.limit); return json(r, r.error ? 402 : 200); }
+    if (path === "/v1/party") {
+      const r = premium.party(this.sql, fid, b.action, b);
+      this.dirty();
+      return json(r, r.error ? (r.error === "premium required" ? 402 : 400) : 200);
+    }
     return json({ error: "not found" }, 404);
   }
 }
@@ -127,7 +199,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: HEADERS });
     if (url.pathname === "/v1/health") return json({ ok: true, service: "flare-live" });
     if (url.pathname === "/") return json({ service: "flare-live", docs: "https://github.com/Champion9010/Flare" });
-    if (!url.pathname.startsWith("/v1/")) return json({ error: "not found" }, 404);
+    if (!url.pathname.startsWith("/v1/") && !/^\/p\/\d{8}$/.test(url.pathname)) return json({ error: "not found" }, 404);
     return env.PRESENCE.get(env.PRESENCE.idFromName("global")).fetch(request);
   },
 };

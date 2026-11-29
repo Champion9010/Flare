@@ -21,7 +21,13 @@ DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile"
                     "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": "",
                     "theme": "auto", "map_style": "auto", "map_layers": "flare:pilots", "mapbox_token": "",
                     "share_position": True, "callsign": "", "presence_key": "", "friends": "",
-                    "leaderboard": True, "pilot_name": "", "lb_synced": 0, "lb_profile_sent": ""}
+                    "leaderboard": True, "pilot_name": "", "lb_synced": 0, "lb_profile_sent": "",
+                    "premium_cache": {}, "account_fid": 0, "licence_key": "", "licence_instance": "", "cloud_synced": 0,
+                    "early_access": False}
+
+
+# kept out of the UI and never settable through /api/settings
+INTERNAL_SETTINGS = ("presence_key", "lb_synced", "lb_profile_sent", "premium_cache", "licence_key", "licence_instance", "cloud_synced")
 
 
 class Settings:
@@ -75,7 +81,7 @@ class AppContext:
             "frozen": bool(getattr(sys, "frozen", False)),
             "update": dict(self.updater.state),
             "settings": {k: v for k, v in self.settings.data.items()
-                         if k not in ("presence_key", "lb_synced", "lb_profile_sent")},
+                         if k not in INTERNAL_SETTINGS},
             "runways": len(self.detector.runways or []) if self.detector else 0,
             "runway_status": self.runway_status,
             "can_overlay": self.open_overlay is not None,
@@ -165,6 +171,8 @@ class AppContext:
     def flare_id(self) -> Optional[int]:
         """This copy's Flare ID: the number friends add to see you in green."""
         from .presence import flare_id
+        if self.settings.get("account_fid"):          # set by the Flare service (e.g. after moving a licence)
+            return int(self.settings.get("account_fid"))
         key = self.settings.get("presence_key") or ""
         return flare_id(key) if len(key) == 32 else None
 

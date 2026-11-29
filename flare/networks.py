@@ -1,4 +1,4 @@
-"""Online-network traffic and ATC (VATSIM, IVAO, POSCON) for the map.
+"""Online-network traffic and ATC (VATSIM, IVAO) for the map.
 
 Everything is normalised to:
   pilots: [{callsign, lat, lon, alt, hdg, gs, type, dep, arr}]
@@ -22,13 +22,12 @@ log = logging.getLogger(__name__)
 FEEDS = {
     "vatsim": "https://data.vatsim.net/v3/vatsim-data.json",
     "ivao": "https://api.ivao.aero/v2/tracker/whazzup",
-    "poscon": "https://hqapi.poscon.net/online.json",
 }
 VATSPY_DAT = "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/master/VATSpy.dat"
 VATSPY_GEOJSON = "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-project/master/Boundaries.geojson"
 # Approach/terminal areas (and small control areas such as Jersey) from the SimAware TRACON project
 TRACON_GEOJSON = "https://github.com/vatsimnetwork/simaware-tracon-project/releases/latest/download/TRACONBoundaries.geojson"
-FEED_TTL_S = 30
+FEED_TTL_S = 15
 VATSPY_TTL_S = 7 * 24 * 3600
 VATSIM_FACILITY = {1: "FSS", 2: "DEL", 3: "GND", 4: "TWR", 5: "APP", 6: "CTR"}
 
@@ -202,36 +201,6 @@ def normalise_ivao(d: dict, spy: VatSpy) -> dict:
     return {"pilots": pilots, "atc": atc}
 
 
-def normalise_poscon(d: Any, spy: VatSpy) -> dict:
-    """POSCON's public feed; parsed defensively since its shape is less documented."""
-    flights = (d.get("flights") if isinstance(d, dict) else None) or (d if isinstance(d, list) else []) or []
-    pilots = []
-    for p in flights:
-        pos = p.get("position") or p
-        lat = _num(pos.get("lat") or pos.get("latitude"))
-        lon = _num(pos.get("long") or pos.get("lon") or pos.get("longitude"))
-        if lat is None or lon is None:
-            continue
-        fp = p.get("flightplan") or p.get("flightPlan") or {}
-        pilots.append({"callsign": p.get("callsign"), "lat": lat, "lon": lon,
-                       "alt": _num(pos.get("alt_amsl") or pos.get("altitude") or pos.get("alt")) or 0,
-                       "hdg": _num(pos.get("true_hdg") or pos.get("heading") or p.get("heading")) or 0,
-                       "gs": _num(pos.get("gs_kt") or pos.get("groundspeed") or p.get("groundspeed")) or 0,
-                       "type": p.get("ac_type") or fp.get("ac_type") or fp.get("aircraft"),
-                       "dep": fp.get("dep") or fp.get("departure"), "arr": fp.get("dest") or fp.get("arrival")})
-    atc = []
-    for c in (d.get("atc") or d.get("controllers") or []) if isinstance(d, dict) else []:
-        cs = c.get("position") or c.get("callsign") or c.get("telephony") or ""
-        kind = kind_from_callsign(cs)
-        if kind:
-            a = _place(cs, kind, c.get("vhfFreq") or c.get("frequency"), None, spy)
-            a["since"] = c.get("login") or c.get("logon_time")
-            if c.get("telephony"):
-                a["info"] = [str(c["telephony"])]
-            atc.append(a)
-    return {"pilots": pilots, "atc": atc}
-
-
 def _lines(v) -> list:
     """Controller info / ATIS text as a short list of lines."""
     if isinstance(v, str):
@@ -262,7 +231,7 @@ def _place(cs: str, kind: str, freq, controller, spy: VatSpy) -> dict:
 
 
 NORMALISE: dict[str, Callable[[Any, VatSpy], dict]] = {
-    "vatsim": normalise_vatsim, "ivao": normalise_ivao, "poscon": normalise_poscon}
+    "vatsim": normalise_vatsim, "ivao": normalise_ivao}
 
 
 # --------------------------------------------------------------------------- service
@@ -273,6 +242,8 @@ class Networks:
         self._cache: dict[str, tuple[float, dict]] = {}
         self._spy: Optional[VatSpy] = None
         self._lock = threading.Lock()
+        from .trails import TrailStore
+        self.trails = TrailStore()
 
     def _cached_file(self, name: str, url: str) -> Optional[bytes]:
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -313,6 +284,7 @@ class Networks:
             data = json.loads(self.fetch(FEEDS[network]))
             out = NORMALISE[network](data, spy)
             out["error"] = None
+            self.trails.feed(network, out["pilots"])
         except Exception as e:
             log.warning("%s feed failed: %s", network, e)
             out = {"pilots": [], "atc": [], "error": f"Couldn't load {network.upper()} data"}
@@ -328,3 +300,11 @@ class Networks:
         out["fetched"] = now
         self._cache[network] = (now, out)
         return out
+
+    def with_trails(self, network: str) -> dict:
+        """online(), with each pilot's recent trail attached."""
+        d = self.online(network)
+        return {**d, "pilots": self.trails.attach(network, d.get("pilots") or [])}
+
+    def trail(self, network: str, callsign: str) -> Optional[list]:
+        return self.trails.full(f"{network}:{callsign}")

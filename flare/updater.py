@@ -47,8 +47,16 @@ def parse_version(v: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
+def version_key(v: str) -> tuple:
+    """Sortable version: 0.20.0-beta.2 < 0.20.0 < 0.20.1."""
+    nums = list(parse_version(v)) + [0] * 3
+    m = re.search(r"-[A-Za-z]*\.?(\d*)", v or "")
+    pre = (0, int(m.group(1) or 0)) if m else (1, 0)
+    return tuple(nums[:4]) + pre
+
+
 def is_newer(latest: str, current: str) -> bool:
-    return parse_version(latest) > parse_version(current)
+    return version_key(latest) > version_key(current)
 
 
 def _sha256(path: Path) -> str:
@@ -70,6 +78,7 @@ class Updater:
             Path(sys.executable) if getattr(sys, "frozen", False) else None)
         self.repo, self.api, self.asset_name = repo, api.rstrip("/"), asset_name
         self._relaunch = relaunch or self._default_relaunch
+        self.beta: Callable[[], bool] = lambda: False   # early access (Flare Premium): also offer pre-releases
         self._lock = threading.RLock()
         self.listeners: list[Callable[[dict], None]] = []
         self.state: dict = {
@@ -110,10 +119,22 @@ class Updater:
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.load(r)
 
+    def _newest(self, stable: dict) -> dict:
+        """Early access: the newest release including pre-releases (a final release wins a tie)."""
+        try:
+            rels = self._get_json(f"{self.api}/repos/{self.repo}/releases?per_page=15")
+        except Exception as e:
+            log.info("Couldn't list pre-releases: %s", e)
+            return stable
+        cands = [r for r in (rels if isinstance(rels, list) else []) if not r.get("draft")] + [stable]
+        return max(cands, key=lambda r: version_key(r.get("tag_name", "")))
+
     def check(self, auto_download: bool = False) -> dict:
         self._set(status="checking", error=None)
         try:
             rel = self._get_json(f"{self.api}/repos/{self.repo}/releases/latest")
+            if self.beta():
+                rel = self._newest(rel)
         except Exception as e:
             log.warning("Update check failed: %s", e)
             self._set(status="error", error=f"Update check failed: {e}", checked_at=time.time())

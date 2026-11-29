@@ -109,6 +109,10 @@ def cmd_run(a: argparse.Namespace) -> int:
     from .leaderboard import Leaderboard
     engine.leaderboard = Leaderboard(settings, logbook, key=engine.presence.key, enabled=not a.demo)
     engine.leaderboard.start()
+    from .premium import Premium
+    engine.premium = Premium(settings, logbook, key=engine.presence.key, enabled=not a.demo)
+    engine.premium.start()
+    updater.beta = lambda: bool(settings.get("early_access")) and engine.premium.active
     threading.Thread(target=srv.serve_forever, daemon=True, name="flare-http").start()
 
     if runways_path is not None and not len(runways):

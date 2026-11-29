@@ -9,7 +9,7 @@ import pytest
 from flare.detector import LandingDetector
 from flare.livetrack import LiveTrack
 from flare.networks import (FEEDS, VATSPY_DAT, VATSPY_GEOJSON, Networks, VatSpy, kind_from_callsign,
-                            normalise_ivao, normalise_poscon, normalise_vatsim)
+                            normalise_ivao, normalise_vatsim)
 from flare.runways import BUNDLED_DEMO, RunwayDB
 from flare.server import Engine, Hub, serve
 from flare.simbrief import parse_ofp
@@ -53,9 +53,6 @@ IVAO = {"clients": {
                 "flightPlan": {"aircraft": {"icaoCode": "A320"}, "departureId": "EGKK", "arrivalId": "LFPG"}}],
     "atcs": [{"callsign": "EGKK_APP", "atcSession": {"frequency": 126.825, "position": "APP"}},
              {"callsign": "EGTT_N_CTR", "atcSession": {"frequency": 133.7, "position": "CTR"}}]}}
-POSCON = {"flights": [{"callsign": "PCN1", "ac_type": "C172", "position": {"lat": 52, "long": 1, "alt_amsl": 3500,
-                                                                         "true_hdg": 10, "gs_kt": 100}}],
-          "atc": [{"position": "EGKK_TWR", "vhfFreq": "124.225"}]}
 
 
 @pytest.fixture
@@ -85,14 +82,11 @@ def test_normalise_vatsim(spy):
     assert by["EGLL_ATIS"]["kind"] == "ATIS"
 
 
-def test_normalise_ivao_and_poscon(spy):
+def test_normalise_ivao(spy):
     d = normalise_ivao(IVAO, spy)
     assert d["pilots"][0]["type"] == "A320" and d["pilots"][0]["alt"] == 12000
     by = {a["callsign"]: a for a in d["atc"]}
     assert by["EGKK_APP"]["lat"] == 51.1481 and by["EGTT_N_CTR"]["fir"] == "EGTT"
-    p = normalise_poscon(POSCON, spy)
-    assert p["pilots"][0]["alt"] == 3500 and p["atc"][0]["kind"] == "TWR" and p["atc"][0]["lat"] == 51.1481
-    assert normalise_poscon({}, spy) == {"pilots": [], "atc": []}
 
 
 def test_networks_service_caches_and_survives_errors(tmp_path):

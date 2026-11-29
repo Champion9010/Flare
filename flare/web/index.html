@@ -244,6 +244,19 @@ body.view-lb #home, body.view-lb .rview, body.view-lb #badges, body.view-lb #sta
 .lb-me .stats small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
 .lb-empty { text-align: center; color: var(--muted); padding: 30px; }
 .prem { display: inline-flex; vertical-align: middle; flex: none; }
+.prem-card { border: 1px solid #e6b42266; background: linear-gradient(135deg, #e6b42214, transparent 60%); border-radius: 12px; padding: 14px; }
+.prem-card h4 { margin: 0 0 6px; display: flex; gap: 8px; align-items: center; font-size: 16px; }
+.prem-feats { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; gap: 4px; }
+.prem-feats li::before { content: "✓ "; color: #e6b422; font-weight: 800; }
+.prem-plans { display: flex; gap: 8px; flex-wrap: wrap; }
+.prem-plans .btn { flex: 1; min-width: 150px; padding: 10px; }
+.btn.gold { background: #e6b422; border-color: #e6b422; color: #1a1400; font-weight: 700; }
+.prem-sub { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.prem-sub h5 { margin: 0 0 6px; font-size: 13px; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.swatches button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.swatches button.on { border-color: var(--text); }
+.party-code { font: 700 15px/1 ui-monospace, Consolas, monospace; letter-spacing: .12em; color: var(--text); }
 body.view-stats #stats-view { display: block; }
 body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display: none; }
 .metar { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--panel2); border-radius: 8px; padding: 8px 10px;
@@ -411,15 +424,16 @@ body.view-map { overflow: hidden; }
         <label class="mrow"><input type="checkbox" id="ml-follow" checked> Follow my aircraft</label>
         <label class="mrow"><input type="checkbox" id="ml-plan" checked> SimBrief route</label>
         <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
+        <label class="mrow"><input type="checkbox" id="ml-trails" checked> Traffic trails</label>
         <div class="map-h">Online networks</div>
         <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"><i class="ndot" data-dot="flare"></i> <span>Flare pilots</span><b class="cnt" data-cnt="flare:pilots"></b></label>
         <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="pilots"><i class="ndot" data-dot="vatsim"></i> <span>VATSIM traffic</span><b class="cnt" data-cnt="vatsim:pilots"></b></label>
         <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="atc"><i class="ndot atc"></i> <span>VATSIM ATC</span><b class="cnt" data-cnt="vatsim:atc"></b></label>
         <label class="mrow"><input type="checkbox" data-net="ivao" data-what="pilots"><i class="ndot" data-dot="ivao"></i> <span>IVAO traffic</span><b class="cnt" data-cnt="ivao:pilots"></b></label>
         <label class="mrow"><input type="checkbox" data-net="ivao" data-what="atc"><i class="ndot atc"></i> <span>IVAO ATC</span><b class="cnt" data-cnt="ivao:atc"></b></label>
-        <label class="mrow"><input type="checkbox" data-net="poscon" data-what="pilots"><i class="ndot" data-dot="poscon"></i> <span>POSCON traffic</span><b class="cnt" data-cnt="poscon:pilots"></b></label>
-        <label class="mrow"><input type="checkbox" data-net="poscon" data-what="atc"><i class="ndot atc"></i> <span>POSCON ATC</span><b class="cnt" data-cnt="poscon:atc"></b></label>
         <div class="net-total" id="net-total"></div>
+        <div class="map-h">Flight party</div>
+        <div id="party-box" class="map-sub"></div>
         <div class="map-sub" id="net-status"></div>
         <div class="map-h">Map style</div>
         <select id="map-style" class="wiz-input" style="width:100%">
@@ -534,6 +548,10 @@ body.view-map { overflow: hidden; }
 
 <div class="modal" id="modal"><div class="sheet" role="dialog" aria-labelledby="set-title">
   <div class="flex"><h2 class="grow" id="set-title">Settings</h2><button class="btn" id="set-close">Close</button></div>
+  <section id="prem-section">
+    <h3>Flare Premium</h3>
+    <div id="prem-box"><div class="msg">Loading…</div></div>
+  </section>
   <section>
     <h3>SimBrief</h3>
     <div class="row"><input type="text" id="sb-user" placeholder="SimBrief username or pilot ID" autocomplete="off">
@@ -1384,7 +1402,7 @@ $("banner-btn").onclick = () => {
   if (u.can_install) installUpdate(); else window.open(u.notes_url, "_blank");
 };
 $("banner-later").onclick = () => { bannerHidden = appInfo.update.latest; $("banner").classList.remove("show"); };
-$("btn-settings").onclick = () => { $("modal").classList.add("show"); loadApp(); };
+$("btn-settings").onclick = () => { $("modal").classList.add("show"); loadApp(); loadPremium(); };
 $("set-close").onclick = () => $("modal").classList.remove("show");
 $("modal").onclick = (e) => { if (e.target === $("modal")) $("modal").classList.remove("show"); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("modal").classList.remove("show"); });
@@ -1993,6 +2011,11 @@ async function openMap() {
       maxBoundsViscosity: 1, preferCanvas: true, zoomSnap: 0.5, zoomDelta: 0.5, wheelPxPerZoomLevel: 110,
       wheelDebounceTime: 25 }).setView([51.5, -0.1], 5);
     MAP.traffic = new (trafficLayerClass())().addTo(MAP.map);
+    MAP.selTrail = L.layerGroup().addTo(MAP.map);
+    $("ml-trails").checked = localStorage.getItem("flare.trails") !== "0";
+    MAP.traffic.trails = $("ml-trails").checked;
+    $("ml-trails").onchange = () => { try { localStorage.setItem("flare.trails", $("ml-trails").checked ? "1" : "0"); } catch (e) {}
+      MAP.traffic.trails = $("ml-trails").checked; MAP.traffic._redraw(); };
     MAP.map.on("resize", fitMinZoom);
     MAP.map.on("click", (e) => { if (!MAP.traffic.find(e.containerPoint)) clearAtcSel(); });
     MAP.ground = L.layerGroup().addTo(MAP.map);
@@ -2017,7 +2040,7 @@ async function openMap() {
   $("map-style").value = ((appInfo && appInfo.settings) || {}).map_style || "auto";
   fitMapHeight();
   setTimeout(() => { MAP.map.invalidateSize(); fitMinZoom(); }, 50);
-  pollNetworks(true);
+  loadPremium().then(() => pollNetworks(true));
   if (MAP.flight) showFlightOnMap(MAP.flight); else liveMode();
 }
 function saveLayers() {
@@ -2204,7 +2227,7 @@ function selectAtc(key, layer, base, owners, net, refresh) {
     layer.setStyle({ weight: 3, fillOpacity: .28, color: base.color === "#22c55e" ? "#4ade80" : "#ffb15c" });
     layer.bringToFront();
   }
-  const netName = { vatsim: "VATSIM", ivao: "IVAO", poscon: "POSCON" }[net] || net;
+  const netName = { vatsim: "VATSIM", ivao: "IVAO" }[net] || net;
   $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>` + owners.map((a) => `
     <div class="atc-one">
       <div class="atc-cs">${esc(a.callsign)}</div>
@@ -2220,15 +2243,16 @@ function selectAtc(key, layer, base, owners, net, refresh) {
   $("atc-card").querySelector(".atc-x").onclick = () => clearAtcSel();
 }
 function clearAtcSel(keepCard) {
+  if (MAP.selTrail && !keepCard) MAP.selTrail.clearLayers();
   if (MAP.atcSel && MAP.atcSel.layer) { try { MAP.atcSel.layer.setStyle(MAP.atcSel.base); } catch (e) {} }
   MAP.atcSel = null;
   if (!keepCard) $("atc-card").style.display = "none";
 }
 // ---- online networks
 // network traffic colours; Flare pilots orange, friends green
-const NET_COLORS = { flare: "#ff7a00", vatsim: null, ivao: "#38bdf8", poscon: "#c084fc" };
+const NET_COLORS = { flare: "#ff7a00", vatsim: null, ivao: "#38bdf8" };
 const FRIEND_COLOR = "#22c55e";
-const NET_NAMES = { flare: "Flare", vatsim: "VATSIM", ivao: "IVAO", poscon: "POSCON" };
+const NET_NAMES = { flare: "Flare", vatsim: "VATSIM", ivao: "IVAO" };
 const SIM_NAMES = { msfs: "MSFS", xplane: "X-Plane" };
 const ATC_COLORS = { DEL: "#71717a", GND: "#16a34a", TWR: "#dc2626", APP: "#d97706", ATIS: "#52525b" };
 function netColor(net) { return NET_COLORS[net] || (isDark() ? "#e4e4e7" : "#3f3f46"); }
@@ -2248,7 +2272,7 @@ async function setFriend(id, on) {
 const PLANE_PATH = new Path2D("M12 1.5c.8 0 1.3.9 1.3 2v5.6l8.2 4.6v2l-8.2-2.4v4.9l2.3 1.7V21L12 20l-3.6 1v-1.6l2.3-1.7v-4.9l-8.2 2.4v-2l8.2-4.6V3.5c0-1.1.5-2 1.3-2z");
 let TrafficLayer = null;          // built once Leaflet has loaded
 function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.extend({
-  initialize() { this.items = []; this._pts = []; },
+  initialize() { this.items = []; this._pts = []; this.trails = true; },
   onAdd(map) {
     this._c = L.DomUtil.create("canvas", "traffic-canvas leaflet-zoom-animated");
     map.getPanes().overlayPane.appendChild(this._c);
@@ -2284,8 +2308,25 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.x, size.y);
     const z = this._zoom, sc = (z < 4 ? 13 : z < 6 ? 16 : z < 9 ? 19 : 22) / 24;
-    ctx.lineWidth = 1.1; ctx.strokeStyle = "rgba(0,0,0,.65)";
     this._pts = [];
+    if (this.trails) {                                  // recent trails first, under the aircraft
+      ctx.lineWidth = z < 6 ? 1 : 1.6; ctx.lineJoin = "round";
+      for (const p of this.items) {
+        if (!p.trail || p.trail.length < 2) continue;
+        ctx.beginPath();
+        let on = false;
+        for (const [la, lo] of p.trail) {
+          const q = map.latLngToContainerPoint([la, lo]);
+          if (on) ctx.lineTo(q.x, q.y); else { ctx.moveTo(q.x, q.y); on = true; }
+        }
+        const q = map.latLngToContainerPoint([p.lat, p.lon]);
+        ctx.lineTo(q.x, q.y);
+        ctx.globalAlpha = p.friend || p.inParty || p.net === "flare" ? .75 : .45;
+        ctx.strokeStyle = p.color; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.lineWidth = 1.1; ctx.strokeStyle = "rgba(0,0,0,.65)";
     for (const p of this.items) {
       const pt = map.latLngToContainerPoint([p.lat, p.lon]);
       if (pt.x < -16 || pt.y < -16 || pt.x > size.x + 16 || pt.y > size.y + 16) continue;
@@ -2321,8 +2362,21 @@ function pilotTip(p) {
   return `<b>${esc(p.callsign)}</b>${p.premium ? " " + premiumBadge(14) : ""} ${esc(p.type || "")}${p.friend ? " ★" : ""}<br>${Math.round(p.alt || 0).toLocaleString()} ft · ${Math.round(p.gs || 0)} kt` +
     `${p.dep || p.arr ? `<br>${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}<br><small>${NET_NAMES[p.net] || p.net}${p.sim ? " · " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</small>`;
 }
+async function showSelectedTrail(p) {
+  MAP.selTrail.clearLayers();
+  const who = p.net === "flare" ? p.uid : p.callsign;
+  if (!who) return;
+  let d;
+  try { d = await (await fetch(`/api/net/${p.net}/trail/${encodeURIComponent(who)}`)).json(); } catch (e) { return; }
+  const pts = (d.trail || []).concat([[p.lat, p.lon, p.alt]]);
+  for (let i = 1; i < pts.length; i++) {
+    L.polyline([[pts[i - 1][0], pts[i - 1][1]], [pts[i][0], pts[i][1]]], { color: altColor(pts[i][2]), weight: 3.5, opacity: .95, interactive: false })
+      .addTo(MAP.selTrail);
+  }
+}
 function showPilot(p) {
   clearAtcSel(true);
+  showSelectedTrail(p);
   const id = pilotId(p), isFriend = id && friendSet().has(id);
   const idLabel = p.net === "flare" ? t("Flare ID") : "CID";
   $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>
@@ -2373,7 +2427,9 @@ async function pollNetworks() {
       for (const p of d.pilots) {
         const fr = friends.has(pilotId(p));
         if (fr) nF++;
-        traffic.push({ ...p, net, friend: fr, color: fr ? FRIEND_COLOR : netColor(net) });
+        const inParty = net === "flare" && p.party && myParty() && p.party === myParty().code;
+        traffic.push({ ...p, net, friend: fr, inParty,
+          color: fr ? FRIEND_COLOR : inParty ? PARTY_COLOR : net === "flare" && p.premium && p.color ? p.color : netColor(net) });
       }
     }
     if (w.atc) cnt("atc", d.atc.length);
@@ -2408,12 +2464,12 @@ async function pollNetworks() {
     }
   }
   // friends on top, then Flare pilots, then the rest
-  traffic.sort((a, b) => (a.friend - b.friend) || ((a.net === "flare") - (b.net === "flare")));
+  traffic.sort((a, b) => (a.friend - b.friend) || (!!a.inParty - !!b.inParty) || ((a.net === "flare") - (b.net === "flare")));
   if (MAP.traffic) MAP.traffic.setData(traffic);
   $("net-total").textContent = nets.length ? `${t("Showing")}: ${nP.toLocaleString()} ${t("pilots")} · ${nA.toLocaleString()} ATC` +
     (nF ? ` · ${nF} ${t(nF === 1 ? "friend" : "friends")}` : "") : "";
   $("net-status").innerHTML = status.join("<br>");
-  if (nets.length) MAP.netTimer = setTimeout(pollNetworks, 30000);
+  if (nets.length) MAP.netTimer = setTimeout(pollNetworks, 15000);
 }
 
 // ------------------------------------------------------------------ premium badge
@@ -2430,6 +2486,126 @@ function medal(rank) {
     <path d="M12 6.5l4.8 2.8v5.4L12 17.5l-4.8-2.8V9.3z" fill="rgba(255,255,255,.28)"/></svg>`;
 }
 
+// ------------------------------------------------------------------ Flare Premium
+let PREM = { active: false };
+const PREM_COLORS = ["#ff7a00", "#e6b422", "#22c55e", "#14b8a6", "#38bdf8", "#6366f1", "#a855f7", "#ec4899", "#ef4444", "#f4f4f5"];
+const PARTY_COLOR = "#a855f7";
+function openUrl(url) { if (url) post("/api/open", { url }); }
+async function loadPremium(force) {
+  try { PREM = force ? await post("/api/premium/refresh", {}) : await (await fetch("/api/premium")).json(); }
+  catch (e) { PREM = { active: false, error: "offline" }; }
+  renderPremium(); renderParty();
+  return PREM;
+}
+function fmtDate(ms) { return ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : ""; }
+function renderPremium() {
+  const p = PREM || {}, box = $("prem-box");
+  if (!box) return;
+  const feats = `<ul class="prem-feats">${(p.features || []).map((f) => `<li>${esc(t(f))}</li>`).join("")}</ul>`;
+  if (!p.active) {
+    const co = p.checkout || {};
+    box.innerHTML = `<div class="prem-card"><h4>${premiumBadge(22)} ${t("Get Flare Premium")}</h4>
+      <div class="msg">${t("Support Flare and unlock:")}</div>${feats}
+      ${co.available ? `<div class="prem-plans">
+          ${co.monthly ? `<button class="btn gold" data-buy="monthly">${t("Monthly")} · ${esc(co.monthly.price)}</button>` : ""}
+          ${co.yearly ? `<button class="btn gold" data-buy="yearly">${t("Yearly")} · ${esc(co.yearly.price)}</button>` : ""}</div>
+        <div class="msg">${t("Checkout opens in your browser. Premium switches on here within a few seconds of paying.")}</div>`
+        : `<div class="msg">${esc(t(p.error && p.error !== "offline" ? p.error : "Flare Premium is coming soon."))}</div>`}
+      <div class="prem-sub"><h5>${t("Already have a licence key?")}</h5>
+        <div class="row"><input type="text" id="lic-key" class="wiz-input" style="flex:1" placeholder="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX">
+          <button class="btn" id="lic-go">${t("Activate")}</button></div>
+        <div class="msg" id="lic-msg">${t("Use this on a new PC: your Flare ID, stats and cloud logbook move with the key.")}</div></div></div>`;
+    box.querySelectorAll("[data-buy]").forEach((b) => b.onclick = () => { openUrl(co[b.dataset.buy].url); setTimeout(() => loadPremium(true), 20000); });
+    $("lic-go").onclick = activateLicence;
+    return;
+  }
+  const pr = p.profile || {}, plan = p.plan || {};
+  const how = p.source === "subscription" ? (plan.status === "cancelled" ? t("Cancelled — premium until") + " " + fmtDate(plan.ends_at)
+      : t("Subscription active — renews") + " " + fmtDate(plan.renews_at))
+    : p.source === "licence" ? t("Licence key active on this PC") : p.source === "manual" ? (p.until ? t("Premium until") + " " + fmtDate(p.until) : t("Premium granted by Flare")) : "";
+  box.innerHTML = `<div class="prem-card"><h4>${premiumBadge(22)} ${t("You're Flare Premium")}</h4>
+    <div class="msg">${esc(how)}</div>
+    <div class="row">${p.portal ? `<button class="btn" id="prem-portal">${t("Manage subscription")}</button>` : ""}
+      ${p.licence ? `<button class="btn" id="lic-off">${t("Remove licence from this PC")}</button>` : ""}
+      <button class="btn" id="prem-refresh">${t("Refresh")}</button></div>
+    <div class="prem-sub"><h5>${t("Your style")}</h5>
+      <div class="swatches" id="swatches">${PREM_COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${pr.color === c ? "on" : ""}" title="${c}"></button>`).join("")}
+        <input type="color" id="prem-color" value="${esc(pr.color || "#ff7a00")}" title="${t("Custom colour")}"></div>
+      <div class="row"><input type="text" id="prem-home" class="wiz-input" style="width:120px" maxlength="4" placeholder="${t("Home airport")}" value="${esc(pr.home || "")}">
+        <input type="text" id="prem-bio" class="wiz-input" style="flex:1" maxlength="140" placeholder="${t("Short bio for your profile")}" value="${esc(pr.bio || "")}"></div>
+      <label class="row"><input type="checkbox" id="prem-public" ${pr.public ? "checked" : ""}> ${t("Public profile with live flight tracking")}</label>
+      ${pr.public && p.public_url ? `<div class="row"><code style="font-size:12px">${esc(p.public_url)}</code>
+        <button class="btn" id="pub-open">${t("Open")}</button><button class="btn" id="pub-copy">${t("Copy link")}</button></div>` : ""}
+      <div class="msg" id="style-msg">${t("Your colour shows on your aircraft and name for other Flare pilots and on the leaderboard.")}</div></div>
+    <div class="prem-sub"><h5>${t("Cloud logbook")}</h5>
+      <div class="row"><button class="btn" id="cloud-sync">${t("Back up now")}</button><button class="btn" id="cloud-restore">${t("Restore from cloud")}</button></div>
+      <div class="msg" id="cloud-msg">${esc(p.cloud_status || t("Every finished flight is backed up automatically."))}</div></div>
+    <div class="prem-sub"><h5>${t("Stream overlay")}</h5>
+      <div class="row"><code style="font-size:12px" id="ov-url">http://localhost:${location.port || 8765}/stream</code><button class="btn" id="ov-copy">${t("Copy link")}</button></div>
+      <div class="msg">${t("Add it to OBS as a Browser Source (width 1920, height 1080). Options: ?theme=light, ?layout=card, ?accent=%23e6b422.")}</div></div>
+    <div class="prem-sub"><label class="row"><input type="checkbox" id="early" ${p.early_access ? "checked" : ""}> ${t("Early access: get new versions before everyone else")}</label></div></div>`;
+  const style = async (ch) => {
+    const r = await post("/api/premium/style", ch);
+    if (r.error) $("style-msg").textContent = t(r.error); else { PREM = r; renderPremium(); }
+  };
+  box.querySelectorAll("#swatches [data-c]").forEach((b) => b.onclick = () => style({ color: b.dataset.c }));
+  $("prem-color").onchange = () => style({ color: $("prem-color").value });
+  $("prem-home").onchange = () => style({ home: $("prem-home").value });
+  $("prem-bio").onchange = () => style({ bio: $("prem-bio").value });
+  $("prem-public").onchange = () => style({ public: $("prem-public").checked });
+  if ($("pub-open")) $("pub-open").onclick = () => openUrl(p.public_url);
+  if ($("pub-copy")) $("pub-copy").onclick = () => { try { navigator.clipboard.writeText(p.public_url); } catch (e) {} };
+  if ($("prem-portal")) $("prem-portal").onclick = () => openUrl(p.portal);
+  if ($("lic-off")) $("lic-off").onclick = async () => { PREM = await post("/api/premium/deactivate", {}); renderPremium(); };
+  $("prem-refresh").onclick = () => loadPremium(true);
+  $("ov-copy").onclick = () => { try { navigator.clipboard.writeText($("ov-url").textContent); } catch (e) {} };
+  $("early").onchange = async () => renderApp(await post("/api/settings", { early_access: $("early").checked }));
+  $("cloud-sync").onclick = async () => { $("cloud-msg").textContent = t("Backing up…");
+    const r = await post("/api/premium/sync", {}); $("cloud-msg").textContent = r.error ? t(r.error) : `${r.sent} ${t("flight(s) backed up")}`; };
+  $("cloud-restore").onclick = async () => { $("cloud-msg").textContent = t("Restoring…");
+    const r = await post("/api/premium/restore", {});
+    $("cloud-msg").textContent = r.error ? t(r.error) : `${r.restored} ${t("flight(s) restored from the cloud")}`;
+    if (!r.error && r.restored) { renderLog(); renderHome(); } };
+}
+async function activateLicence() {
+  const k = $("lic-key").value.trim();
+  if (!k) return;
+  $("lic-msg").textContent = t("Checking your licence…");
+  const r = await post("/api/premium/activate", { licence: k });
+  if (r.error) { $("lic-msg").textContent = t(r.error); return; }
+  PREM = r; renderPremium(); renderParty(); loadApp();
+  if (r.moved) alert(t("Licence activated. This PC is now linked to your Flare account — your flights are being restored from the cloud."));
+}
+function myParty() { return ((PREM || {}).party || null); }
+function renderParty() {
+  const box = $("party-box");
+  if (!box) return;
+  const pa = myParty();
+  if (pa) {
+    box.innerHTML = `<div><b>${esc(pa.name)}</b> · ${pa.members.length} ${t(pa.members.length === 1 ? "pilot" : "pilots")}</div>
+      <div class="row" style="margin-top:4px"><span class="party-code">${esc(pa.code)}</span>
+        <button class="btn" id="party-copy" style="padding:2px 8px">${t("Copy")}</button><button class="btn" id="party-leave" style="padding:2px 8px">${t("Leave")}</button></div>
+      <div>${t("Party members show in purple.")}</div>`;
+    $("party-copy").onclick = () => { try { navigator.clipboard.writeText(pa.code); } catch (e) {} };
+    $("party-leave").onclick = () => partyAction({ action: "leave" });
+    return;
+  }
+  box.innerHTML = `<div class="row" style="gap:4px"><input type="text" id="party-code" class="wiz-input" style="width:100px;padding:4px 8px" maxlength="6" placeholder="${t("Code")}">
+      <button class="btn" id="party-join" style="padding:4px 8px">${t("Join")}</button>
+      <button class="btn" id="party-new" style="padding:4px 8px" title="${t("Flare Premium")}">${t("Create")} ${premiumBadge(12)}</button></div>
+    <div id="party-msg"></div>`;
+  $("party-join").onclick = () => partyAction({ action: "join", code: $("party-code").value });
+  $("party-new").onclick = () => {
+    if (!PREM.active) { $("party-msg").textContent = t("Creating a party needs Flare Premium — anyone can join one."); return; }
+    partyAction({ action: "create", name: prompt(t("Party name"), t("Flight party")) || "" });
+  };
+}
+async function partyAction(b) {
+  const r = await post("/api/premium/party", b);
+  if (r.error) { if ($("party-msg")) $("party-msg").textContent = t(r.error); return; }
+  PREM = r; renderParty(); pollNetworks();
+}
+
 // ------------------------------------------------------------------ leaderboard
 const LB = { board: "users", offset: 0 };
 function fmtMin(m) { m = Math.round(m || 0); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; }
@@ -2440,10 +2616,10 @@ function lbValue(sort, r) {
   if (sort === "score") return `${Math.round(r.value)}`;
   return `${r.value.toLocaleString()}`;
 }
-function avatar(name, seed) {
+function avatar(name, seed, color) {
   const hue = Math.round(((Number(seed) || [...String(name)].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) * 137.508) % 360);
   const ini = String(name || "?").replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "✈";
-  return `<div class="lb-av" style="background:hsl(${hue} 32% 38%)">${esc(ini)}</div>`;
+  return `<div class="lb-av" style="background:${color ? esc(color) : `hsl(${hue} 32% 38%)`}">${esc(ini)}</div>`;
 }
 function pilotName(r) { return r.name || `${t("Flare pilot")} ${r.fid}`; }
 async function renderLeaderboard() {
@@ -2477,8 +2653,8 @@ async function renderLeaderboard() {
     const rank = r.rank <= 3 ? medal(r.rank) : r.rank;
     if (LB.board === "users") {
       const mine = myFid && r.fid === myFid, fr = friends.has(String(r.fid));
-      return `<div class="lb-row${top}${mine ? " me" : ""}"><div class="lb-rank">${rank}</div>${avatar(pilotName(r), r.fid)}
-        <div class="lb-name"><span class="nm">${esc(pilotName(r))}</span>${r.premium ? premiumBadge() : ""}${fr ? '<span style="color:#22c55e">★</span>' : ""}
+      return `<div class="lb-row${top}${mine ? " me" : ""}"><div class="lb-rank">${rank}</div>${avatar(pilotName(r), r.fid, r.color)}
+        <div class="lb-name"><span class="nm"${r.color ? ` style="color:${esc(r.color)}"` : ""}>${esc(pilotName(r))}</span>${r.premium ? premiumBadge() : ""}${fr ? '<span style="color:#22c55e">★</span>' : ""}
           ${mine ? `<small>(${t("you")})</small>` : ""}</div>
         <div class="lb-val">${lbValue(sort, r)}</div></div>`;
     }

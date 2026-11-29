@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flare stream overlay</title>
+<style>
+/* OBS browser source: http://localhost:8765/stream   options: ?theme=dark|light|clear  ?layout=bar|card  ?accent=%23ff7a00 */
+:root { --bg: rgba(15,15,16,.86); --text: #f4f4f5; --muted: #a1a1aa; --accent: #ff7a00; --line: rgba(255,255,255,.08); }
+body.light { --bg: rgba(255,255,255,.92); --text: #18181b; --muted: #52525b; --line: rgba(0,0,0,.08); }
+body.clear { --bg: transparent; --line: transparent; }
+html, body { margin: 0; background: transparent; color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+.bar { position: fixed; left: 24px; right: 24px; bottom: 24px; display: flex; align-items: stretch; background: var(--bg);
+  border-radius: 14px; border-bottom: 3px solid var(--accent); box-shadow: 0 10px 30px rgba(0,0,0,.35); overflow: hidden; }
+body.clear .bar, body.clear .card { box-shadow: none; text-shadow: 0 2px 6px rgba(0,0,0,.8); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 20px; font-weight: 900; font-size: 22px; letter-spacing: .02em;
+  color: var(--accent); border-right: 1px solid var(--line); }
+.route { padding: 12px 20px; border-right: 1px solid var(--line); min-width: 180px; }
+.route b { font-size: 22px; display: block; } .route small { color: var(--muted); font-size: 13px; }
+.cells { display: flex; flex: 1; }
+.cell { flex: 1; text-align: center; padding: 12px 6px; border-right: 1px solid var(--line); }
+.cell b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; } .cell small { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+.landing { display: flex; align-items: center; gap: 14px; padding: 0 20px; min-width: 260px; }
+.landing .vs { font-size: 30px; font-weight: 900; } .landing .grade { width: 52px; height: 52px; border-radius: 50%; border: 3px solid;
+  display: grid; place-items: center; font-weight: 900; font-size: 20px; }
+.card { position: fixed; right: 24px; bottom: 24px; width: 360px; background: var(--bg); border-radius: 16px; padding: 16px 18px;
+  border-left: 4px solid var(--accent); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.card .cells { margin: 10px 0; } .card .cell { padding: 6px 2px; } .card .cell b { font-size: 20px; }
+.card .landing { padding: 10px 0 0; border-top: 1px solid var(--line); }
+.flash { animation: flash 1.4s ease-out 1; } @keyframes flash { 0% { filter: brightness(1.8); } 100% { filter: none; } }
+.lock { position: fixed; left: 24px; bottom: 24px; background: rgba(15,15,16,.9); color: #f4f4f5; padding: 14px 18px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const q = new URLSearchParams(location.search);
+document.body.className = q.get("theme") || "dark";
+if (q.get("accent")) document.documentElement.style.setProperty("--accent", q.get("accent"));
+const layout = q.get("layout") === "card" ? "card" : "bar";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const n = (v, d = 0) => v == null ? "—" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+const vsColor = (v) => { v = Math.abs(v); return v <= 200 ? "#3fb950" : v <= 300 ? "#a3e635" : v <= 450 ? "#d29922" : v <= 600 ? "#e3873a" : "#f85149"; };
+const gColor = (s) => s >= 88 ? "#3fb950" : s >= 65 ? "#d29922" : "#f85149";
+let lastKey = null, premium = null;
+
+async function checkPremium() {
+  try { const p = await (await fetch("/api/premium")).json(); premium = !!p.active; } catch (e) { premium = false; }
+}
+function landingHtml(L) {
+  if (!L) return `<div class="landing"><small style="color:var(--muted)">Waiting for a landing…</small></div>`;
+  if (L.type === "departure") return `<div class="landing"><div><small style="color:var(--muted)">TAKEOFF ${esc(L.runway || "")}</small>
+    <div class="vs">${n(L.rotation_rate_dps, 1)}°/s</div></div>${L.grade ? `<div class="grade" style="border-color:${gColor(L.score)}">${esc(L.grade)}</div>` : ""}</div>`;
+  return `<div class="landing"><div><small style="color:var(--muted)">LANDING ${esc(L.runway || "")}</small>
+    <div class="vs" style="color:${vsColor(L.vs_fpm)}">${n(L.vs_fpm)} fpm</div><small>${esc(L.label || "")} · ${n(L.g_peak, 2)} G</small></div>
+    ${L.grade ? `<div class="grade" style="border-color:${gColor(L.score)}">${esc(L.grade)}</div>` : ""}</div>`;
+}
+async function tick() {
+  if (premium === null) await checkPremium();
+  if (!premium) {
+    $("root").innerHTML = `<div class="lock">The Flare stream overlay is part of <b style="color:#e6b422">Flare Premium</b>.<br>
+      <small>Open Flare → Settings → Flare Premium.</small></div>`;
+    return;
+  }
+  let live = {}, panel = {};
+  try { [live, panel] = await Promise.all([fetch("/api/live?since=9e12").then((r) => r.json()), fetch("/api/panel").then((r) => r.json())]); }
+  catch (e) { return; }
+  const s = live.sample || {};
+  const route = panel.flight ? panel.flight.split(" ") : [];
+  const cells = [["ALT", s.alt_ft != null ? n(s.alt_ft) + " ft" : "—"], ["GS", s.gs_kt != null ? n(s.gs_kt) + " kt" : "—"],
+    ["V/S", s.vs_fpm != null ? n(s.vs_fpm) : "—"], ["HDG", s.heading_deg != null ? String(Math.round(s.heading_deg) % 360).padStart(3, "0") + "°" : "—"]];
+  const cellsHtml = `<div class="cells">${cells.map(([k, v]) => `<div class="cell"><b>${v}</b><small>${k}</small></div>`).join("")}</div>`;
+  const L = panel.last, key = L ? L.id + ":" + L.kind : "";
+  const routeHtml = `<div class="route"><b>${esc(route[0] || "Flare")}</b><small>${esc(route.slice(1).join(" ") || panel.status || "")}</small></div>`;
+  $("root").innerHTML = layout === "card"
+    ? `<div class="card" id="box"><div style="display:flex;justify-content:space-between;align-items:center">${routeHtml.replace('class="route"', 'style="padding:0"')}
+        <b style="color:var(--accent);font-size:18px">FLARE</b></div>${cellsHtml}${landingHtml(L)}</div>`
+    : `<div class="bar" id="box"><div class="brand">FLARE</div>${routeHtml}${cellsHtml}${landingHtml(L)}</div>`;
+  if (lastKey !== null && key !== lastKey) $("box").classList.add("flash");
+  lastKey = key;
+}
+tick(); setInterval(tick, 1000); setInterval(checkPremium, 60000);
+</script>
+</body>
+</html>

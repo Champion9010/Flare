@@ -27,7 +27,7 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
 - **Map:** the 🗺 Map page shows:
   - your aircraft live, with an altitude-coloured trail and your SimBrief route;
   - any logged flight, with playback and departure and landing markers;
-  - optional VATSIM, IVAO and POSCON traffic and online ATC sectors.
+  - optional VATSIM and IVAO traffic and online ATC sectors.
 
   Maps come from **Mapbox** (Dark, Light, Streets and Satellite) when a token is available, otherwise from free CARTO/OpenStreetMap tiles. Map data is © OpenStreetMap contributors, and the ATC sector data comes from the VATSpy data project.
 
@@ -36,6 +36,8 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
   **Flare pilots on the map** come from the Flare live service in `server/`, a Cloudflare Worker with one Durable Object that holds positions in memory. CI deploys it on every push to `main` and builds its address into the app. To set this up, add a Cloudflare API token as the repository secret `CLOUDFLARE_API_TOKEN`, made from the "Edit Cloudflare Workers" template. If the token can see more than one Cloudflare account, also add `CLOUDFLARE_ACCOUNT_ID`. To test the service locally, run `npm install` and then `npx wrangler dev` in `server/`, and point Flare at it with `FLARE_SERVER=http://127.0.0.1:8787`.
 
   **Leaderboard and Flare Premium.** The same service stores completed flights for the leaderboard, using SQLite inside its Durable Object. Premium is a flag on each pilot. Set it with `python tools/premium.py <Flare ID> on` (add `--days 30` for a time-limited membership) or `off`. Those commands need the admin password, which is the `FLARE_ADMIN_TOKEN` repository secret; CI copies it into the service as its `ADMIN_TOKEN` secret.
+
+  **Flare Premium payments** run through Lemon Squeezy, which acts as merchant of record and handles tax worldwide. The service receives Lemon Squeezy's signed webhooks at `/v1/billing/lemonsqueezy` and checks licence keys with Lemon Squeezy's License API. CI copies these optional repository secrets into the service: `LS_WEBHOOK_SECRET`, `LS_STORE_ID`, `LS_PRODUCT_ID`, `LS_CHECKOUT_MONTHLY`, `LS_CHECKOUT_YEARLY`, `LS_PRICE_MONTHLY` and `LS_PRICE_YEARLY`. Until the checkout links are set, the app shows "Flare Premium is coming soon".
 - **Themes:** light and dark (neutral greys, or white), with Flare orange as the accent.
 - **Setup wizard and auto-start:** on first start, a short wizard helps you:
   - pick your language and simulator;

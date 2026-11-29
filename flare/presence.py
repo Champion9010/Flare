@@ -75,6 +75,8 @@ class Presence:
         self.wanted_until = 0.0                # someone has the map open (traffic is fetched even if not sharing)
         self._lock = threading.Lock()
         self._was_sharing = False
+        from .trails import TrailStore
+        self.trails = TrailStore()
         if enabled:
             self.key()                         # create the identity now so Settings can show the Flare ID
 
@@ -135,6 +137,7 @@ class Presence:
             me = self.my_id
             with self._lock:
                 self.pilots = [p for p in d.get("pilots", []) if isinstance(p, dict) and p.get("id") != me]
+                self.trails.feed("flare", self.pilots, key="id")
                 self.updated = time.time()
                 self.error = None
                 self.sharing = bool(body)
@@ -150,11 +153,13 @@ class Presence:
             self.cycle()
         with self._lock:
             pilots = self.pilots if time.time() - self.updated < STALE_S else []
-            return {"pilots": [{"callsign": p.get("callsign") or "FLARE", "lat": p.get("lat"), "lon": p.get("lon"),
+            return {"pilots": [{"callsign": p.get("callsign") or "FLARE", "uid": p.get("id"),
+                                "trail": self.trails.short(f"flare:{p.get('id')}"), "lat": p.get("lat"), "lon": p.get("lon"),
                                 "alt": p.get("alt") or 0, "hdg": p.get("hdg") or 0, "gs": p.get("gs") or 0,
                                 "type": p.get("type") or "", "dep": p.get("dep") or "", "arr": p.get("arr") or "",
                                 "sim": p.get("sim") or "", "on_ground": bool(p.get("on_ground")),
-                                "fid": p.get("fid")}
+                                "fid": p.get("fid"), "premium": bool(p.get("premium")),
+                                "color": p.get("color"), "party": p.get("party")}
                                for p in pilots if p.get("lat") is not None and p.get("lon") is not None],
                     "atc": [], "sectors": {}, "error": self.error, "sharing": self.sharing}
 

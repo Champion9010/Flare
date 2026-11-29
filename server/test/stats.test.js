@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as stats from "../src/stats.js";
+import * as premium from "../src/premium.js";
 
 let DatabaseSync = null;
 try { ({ DatabaseSync } = await import("node:sqlite")); } catch { /* older Node: these tests are skipped */ }
@@ -10,7 +11,7 @@ function fakeSql() {
   const db = new DatabaseSync(":memory:");
   return { exec(q, ...b) {
     const st = db.prepare(q);
-    const rows = /^\s*(SELECT|WITH)/i.test(q) ? st.all(...b) : (st.run(...b), []);
+    const rows = /^\s*(SELECT|WITH|PRAGMA)/i.test(q) ? st.all(...b) : (st.run(...b), []);
     return { toArray: () => rows.map((r) => ({ ...r })), one: () => ({ ...rows[0] }) };
   } };
 }
@@ -36,6 +37,7 @@ test("flight validation", () => {
 test("boards, ranks, hidden users and premium", { skip: !DatabaseSync }, () => {
   const sql = fakeSql();
   stats.migrate(sql);
+  premium.migrate(sql);
   const now = Date.now();
   stats.upsertUser(sql, 11111111, { name: "Ace" }, now);
   stats.addFlights(sql, 11111111, [{ uid: "1", block_min: 120, distance_nm: 500, score: 90, fpm: -100, type: "A20N", dep: "EGLL", arr: "LFPG" },

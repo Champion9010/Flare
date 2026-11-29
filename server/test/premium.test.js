@@ -1,0 +1,94 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as stats from "../src/stats.js";
+import * as premium from "../src/premium.js";
+import { flareId } from "../src/presence.js";
+
+let DatabaseSync = null;
+try { ({ DatabaseSync } = await import("node:sqlite")); } catch { /* older Node */ }
+const skip = !DatabaseSync;
+
+function db() {
+  const d = new DatabaseSync(":memory:");
+  const sql = { exec(q, ...b) {
+    const st = d.prepare(q);
+    const rows = /^\s*(SELECT|WITH|PRAGMA)/i.test(q) ? st.all(...b) : (st.run(...b), []);
+    return { toArray: () => rows.map((r) => ({ ...r })), one: () => ({ ...rows[0] }) };
+  } };
+  stats.migrate(sql); premium.migrate(sql);
+  return sql;
+}
+const A = "a".repeat(32), B = "b".repeat(32);
+const ENV = { LS_STORE_ID: "1", LS_PRODUCT_ID: "9", LS_CHECKOUT_MONTHLY: "https://flaresim.lemonsqueezy.com/buy/m-uuid",
+  LS_CHECKOUT_YEARLY: "https://flaresim.lemonsqueezy.com/buy/y-uuid", LS_WEBHOOK_SECRET: "whsec" };
+
+async function sign(secret, body) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(body)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+test("webhook signatures", async () => {
+  const body = '{"a":1}';
+  assert.equal(await premium.verifySignature("whsec", body, await sign("whsec", body)), true);
+  assert.equal(await premium.verifySignature("whsec", body + " ", await sign("whsec", body)), false);
+  assert.equal(await premium.verifySignature("", body, "x"), false);
+});
+
+test("subscription lifecycle drives premium", { skip }, async () => {
+  const sql = db(), fid = await flareId(A), now = Date.UTC(2026, 10, 29);
+  const sub = (status, extra = {}) => ({ meta: { event_name: "subscription_updated", custom_data: { fid: String(fid) } },
+    data: { type: "subscriptions", id: "77", attributes: { store_id: 1, status, renews_at: "2026-12-29T00:00:00Z", ends_at: null,
+      urls: { customer_portal: "https://flaresim.lemonsqueezy.com/billing?sig=x" }, ...extra } } });
+  assert.equal(premium.applyWebhook(sql, sub("active"), ENV, now), fid);
+  let st = premium.status(sql, fid, ENV, now);
+  assert.equal(st.premium, true); assert.equal(st.source, "subscription");
+  assert.ok(st.portal.includes("sig=x"));
+  assert.ok(st.checkout.monthly.url.includes("checkout%5Bcustom%5D%5Bfid%5D=" + fid));
+  premium.applyWebhook(sql, sub("cancelled", { ends_at: "2026-12-29T00:00:00Z" }), ENV, now);
+  assert.equal(premium.status(sql, fid, ENV, now).premium, true);                       // paid to the end of the period
+  assert.equal(premium.status(sql, fid, ENV, Date.UTC(2026, 11, 30)).premium, false);
+  premium.applyWebhook(sql, { ...sub("expired"), meta: { event_name: "subscription_expired" } }, ENV, now);   // no custom data: found by id
+  assert.equal(premium.status(sql, fid, ENV, now).premium, false);
+  assert.equal(premium.applyWebhook(sql, { ...sub("active"), data: { ...sub("active").data, attributes: { store_id: 2 } } }, ENV, now), null);
+});
+
+test("licence key moves the account to a new PC", { skip }, async () => {
+  const sql = db(), now = Date.now();
+  const fidA = await flareId(A), fidB = await flareId(B);
+  stats.addFlights(sql, fidA, [{ uid: "1", block_min: 60, distance_nm: 300 }], now);
+  const ls = async (action, form) => action === "activate"
+    ? { activated: true, license_key: { status: "active", expires_at: null }, instance: { id: "inst-" + form.instance_name },
+        meta: { store_id: 1, product_id: 9 } }
+    : { valid: true, license_key: { status: "active" }, meta: { store_id: 1, product_id: 9 } };
+  const r1 = await premium.activateLicence(sql, A, "LIC-1234-5678", ENV, ls, now);
+  assert.equal(r1.fid, fidA); assert.equal(r1.moved, false);
+  assert.equal(premium.status(sql, fidA, ENV, now).source, "licence");
+  const r2 = await premium.activateLicence(sql, B, "LIC-1234-5678", ENV, ls, now);         // same key on a new PC
+  assert.equal(r2.fid, fidA); assert.equal(r2.moved, true);
+  assert.equal((await premium.resolve(sql, B)).fid, fidA);                              // PC B now is account A
+  const wrong = await premium.activateLicence(sql, B, "OTHER-PRODUCT", ENV, async () => ({ activated: true,
+    license_key: { status: "active" }, meta: { store_id: 1, product_id: 5 } }), now);
+  assert.match(wrong.error, /isn't for Flare Premium/);
+  // the licence lapses: re-check after 12 h turns premium off
+  await premium.recheckLicences(sql, fidA, ENV, async () => ({ valid: false }), now + 13 * 3600000);
+  assert.equal(premium.status(sql, fidA, ENV, now + 13 * 3600000).premium, false);
+});
+
+test("premium-only features", { skip }, async () => {
+  const sql = db(), now = Date.now(), fid = await flareId(A), other = await flareId(B);
+  assert.equal(premium.setStyle(sql, fid, { color: "#22c55e" }, now).error, "premium required");
+  assert.equal(premium.cloudPut(sql, fid, [{ uid: "x", data: "{}" }], now).error, "premium required");
+  assert.equal(premium.party(sql, fid, "create", {}, now).error, "premium required");
+  stats.setPremium(sql, fid, true, 0, now);
+  assert.deepEqual(premium.setStyle(sql, fid, { color: "#22C55E", bio: "<b>Hi</b>", home: "egjj" }, now),
+    { ok: true, color: "#22c55e", bio: "bHi/b", home: "EGJJ" });
+  assert.equal(premium.cloudPut(sql, fid, [{ uid: "1", ended: 5, data: '{"a":1}' }, { uid: "2", data: "not json" }], now).stored, 1);
+  assert.equal(premium.cloudList(sql, fid, 0, 50, now).items[0].data, '{"a":1}');
+  const p = premium.party(sql, fid, "create", { name: "Sunday fly-in" }, now).party;
+  assert.match(p.code, /^[A-HJ-NP-Z2-9]{6}$/);
+  assert.equal(premium.party(sql, other, "join", { code: p.code.toLowerCase() }, now).party.members.length, 2);   // free pilots can join
+  assert.equal(premium.partyMap(sql).get(other), p.code);
+  premium.party(sql, other, "leave", {}, now); premium.party(sql, fid, "leave", {}, now);
+  assert.equal(premium.partyInfo(sql, p.code), null);                                    // empty parties disappear
+  assert.equal(stats.board(sql, { board: "users" }, now).rows.length, 0);
+});

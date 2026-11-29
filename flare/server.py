@@ -77,7 +77,8 @@ class Engine:
         self.networks = None            # Networks service (online traffic/ATC), set by the app
         self.ground = None              # airport ground layout (OpenStreetMap), set by the app
         self.presence = None
-        self.leaderboard = None         # Flare leaderboard (uploads flights, fetches rankings), set by the app            # Flare live traffic (other Flare pilots), set by the app
+        self.leaderboard = None
+        self.premium = None             # Flare Premium (status, cloud logbook, parties), set by the app         # Flare leaderboard (uploads flights, fetches rankings), set by the app            # Flare live traffic (other Flare pilots), set by the app
         self.last_sample_wall = 0.0     # wall-clock time of the newest sample
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
@@ -125,6 +126,8 @@ class Engine:
         self.hub.publish("flight", {k: v for k, v in rep.items() if k != "track"})
         if self.leaderboard is not None:
             self.leaderboard.kick()
+        if self.premium is not None:
+            self.premium.kick()
         log.info("Flight #%s logged: %s -> %s, %s min block, grade %s", rep["id"], rep.get("origin"),
                  rep.get("destination"), rep["times"]["block_min"], rep["score"]["grade"])
 
@@ -329,6 +332,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
             if path == "/api/panel":
                 return self._send(200, json.dumps(panel_state(engine, logbook, app)).encode(),
                                   "application/json", {"Access-Control-Allow-Origin": "*"})
+            if path == "/stream":
+                return self._send(200, (WEB / "stream.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/overlay":
                 return self._send(200, (WEB / "overlay.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/status":
@@ -360,6 +365,12 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                                    "state": engine.detector.state,
                                    "trail": engine.live.snapshot(float(since) if since else None),
                                    "plan": (app.flight or {}).get("route_points") if app else None})
+            if path == "/api/premium":
+                if engine.premium is None:
+                    return self._json({"error": "not available", "active": False})
+                if not engine.premium.updated and not engine.premium.error:
+                    engine.premium.refresh()
+                return self._json(engine.premium.info())
             if path in ("/api/leaderboard", "/api/leaderboard/me"):
                 if engine.leaderboard is None:
                     return self._json({"error": "not available", "rows": []}, 404)
@@ -382,6 +393,14 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     return self._json({"error": "bad tile"}, 400)
             if path.startswith("/api/net/"):
                 net = path.rsplit("/", 1)[1]
+                parts = path.split("/")                   # /api/net/<net>[/trail/<callsign or id>]
+                if len(parts) == 6 and parts[4] == "trail":
+                    net, who = parts[3], urllib.parse.unquote(parts[5])
+                    if net == "flare":
+                        tr = engine.presence.trails.full(f"flare:{who}") if engine.presence else None
+                    else:
+                        tr = engine.networks.trail(net, who) if engine.networks else None
+                    return self._json({"trail": tr or []})
                 if net == "flare":
                     if engine.presence is None:
                         return self._json({"error": "not available"}, 404)
@@ -389,7 +408,7 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 if engine.networks is None:
                     return self._json({"error": "not available"}, 404)
                 try:
-                    return self._json(engine.networks.online(net))
+                    return self._json(engine.networks.with_trails(net))
                 except ValueError:
                     return self._json({"error": "unknown network"}, 404)
             if path.startswith("/vendor/leaflet/"):
@@ -481,13 +500,54 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json({"error": "forbidden"}, 403)
             if app is None:
                 return self._json({"error": "not available"}, 404)
+            if path == "/api/open":
+                # open a web page in the user's browser (checkout, billing portal, public profile)
+                try:
+                    url = str(json.loads(body or b"{}").get("url") or "")
+                except ValueError:
+                    url = ""
+                host = urllib.parse.urlparse(url).hostname or ""
+                if not url.startswith("https://") or not (host.endswith("lemonsqueezy.com") or host.endswith("workers.dev")
+                                                         or host in ("github.com", "www.simbrief.com")):
+                    return self._json({"error": "not allowed"}, 400)
+                import webbrowser
+                webbrowser.open(url)
+                return self._json({"ok": True})
+            if path.startswith("/api/premium/"):
+                pr = engine.premium
+                if pr is None:
+                    return self._json({"error": "not available"}, 404)
+                try:
+                    b = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                action = path.rsplit("/", 1)[1]
+                if action == "refresh":
+                    return self._json(pr.refresh())
+                if action == "activate":
+                    return self._json(pr.activate(str(b.get("licence") or "")))
+                if action == "deactivate":
+                    return self._json(pr.deactivate())
+                if action == "style":
+                    return self._json(pr.style(b))
+                if action == "party":
+                    return self._json(pr.party(str(b.get("action") or ""), str(b.get("code") or ""), str(b.get("name") or "")))
+                if action == "restore":
+                    return self._json(pr.restore())
+                if action == "sync":
+                    try:
+                        return self._json({"ok": True, "sent": pr.cloud_sync()})
+                    except OSError as e:
+                        return self._json({"error": str(e)})
+                return self._json({"error": "not found"}, 404)
             if path == "/api/settings":
                 try:
                     changes = json.loads(body or b"{}")
                 except ValueError:
                     return self._json({"error": "bad json"}, 400)
                 if isinstance(changes, dict):
-                    for k in ("presence_key", "lb_synced", "lb_profile_sent"):   # internal: never set from outside
+                    from .app import INTERNAL_SETTINGS
+                    for k in INTERNAL_SETTINGS:                 # internal: never set from outside
                         changes.pop(k, None)
                     app.settings.update(changes)
                 return self._json(app.info())

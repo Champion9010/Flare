@@ -2,6 +2,26 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.19.0] - 2026-11-29
+
+### Added
+- **Flare Premium**, a monthly or yearly subscription, available from Settings → Flare Premium. Checkout runs through Lemon Squeezy, and premium switches on within seconds of paying. Premium includes:
+  - **Premium badge and your own colour** on your aircraft and name, on the live map and the leaderboard.
+  - **Public pilot profile with live flight tracking**: a link anyone can open in a browser, showing your stats, recent flights and where you're flying right now.
+  - **Cloud logbook**: every finished flight is backed up and can be restored on any PC.
+  - **Flight parties**: create a party and share its code. Members show in purple on each other's maps. Anyone can join a party.
+  - **Stream overlay for OBS**, showing live altitude, speed, vertical speed and heading plus your latest landing result, with themes and layouts to choose from.
+  - **Early access** to new Flare versions before everyone else.
+- **Licence keys.** Activate your key on a new PC, and your Flare ID, leaderboard stats and cloud logbook move with it.
+- **Manage subscription** opens Lemon Squeezy's billing portal, where you can cancel, change your card or download invoices.
+- **Traffic trails.** VATSIM, IVAO and Flare aircraft now leave trails. Click any aircraft to see its whole trail since Flare started, coloured by altitude. Trails can be switched off in the map panel.
+
+### Changed
+- Online traffic on the map refreshes every 15 seconds instead of 30.
+
+### Removed
+- POSCON traffic and ATC.
+
 ## [0.18.1] - 2026-11-29
 
 ### Fixed
