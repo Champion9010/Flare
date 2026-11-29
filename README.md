@@ -24,6 +24,10 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
 
 - **Auto-update:** Flare checks GitHub for new releases at start-up and every 6 hours. It downloads them in the background and verifies their SHA-256. New versions are installed when you restart Flare, or straight away if you click **Restart now**. It never restarts by itself mid-flight. You can turn this off in ⚙ Settings. Keep `Flare.exe` in a folder you can write to (e.g. Desktop or Documents, not Program Files) so it can replace itself.
 - **SimBrief:** enter your SimBrief username in ⚙ Settings and click **Import latest flight**. Each landing is then tagged with your flight number, route, aircraft and planned landing weight, and checked against the planned destination and runway (including diversions to the alternate). Re-import after generating a new OFP; Flare also re-imports automatically at start-up.
+- **Replay:** **▶ Replay** on any landing or departure plays back the last minute and a half of the approach, or the whole takeoff roll and climb-out. You get:
+  - **Two views:** a side view with the aircraft at its real pitch against the 3° glidepath, and a top-down view of the runway.
+  - **Live readouts:** height, V/S, IAS, GS, pitch, bank and G.
+  - **Controls:** play/pause (space bar), speeds from 0.5× to 4×, a scrubber, and a zoom to the final 30 s or the rotation.
 - **Aircraft profiles and coaching:** Flare works out the class of aircraft from its title and your SimBrief type: light aircraft, turboprop, business jet, narrow-body or wide-body. You can override it in Settings. Each class has its own targets:
   - **Landing:** the ideal landing rate range and flare height.
   - **Takeoff:** the ideal rotation rate.

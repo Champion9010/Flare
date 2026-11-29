@@ -190,6 +190,19 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 .gate.tip-warn { border-left: 3px solid var(--warn); }
 .gate.tip-good { border-left: 3px solid var(--good); }
 .gate.tip-tip { border-left: 3px solid var(--accent); }
+.replay-sheet { max-width: 1100px; }
+#rp-side { width: 100%; height: 300px; display: block; background: linear-gradient(180deg, #0b2a5c 0%, #0f3770 60%, #12305a 100%);
+  border-radius: 10px; border: 1px solid var(--line); }
+#rp-top { width: 100%; height: 130px; display: block; background: #0c2a1c; border-radius: 10px; border: 1px solid var(--line); }
+.rp-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 12px 0 6px; }
+.rp-read { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1px; background: var(--line); border-radius: 8px; overflow: hidden; margin-top: 12px; }
+.rp-read div { background: var(--panel2); padding: 6px 8px; }
+.rp-read small { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+.rp-read b { font-variant-numeric: tabular-nums; font-size: 15px; }
+@media (max-width: 700px) { .rp-read { grid-template-columns: repeat(4, 1fr); } }
+.rp-ctl { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.rp-ctl input[type=range] { flex: 1; accent-color: var(--brand); }
+.rp-ctl select { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 8px; font: inherit; }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
 </style>
 </head>
@@ -221,6 +234,7 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 
   <section class="card rview" id="report">
     <div class="rhead"><h2 id="r-title">Latest landing</h2>
+      <button class="btn" id="btn-replay" title="Replay the approach or takeoff">▶ Replay</button>
       <button class="btn" id="btn-share" title="Create an image of this landing to share">Share</button></div>
     <div id="r-body"><div class="empty">No landings yet.<br>Fly an approach and touch down — the analysis appears here.</div></div>
   </section>
@@ -264,6 +278,20 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 
 <div class="toast" id="toast"></div>
 <div id="btoast"></div>
+
+<div class="modal" id="replay"><div class="sheet replay-sheet" role="dialog" aria-labelledby="rp-title">
+  <div class="flex"><h2 class="grow" id="rp-title">Replay</h2>
+    <button class="btn" id="rp-zoom">Final 30 s</button><button class="btn" id="rp-close">Close</button></div>
+  <div class="rp-label">Side view</div><canvas id="rp-side"></canvas>
+  <div class="rp-label">From above <span class="sub">(lateral scale exaggerated)</span></div><canvas id="rp-top"></canvas>
+  <div class="rp-read" id="rp-read"></div>
+  <div class="rp-ctl">
+    <button class="btn primary" id="rp-play">▶</button>
+    <input type="range" id="rp-scrub" min="0" max="1000" value="0" step="1">
+    <select id="rp-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    <span class="sub" id="rp-time" style="min-width:70px;text-align:right"></span>
+  </div>
+</div></div>
 
 <div class="modal" id="share"><div class="sheet share-sheet" role="dialog" aria-labelledby="share-title">
   <div class="flex"><h2 class="grow" id="share-title">Share landing</h2><button class="btn" id="share-close">Close</button></div>
@@ -334,7 +362,7 @@ function scoreColor(s) { return s >= 88 ? css("--good") : s >= 65 ? css("--ok") 
 let current = null, selectedId = null;
 
 function renderReport(r) {
-  $("btn-share").style.display = "";
+  $("btn-share").style.display = ""; $("btn-replay").style.display = r.profile && r.profile.t ? "" : "none";
   if (r.type === "flight") return renderFlight(r);
   if (r.type === "departure") return renderDeparture(r);
   current = r;
@@ -583,7 +611,7 @@ function renderFlight(r) {
   const t = r.times, d = r.distance, fu = r.fuel, sc = r.score, f = r.flight;
   const circ = 2 * Math.PI * 40, off = circ * (1 - sc.total / 100);
   $("r-title").textContent = `Flight #${r.id ?? ""} · ${r.created_at.replace("T", " ")}`;
-  $("btn-share").style.display = "none";
+  $("btn-share").style.display = "none"; $("btn-replay").style.display = "none";
   const seg = (label, min, color) => min ? `<div style="flex:${Math.max(min, 0.5)};background:${color};padding:4px 6px;color:#fff;font-size:11px;white-space:nowrap;overflow:hidden">${label} ${hm(min)}</div>` : "";
   const plan = f ? `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> planned ${esc(f.origin)} → ${esc(f.destination)}
       ${f.route_matches ? `<b style="color:var(--good)">✓ flown as planned</b>` : `<b style="color:var(--warn)">✗ route differs</b>`}
@@ -1269,6 +1297,161 @@ function earnedSection(r) {
   return `<div class="section"><h3>Badges earned</h3><div class="bmini">${list.map((b) =>
     `<span style="--tier:${TIER[b.tier]};width:auto;border-radius:18px;padding:0 10px 0 6px;gap:6px;display:flex;font-size:13px">${b.icon} ${esc(b.name)}</span>`).join("")}</div></div>`;
 }
+
+// ------------------------------------------------------------------ replay
+const RP = { r: null, t0: 0, t1: 0, t: 0, playing: false, last: 0, zoom: false, idx: [] };
+function rpSeries(r) {
+  const p = r.profile, dep = r.type === "departure";
+  return { t: p.t, h: dep ? p.hab : p.hat, vs: p.vs, ias: p.ias, gs: p.gs, pitch: p.pitch, bank: p.bank,
+           g: p.g || null, along: p.along, cross: p.cross, dep };
+}
+function rpAt(S, key, t) {
+  const ts = S.t, ys = S[key];
+  if (!ys) return null;
+  let lo = 0, hi = ts.length - 1;
+  if (t <= ts[0]) return ys[0];
+  if (t >= ts[hi]) return ys[hi];
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; ts[m] <= t ? lo = m : hi = m; }
+  const a = ys[lo], b = ys[hi];
+  if (a === null || b === null) return a ?? b;
+  return a + (b - a) * (t - ts[lo]) / (ts[hi] - ts[lo] || 1);
+}
+function openReplay(r) {
+  if (!r || !r.profile || !r.profile.t) return;
+  RP.r = r; RP.S = rpSeries(r); RP.zoom = false; RP.playing = false;
+  const S = RP.S;
+  RP.t0 = Math.max(S.t[0], S.dep ? -((r.roll && r.roll.time_s) || 40) - 3 : -90);
+  RP.t1 = Math.min(S.t.at(-1), S.dep ? 40 : 15);
+  RP.t = RP.t0;
+  $("rp-title").textContent = S.dep ? `Takeoff replay · ${r.runway ? r.runway.airport + " " + r.runway.ident : ""}`
+                                     : `Approach replay · ${r.runway ? r.runway.airport + " " + r.runway.ident : ""}`;
+  $("rp-zoom").textContent = S.dep ? "Rotation" : "Final 30 s";
+  $("replay").classList.add("show");
+  $("rp-play").textContent = "▶";
+  requestAnimationFrame(() => rpDraw());
+}
+function rpWindow() {
+  const S = RP.S;
+  if (!RP.zoom) return [RP.t0, RP.t1];
+  return S.dep ? [-12, 12] : [-30, Math.min(RP.t1, 8)];
+}
+function rpPlane(ctx, x, y, deg, color, size = 22) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-deg * Math.PI / 180);
+  ctx.fillStyle = color; ctx.beginPath();
+  ctx.moveTo(size, 0); ctx.quadraticCurveTo(size * 0.8, -size * 0.18, size * 0.3, -size * 0.16);
+  ctx.lineTo(-size * 0.75, -size * 0.12); ctx.lineTo(-size, -size * 0.55); ctx.lineTo(-size * 1.05, -size * 0.55);
+  ctx.lineTo(-size * 0.95, size * 0.1); ctx.lineTo(size * 0.6, size * 0.14); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(-size * 0.2, size * 0.02, size * 0.45, size * 0.09);
+  ctx.restore();
+}
+function rpDraw() {
+  const r = RP.r, S = RP.S, [w0, w1] = rpWindow(), t = Math.max(w0, Math.min(w1, RP.t));
+  const useDist = !!S.along, xOf = (tt) => useDist ? rpAt(S, "along", tt) : tt;
+  const ids = S.t.map((tt, i) => i).filter((i) => S.t[i] >= w0 && S.t[i] <= w1);
+  const xs = ids.map((i) => useDist ? S.along[i] : S.t[i]);
+  let X0 = Math.min(...xs), X1 = Math.max(...xs);
+  if (X1 - X0 < 1) X1 = X0 + 1;
+  const hmax = Math.max(60, ...ids.map((i) => S.h[i])) * 1.15;
+  // ---- side view
+  {
+    const { ctx, w, h } = setup($("rp-side"));
+    const pad = { l: 50, r: 20, t: 16, b: 34 };
+    const X = (v) => pad.l + (v - X0) / (X1 - X0) * (w - pad.l - pad.r);
+    const Y = (v) => h - pad.b - Math.max(0, v) / hmax * (h - pad.t - pad.b);
+    ctx.fillStyle = "#1d3b2a"; ctx.fillRect(0, Y(0), w, h - Y(0));                          // ground
+    if (useDist && r.runway) {                                                             // runway + threshold
+      const L = (r.runway.length_ft || 8000) - (r.runway.displaced_ft || 0);
+      const ra = S.dep ? 0 : 0, rb = S.dep ? r.runway.length_ft : L;
+      ctx.fillStyle = "#3a3f47"; ctx.fillRect(X(Math.max(ra, X0)), Y(0) - 3, Math.max(0, X(Math.min(rb, X1)) - X(Math.max(ra, X0))), 6);
+      if (!S.dep && X0 < 0 && X1 > 0) { ctx.fillStyle = "#fff"; ctx.fillRect(X(0) - 1, Y(0) - 8, 3, 11);
+        ctx.fillStyle = "#cfd8e3"; ctx.font = "11px system-ui"; ctx.textAlign = "center"; ctx.fillText("THR", X(0), Y(0) + 18); }
+      if (!S.dep) {                                                                        // 3° glidepath to 1000 ft aim point
+        const tan3 = Math.tan(3 * Math.PI / 180);
+        ctx.setLineDash([6, 6]); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.beginPath();
+        ctx.moveTo(X(X0), Y((1000 - X0) * tan3)); ctx.lineTo(X(Math.min(1000, X1)), Y(Math.max(0, (1000 - Math.min(1000, X1)) * tan3))); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.fillStyle = "#9fb3cf"; ctx.font = "11px system-ui"; ctx.textAlign = "right";
+    nice(0, hmax, 4).forEach((v) => { ctx.fillText(`${v} ft`, pad.l - 6, Y(v) + 4); });
+    ctx.textAlign = "center";
+    nice(X0, X1, 6).forEach((v) => ctx.fillText(useDist ? `${(v / 6076).toFixed(1)} nm` : `${v}s`, X(v), h - 10));
+    // flown path so far (bright) and remaining (faint)
+    const past = ids.filter((i) => S.t[i] <= t), future = ids.filter((i) => S.t[i] >= t);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.beginPath();
+    future.forEach((i, k) => { const px = X(useDist ? S.along[i] : S.t[i]), py = Y(S.h[i]); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke();
+    ctx.strokeStyle = "#ffa21a"; ctx.beginPath();
+    past.forEach((i, k) => { const px = X(useDist ? S.along[i] : S.t[i]), py = Y(S.h[i]); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke();
+    ctx.lineWidth = 1;
+    const cx = X(xOf(t)), cy = Y(rpAt(S, "h", t));
+    rpPlane(ctx, cx, cy - 4, rpAt(S, "pitch", t) || 0, "#ffffff", 20);
+    if (!S.dep && t >= 0 && t < 3) { ctx.fillStyle = "#3fcf6a"; ctx.font = "bold 13px system-ui"; ctx.fillText("TOUCHDOWN", cx, cy - 26); }
+    if (S.dep && t >= 0 && t < 3) { ctx.fillStyle = "#3fcf6a"; ctx.font = "bold 13px system-ui"; ctx.fillText("LIFTOFF", cx, cy - 26); }
+  }
+  // ---- top view
+  {
+    const { ctx, w, h } = setup($("rp-top"));
+    const pad = { l: 50, r: 20 };
+    const X = (v) => pad.l + (v - X0) / (X1 - X0) * (w - pad.l - pad.r);
+    const width = (r.runway && r.runway.width_ft) || 150, Y = (c) => h / 2 + Math.max(-1.6, Math.min(1.6, c / (width / 2))) * (h / 2 - 14) / 1.6;
+    if (useDist && r.runway) {
+      const L = S.dep ? r.runway.length_ft : (r.runway.length_ft - (r.runway.displaced_ft || 0));
+      const a = X(Math.max(0, X0)), b = X(Math.min(L, X1));
+      ctx.fillStyle = "#3a3f47"; ctx.fillRect(a, Y(-width / 2), Math.max(0, b - a), Y(width / 2) - Y(-width / 2));
+      ctx.setLineDash([14, 12]); ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.beginPath(); ctx.moveTo(a, h / 2); ctx.lineTo(b, h / 2); ctx.stroke(); ctx.setLineDash([]);
+      if (!S.dep && X0 < 0) { ctx.fillStyle = "#fff"; ctx.fillRect(X(0) - 2, Y(-width / 2), 4, Y(width / 2) - Y(-width / 2)); }
+    } else { ctx.fillStyle = "#9fb3cf"; ctx.font = "12px system-ui"; ctx.textAlign = "center"; ctx.fillText("Runway not identified", w / 2, h / 2); }
+    if (S.cross) {
+      const past = ids.filter((i) => S.t[i] <= t);
+      ctx.strokeStyle = "#ffa21a"; ctx.lineWidth = 2; ctx.beginPath();
+      past.forEach((i, k) => { const px = X(S.along[i]), py = Y(S.cross[i]); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke(); ctx.lineWidth = 1;
+      const px = X(rpAt(S, "along", t)), py = Y(rpAt(S, "cross", t));
+      ctx.save(); ctx.translate(px, py); ctx.fillStyle = "#fff"; ctx.beginPath();
+      ctx.moveTo(10, 0); ctx.lineTo(-6, -8); ctx.lineTo(-3, 0); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+  }
+  // ---- readouts
+  const v = (k, d = 0) => { const x = rpAt(S, k, t); return x === null || x === undefined ? "—" : Number(x).toFixed(d); };
+  const along = S.along ? rpAt(S, "along", t) : null;
+  $("rp-read").innerHTML = [
+    [S.dep ? "Since liftoff" : "To touchdown", `${t >= 0 ? "+" : "−"}${Math.abs(t).toFixed(1)} s`],
+    [S.dep ? "Height" : "Height", `${v("h")} ft`], ["V/S", `${v("vs")} fpm`], ["IAS", `${v("ias")} kt`], ["GS", `${v("gs")} kt`],
+    ["Pitch", `${v("pitch", 1)}°`], ["Bank", `${v("bank", 1)}°`],
+    S.g ? ["G", v("g", 2)] : ["Distance", along === null ? "—" : `${Math.round(along).toLocaleString()} ft`],
+  ].map(([k, val]) => `<div><small>${k}</small><b>${val}</b></div>`).join("");
+  $("rp-scrub").value = Math.round(1000 * (RP.t - RP.t0) / (RP.t1 - RP.t0));
+  $("rp-time").textContent = `${(RP.t - RP.t0).toFixed(0)} / ${(RP.t1 - RP.t0).toFixed(0)} s`;
+}
+function rpLoop(now) {
+  if (!RP.playing) return;
+  const dt = (now - RP.last) / 1000; RP.last = now;
+  RP.t += dt * +$("rp-speed").value;
+  const [, w1] = rpWindow();
+  if (RP.t >= Math.min(RP.t1, w1)) { RP.t = Math.min(RP.t1, w1); RP.playing = false; $("rp-play").textContent = "↺"; }
+  rpDraw();
+  if (RP.playing) requestAnimationFrame(rpLoop);
+}
+$("rp-play").onclick = () => {
+  const [w0, w1] = rpWindow();
+  if (!RP.playing && RP.t >= Math.min(RP.t1, w1) - 0.05) RP.t = Math.max(RP.t0, w0);
+  RP.playing = !RP.playing; $("rp-play").textContent = RP.playing ? "❚❚" : "▶";
+  if (RP.playing) { RP.last = performance.now(); requestAnimationFrame(rpLoop); }
+};
+$("rp-scrub").oninput = () => { RP.t = RP.t0 + (RP.t1 - RP.t0) * $("rp-scrub").value / 1000; rpDraw(); };
+$("rp-zoom").onclick = () => {
+  RP.zoom = !RP.zoom; $("rp-zoom").classList.toggle("primary", RP.zoom);
+  const [w0, w1] = rpWindow(); if (RP.t < w0 || RP.t > w1) RP.t = w0; rpDraw();
+};
+$("rp-close").onclick = () => { RP.playing = false; $("replay").classList.remove("show"); };
+$("replay").onclick = (e) => { if (e.target === $("replay")) { RP.playing = false; $("replay").classList.remove("show"); } };
+document.addEventListener("keydown", (e) => {
+  if (!$("replay").classList.contains("show")) return;
+  if (e.key === "Escape") { RP.playing = false; $("replay").classList.remove("show"); }
+  if (e.key === " ") { e.preventDefault(); $("rp-play").click(); }
+});
+$("btn-replay").onclick = () => current && openReplay(current);
+window.addEventListener("resize", () => { if ($("replay").classList.contains("show")) rpDraw(); });
 
 // ------------------------------------------------------------------ shareable landing card
 function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
