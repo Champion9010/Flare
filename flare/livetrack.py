@@ -19,7 +19,7 @@ class LiveTrack:
         self._last: Optional[Sample] = None
         self._parked_since: Optional[float] = None
         self.gen = 0                            # bumped on every reset, so the map knows to drop the old trail
-        self._ended = False                     # the flight was logged: the next movement starts a fresh trail
+        self._ended = False                     # kept for saved in-flight files from older versions
         self._lock = threading.Lock()
 
     def feed(self, s: Sample) -> None:
@@ -41,8 +41,6 @@ class LiveTrack:
                 self._parked_since = None
             self._last = s
             moving = not s.on_ground or s.gs_kt > 2
-            if self._ended and (not s.on_ground or s.gs_kt > 3):
-                self._reset()                   # off on the next flight: last flight's trail and landings go
             if moving and (not self.points or self.points[-1] is None or s.t - self.points[-1][0] >= EVERY_S):
                 self.points.append([round(s.t, 1), round(s.lat, 5), round(s.lon, 5), round(s.alt_ft),
                                     round(s.gs_kt), round(s.heading_deg)])
@@ -54,9 +52,9 @@ class LiveTrack:
         self.gen += 1
 
     def flight_ended(self) -> None:
-        """The flight was logged. Its trail and landing markers stay on the map until you move off again."""
+        """The flight was logged: clear its trail and landing markers, so the map is ready for the next one."""
         with self._lock:
-            self._ended = True
+            self._reset()
 
     def add_landing(self, rep: dict) -> None:
         """A logged landing: remember where it touched down and how it went, for its marker on the map."""

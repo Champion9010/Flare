@@ -2,6 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.31.0] - 2026-11-30
+
+### Added
+- **Route map in the logbook.** A logged flight's report now shows the route you flew on a real map (the same map style as the live map), coloured by altitude, with where it started and ended. Zoom and drag it; click it first to zoom with the mouse wheel, so the page still scrolls normally.
+
+### Changed
+- **The live map clears when your flight is finished.** As soon as a flight is logged (engines off after landing, or End flight), its trail and landing markers are removed from the live map, ready for the next flight. The route stays available in the logbook.
+
 ## [0.30.0] - 2026-11-30
 
 ### Added
