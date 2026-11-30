@@ -71,6 +71,7 @@ class AppContext:
         self.flight: Optional[dict] = None
         self.diversion: Optional[dict] = None     # {icao, lat, lon}: set from the EFB, cleared when the flight is logged
         (home / "simbrief.json").unlink(missing_ok=True)   # each session starts without a plan until you pick one
+        self.hangar = None                        # Hangar, set by the app (manual flights pick an aircraft from it)
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
         self.quit: Callable[[], None] = lambda: os._exit(0)
         updater.listeners.append(lambda st: self.publish("app", self.info()))
@@ -244,6 +245,17 @@ class AppContext:
         import re
         from .efb import airport_position
         up = lambda k, n=8: re.sub(r"[^A-Z0-9]", "", str(data.get(k) or "").upper())[:n]
+        hangar_id = None
+        if data.get("hangar_id") and self.hangar is not None:
+            try:
+                ac = self.hangar.get(int(data["hangar_id"]))
+            except (TypeError, ValueError):
+                ac = None
+            if ac:                                   # flying one of your own aircraft: its type and registration
+                hangar_id = ac["id"]
+                data = {**data, "aircraft": data.get("aircraft") or ac["type"], "registration": ac["registration"]}
+                if not data.get("origin") and ac.get("location"):
+                    data["origin"] = ac["location"]        # it departs from where you left it
         origin, dest = up("origin", 4), up("destination", 4)
         if len(origin) < 3 or len(dest) < 3:
             return {"error": "Enter departure and destination airports"}
@@ -261,7 +273,7 @@ class AppContext:
             "aircraft": up("aircraft", 4), "registration": re.sub(r"[^A-Z0-9-]", "", str(data.get("registration") or "").upper())[:10],
             "route": re.sub(r"[^A-Z0-9 /.+-]", "", str(data.get("route") or "").upper())[:600],
             "cruise_alt": str(alt_ft) if alt_ft else "", "units": "kgs", "route_points": pts if len(pts) == 2 else [],
-            "prefile": {}, "metar": {}, "fuel_plan": {},
+            "prefile": {}, "metar": {}, "fuel_plan": {}, "hangar_id": hangar_id,
         }
         (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
         self.publish("app", self.info())
