@@ -212,3 +212,19 @@ def test_flight_routes_for_the_logbook_map(tmp_path):
     assert r["pts"][0][:2] == [round(real[0][1], 4), round(real[0][2], 4)]
     assert r["pts"][-1][:2] == [round(real[-1][1], 4), round(real[-1][2], 4)]      # always ends where the flight ended
     assert lb.flight_routes(max_points=20) == [r]                                    # served from the cache the second time
+
+
+def test_logbook_is_one_list_with_loose_landings(tmp_path):
+    lb = Logbook(tmp_path / "l.db")
+    run_engine(gate_to_gate(), lb)                              # a whole flight: its takeoff and landing are inside it
+    entries = lb.logbook_entries()
+    assert [e["kind"] for e in entries] == ["flight"]
+    assert entries[0]["departure_id"] and entries[0]["landing_id"]
+    samples = gate_to_gate(seed=2, parked_after=5.0)           # landed, but stopped before it became a flight
+    first_air = next(i for i, s in enumerate(samples) if not s.on_ground and s.agl_ft > 1000 and s.vs_fpm < 0)
+    run_engine(samples[first_air:], lb)
+    entries = lb.logbook_entries()
+    kinds = sorted(e["kind"] for e in entries)
+    assert kinds == ["flight", "landing"]
+    loose = next(e for e in entries if e["kind"] == "landing")
+    assert loose["destination"] == "EGLL" and loose["vs_fpm"] < 0

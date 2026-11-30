@@ -2,6 +2,15 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.32.0] - 2026-11-30
+
+### Changed
+- **One logbook list.** The logbook now lists flights only, instead of separate Flights, Landings and Departures tabs. Each flight's takeoff and landing are inside it (open the flight to see them, and click either for its full report). A landing or takeoff that never became part of a whole flight (for example when Flare was started or restarted mid-flight) still appears in the list, marked "Landing only" or "Takeoff only", so nothing goes missing.
+
+### Fixed
+- **End flight always clears the live map.** Ending a flight now removes its trail and landing markers even when there was nothing to log (for example when the landing wasn't part of a whole flight).
+- **Discord shows your landing.** After touchdown, Discord now shows "Landed −218 fpm · A" as intended; it was never appearing.
+
 ## [0.31.2] - 2026-11-30
 
 ### Fixed
