@@ -4,10 +4,13 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
+
+log = logging.getLogger(__name__)
 
 CSV_FIELDS = [
     ("id", lambda r: r["id"]),
@@ -37,6 +40,11 @@ CSV_FIELDS = [
 ]
 
 
+HEAVY_KEYS = ("profile", "track")                   # chart data and flown track: most of a report's size
+HEAVY_PATHS = ", ".join(f"'$.{k}'" for k in HEAVY_KEYS)
+SUMMARY_TABLES = {"landing": "landings", "departure": "departures", "flight": "flights"}
+
+
 class Logbook:
     def __init__(self, path: Path | str):
         self.path = str(path)
@@ -58,7 +66,35 @@ class Logbook:
             report TEXT)""")
         self._db.execute("""CREATE TABLE IF NOT EXISTS achievements (
             id TEXT PRIMARY KEY, unlocked_at TEXT, ev_type TEXT, ev_id INTEGER)""")
+        # A slim copy of each report (without its chart data and track) for the lists, stats and badges:
+        # reading a small value out of a full report means reading and parsing all of it (up to ~100 KB).
+        self._db.execute("""CREATE TABLE IF NOT EXISTS summaries (
+            kind TEXT NOT NULL, id INTEGER NOT NULL, summary TEXT NOT NULL, PRIMARY KEY (kind, id)) WITHOUT ROWID""")
         self._db.commit()
+        self.sync_summaries()
+
+    def sync_summaries(self) -> int:
+        """Add missing summaries (a logbook from before they existed, or a restored backup) and drop stale ones."""
+        added = 0
+        with self._lock:
+            for kind, table in SUMMARY_TABLES.items():
+                self._db.execute(f"DELETE FROM summaries WHERE kind = ? AND id NOT IN (SELECT id FROM {table})", (kind,))
+                cur = self._db.execute(
+                    f"INSERT INTO summaries (kind, id, summary) SELECT ?, id, json_remove(report, {HEAVY_PATHS}) FROM {table}"
+                    f" WHERE id NOT IN (SELECT id FROM summaries WHERE kind = ?)", (kind, kind))
+                added += max(cur.rowcount, 0)
+            self._db.commit()
+        if added:
+            log.info("Indexed %d logbook entries for fast lists", added)
+        return added
+
+    def _put_summary(self, kind: str, rid: int, rep: dict) -> None:
+        """Call with the lock held, before the commit."""
+        self._db.execute("INSERT OR REPLACE INTO summaries (kind, id, summary) VALUES (?, ?, ?)",
+                         (kind, rid, json.dumps({k: v for k, v in rep.items() if k not in HEAVY_KEYS})))
+
+    def _drop_summary(self, kind: str, rid: int) -> None:
+        self._db.execute("DELETE FROM summaries WHERE kind = ? AND id = ?", (kind, rid))
 
     def add(self, report: dict) -> int:
         rwy = report.get("runway") or {}
@@ -69,9 +105,12 @@ class Logbook:
                 (report["created_at"], report.get("aircraft", ""), rwy.get("airport"), rwy.get("ident"),
                  report["kind"], report["touchdown"]["vs_fpm"], report["touchdown"]["g_peak"],
                  report["score"]["total"], report["score"]["grade"], json.dumps(report)))
+            lid = cur.lastrowid
+            assert lid is not None
+            self._put_summary("landing", lid, report)
             self._db.commit()
-            report["id"] = cur.lastrowid
-            return cur.lastrowid
+            report["id"] = lid
+            return lid
 
     def get(self, lid: int) -> Optional[dict]:
         with self._lock:
@@ -82,18 +121,20 @@ class Logbook:
         r["id"] = row["id"]
         return r
 
-    def list(self, limit: int = 500) -> list[dict]:
+    def list(self, limit: int = 500) -> List[dict]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT id, created_at, aircraft, airport, runway, kind, vs_fpm, g_peak, score, grade, "
-                "json_extract(report, '$.flight.flight') AS flight, "
-                "json_extract(report, '$.flight.id') AS flight_id "
-                "FROM landings ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+                "SELECT l.id, created_at, aircraft, airport, runway, l.kind, vs_fpm, g_peak, score, grade, "
+                "json_extract(s.summary, '$.flight.flight') AS flight, "
+                "json_extract(s.summary, '$.flight.id') AS flight_id "
+                "FROM landings l LEFT JOIN summaries s ON s.kind = 'landing' AND s.id = l.id "
+                "ORDER BY l.id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
     def delete(self, lid: int) -> bool:
         with self._lock:
             cur = self._db.execute("DELETE FROM landings WHERE id=?", (lid,))
+            self._drop_summary("landing", lid)
             self._db.commit()
             return cur.rowcount > 0
 
@@ -102,7 +143,7 @@ class Logbook:
         with self._lock:
             return self._db.execute(sql, args).fetchone()
 
-    def query_all(self, sql: str, args=()) -> list:
+    def query_all(self, sql: str, args=()) -> List:
         with self._lock:
             return self._db.execute(sql, args).fetchall()
 
@@ -116,9 +157,12 @@ class Logbook:
                  (rep.get("flight") or {}).get("flight"), rep.get("aircraft"), rep["times"]["block_min"],
                  rep["times"]["air_min"], rep["distance"]["flown_nm"], rep["fuel"]["block_lb"],
                  rep["score"]["total"], rep["score"]["grade"], json.dumps(rep)))
+            lid = cur.lastrowid
+            assert lid is not None
+            self._put_summary("flight", lid, rep)
             self._db.commit()
-            rep["id"] = cur.lastrowid
-            return cur.lastrowid
+            rep["id"] = lid
+            return lid
 
     def get_flight(self, fid: int) -> Optional[dict]:
         with self._lock:
@@ -129,39 +173,44 @@ class Logbook:
         r["id"] = row["id"]
         return r
 
-    def list_flights(self, limit: int = 500) -> list[dict]:
+    def list_flights(self, limit: int = 500) -> List[dict]:
         with self._lock:
             rows = self._db.execute(
                 "SELECT id, created_at, origin, destination, flight_no, aircraft, block_min, air_min, distance_nm,"
                 " fuel_lb, score, grade FROM flights ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
-    def logbook_entries(self, limit: int = 500) -> list[dict]:
+    def logbook_entries(self, limit: int = 500) -> List[dict]:
         """One list for the logbook: every flight (its departure and landing are inside it), plus any landing or
         departure that never became part of a flight, so nothing goes missing. Newest first."""
         with self._lock:
             flights = [dict(r) for r in self._db.execute(
-                "SELECT 'flight' AS kind, id, created_at, origin, destination, flight_no, aircraft, block_min, air_min,"
-                " distance_nm, fuel_lb, score, grade, json_extract(report, '$.departure_id') AS departure_id,"
-                " json_extract(report, '$.landing_id') AS landing_id, json_extract(report, '$.air_start') AS air_start"
-                " FROM flights ORDER BY id DESC LIMIT ?", (limit,)).fetchall()]
-            used_l = {r[0] for r in self._db.execute(
-                "SELECT json_extract(report, '$.landing_id') FROM flights WHERE json_extract(report, '$.landing_id') IS NOT NULL")}
-            used_d = {r[0] for r in self._db.execute(
-                "SELECT json_extract(report, '$.departure_id') FROM flights WHERE json_extract(report, '$.departure_id') IS NOT NULL")}
+                "SELECT 'flight' AS kind, f.id, created_at, origin, destination, flight_no, aircraft, block_min, air_min,"
+                " distance_nm, fuel_lb, score, grade, json_extract(s.summary, '$.departure_id') AS departure_id,"
+                " json_extract(s.summary, '$.landing_id') AS landing_id, json_extract(s.summary, '$.air_start') AS air_start"
+                " FROM flights f LEFT JOIN summaries s ON s.kind = 'flight' AND s.id = f.id"
+                " ORDER BY f.id DESC LIMIT ?", (limit,)).fetchall()]
+            used = self._db.execute(
+                "SELECT json_extract(summary, '$.landing_id'), json_extract(summary, '$.departure_id')"
+                " FROM summaries WHERE kind = 'flight'").fetchall()
+            used_l = {r[0] for r in used if r[0] is not None}
+            used_d = {r[1] for r in used if r[1] is not None}
             lands = [dict(r) for r in self._db.execute(
-                "SELECT 'landing' AS kind, id, created_at, aircraft, airport AS destination, runway, score, grade,"
-                " json_extract(report, '$.flight.origin') AS origin, json_extract(report, '$.flight.flight') AS flight_no,"
-                " vs_fpm FROM landings WHERE COALESCE(kind, '') != 'touch_and_go' ORDER BY id DESC LIMIT ?", (limit,))
+                "SELECT 'landing' AS kind, l.id, created_at, aircraft, airport AS destination, runway, score, grade,"
+                " json_extract(s.summary, '$.flight.origin') AS origin, json_extract(s.summary, '$.flight.flight') AS flight_no,"
+                " vs_fpm FROM landings l LEFT JOIN summaries s ON s.kind = 'landing' AND s.id = l.id"
+                " WHERE COALESCE(l.kind, '') != 'touch_and_go' ORDER BY l.id DESC LIMIT ?", (limit,))
                 if r["id"] not in used_l]
             deps = [dict(r) for r in self._db.execute(
-                "SELECT 'departure' AS kind, id, created_at, aircraft, airport AS origin, runway, score, grade,"
-                " json_extract(report, '$.flight.destination') AS destination,"
-                " json_extract(report, '$.flight.flight') AS flight_no FROM departures ORDER BY id DESC LIMIT ?", (limit,))
+                "SELECT 'departure' AS kind, d.id, created_at, aircraft, airport AS origin, runway, score, grade,"
+                " json_extract(s.summary, '$.flight.destination') AS destination,"
+                " json_extract(s.summary, '$.flight.flight') AS flight_no"
+                " FROM departures d LEFT JOIN summaries s ON s.kind = 'departure' AND s.id = d.id"
+                " ORDER BY d.id DESC LIMIT ?", (limit,))
                 if r["id"] not in used_d]
         return sorted(flights + lands + deps, key=lambda e: e["created_at"] or "", reverse=True)[:limit]
 
-    def flight_routes(self, limit: int = 200, max_points: int = 150) -> list[dict]:
+    def flight_routes(self, limit: int = 200, max_points: int = 150) -> List[dict]:
         """The routes of the latest flights, thinned for drawing many at once: [{id, origin, destination, pts}]."""
         with self._lock:
             rows = self._db.execute("SELECT id, origin, destination, created_at, report FROM flights ORDER BY id DESC LIMIT ?",
@@ -187,6 +236,7 @@ class Logbook:
     def delete_flight(self, fid: int) -> bool:
         with self._lock:
             cur = self._db.execute("DELETE FROM flights WHERE id=?", (fid,))
+            self._drop_summary("flight", fid)
             self._db.commit()
             return cur.rowcount > 0
 
@@ -210,7 +260,7 @@ class Logbook:
         return buf.getvalue()
 
     # ----------------------------------------------------------- achievements
-    def list_achievements(self) -> list[dict]:
+    def list_achievements(self) -> List[dict]:
         with self._lock:
             rows = self._db.execute("SELECT id, unlocked_at, ev_type, ev_id FROM achievements").fetchall()
         return [dict(r) for r in rows]
@@ -225,9 +275,10 @@ class Logbook:
         """All landings and departures, oldest first, without the bulky chart data."""
         with self._lock:
             rows = self._db.execute(
-                "SELECT 'landing' AS kind, id, created_at, json_remove(report, '$.profile') AS report FROM landings "
-                "WHERE kind != 'preliminary' UNION ALL "
-                "SELECT 'departure', id, created_at, json_remove(report, '$.profile') FROM departures "
+                "SELECT 'landing' AS kind, l.id AS id, created_at, s.summary AS report FROM landings l"
+                " JOIN summaries s ON s.kind = 'landing' AND s.id = l.id WHERE l.kind != 'preliminary' UNION ALL "
+                "SELECT 'departure', d.id, created_at, s.summary FROM departures d"
+                " JOIN summaries s ON s.kind = 'departure' AND s.id = d.id "
                 "ORDER BY created_at, kind DESC, id").fetchall()
         for r in rows:
             rep = json.loads(r["report"])
@@ -250,9 +301,12 @@ class Logbook:
                 (rep["created_at"], rep.get("aircraft", ""), rwy.get("airport"), rwy.get("ident"),
                  rep["rotation"]["vr_kt"], rep["rotation"]["rotation_rate_dps"], rep["score"]["total"],
                  rep["score"]["grade"], json.dumps(rep)))
+            lid = cur.lastrowid
+            assert lid is not None
+            self._put_summary("departure", lid, rep)
             self._db.commit()
-            rep["id"] = cur.lastrowid
-            return cur.lastrowid
+            rep["id"] = lid
+            return lid
 
     def get_departure(self, did: int) -> Optional[dict]:
         with self._lock:
@@ -263,18 +317,20 @@ class Logbook:
         r["id"] = row["id"]
         return r
 
-    def list_departures(self, limit: int = 500) -> list[dict]:
+    def list_departures(self, limit: int = 500) -> List[dict]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT id, created_at, aircraft, airport, runway, vr_kt, rotation_rate, score, grade, "
-                "json_extract(report, '$.flight.flight') AS flight, "
-                "json_extract(report, '$.runway.max_centerline_dev_ft') AS centerline_ft "
-                "FROM departures ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+                "SELECT d.id, created_at, aircraft, airport, runway, vr_kt, rotation_rate, score, grade, "
+                "json_extract(s.summary, '$.flight.flight') AS flight, "
+                "json_extract(s.summary, '$.runway.max_centerline_dev_ft') AS centerline_ft "
+                "FROM departures d LEFT JOIN summaries s ON s.kind = 'departure' AND s.id = d.id "
+                "ORDER BY d.id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
     def delete_departure(self, did: int) -> bool:
         with self._lock:
             cur = self._db.execute("DELETE FROM departures WHERE id=?", (did,))
+            self._drop_summary("departure", did)
             self._db.commit()
             return cur.rowcount > 0
 
@@ -282,8 +338,9 @@ class Logbook:
         with self._lock:
             r = self._db.execute(
                 "SELECT COUNT(*) n, AVG(score) avg_score, MAX(score) best_score, AVG(rotation_rate) avg_rotation,"
-                " AVG(json_extract(report, '$.runway.max_centerline_dev_ft')) avg_centerline,"
-                " AVG(json_extract(report, '$.climb.gear_up_s')) avg_gear_up FROM departures").fetchone()
+                " AVG(json_extract(s.summary, '$.runway.max_centerline_dev_ft')) avg_centerline,"
+                " AVG(json_extract(s.summary, '$.climb.gear_up_s')) avg_gear_up"
+                " FROM departures d LEFT JOIN summaries s ON s.kind = 'departure' AND s.id = d.id").fetchone()
         return {k: (round(r[k], 1) if isinstance(r[k], float) else r[k]) for k in r.keys()}
 
     def export_departures_csv(self) -> str:

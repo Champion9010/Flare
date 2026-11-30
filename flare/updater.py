@@ -167,7 +167,8 @@ class Updater:
         except Exception as e:
             log.info("Couldn't list pre-releases: %s", e)
             return stable
-        cands = [r for r in (rels if isinstance(rels, list) else []) if not r.get("draft")] + [stable]
+        listed: list[dict] = rels if isinstance(rels, list) else []
+        cands = [r for r in listed if not r.get("draft")] + [stable]
         return max(cands, key=lambda r: version_key(r.get("tag_name", "")))
 
     def check(self, auto_download: bool = False) -> dict:
@@ -255,6 +256,8 @@ class Updater:
     # --------------------------------------------------------------- install
     def _swap(self, new_file: Path) -> None:
         exe = self.exe_path
+        if exe is None:
+            raise RuntimeError("Not running as Flare.exe")
         old = exe.with_name(exe.name + ".old")
         if old.exists():
             old.unlink()

@@ -84,6 +84,8 @@ class XPlaneSource(Controllable):
         self.sock: Optional[socket.socket] = None
 
     def _subscribe(self, freq: int) -> None:
+        if self.sock is None:
+            return
         for i, (_, ref, _) in INDEX.items():
             try:
                 self.sock.sendto(rref_request(i, ref, freq), self.addr)
@@ -92,6 +94,9 @@ class XPlaneSource(Controllable):
 
     def do_command(self, c: Command) -> None:
         if c.kind == "pause":
+            if self.sock is None:
+                c.finish(error="X-Plane isn't connected")
+                return
             self.sock.sendto(b"CMND\x00sim/operation/pause_on", self.addr)
             c.finish(ok=True)
         else:

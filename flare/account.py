@@ -12,7 +12,7 @@ from typing import Callable, Optional
 
 log = logging.getLogger(__name__)
 
-LOCAL_TABLES = ("landings", "flights", "departures", "achievements", "hangar")
+LOCAL_TABLES = ("landings", "flights", "departures", "summaries", "achievements", "hangar")
 
 
 def wipe_logbook(logbook) -> None:

@@ -33,7 +33,8 @@ def test_changelog_has_one_entry_per_day_and_matches_the_version():
     dates = [e["date"] for e in entries]
     assert len(dates) == len(set(dates))
     assert entries[0]["version"] == __version__
-    assert [e["version"] for e in entries[-3:]] == ["1.2", "1.1", "1.0"]               # the restart: one per day
+    assert [e["version"] for e in entries[-2:]] == ["1.1", "1.0"]                      # the restart: one per day
+    assert all(e["version"].split(".")[0] == "1" for e in entries)
     assert dates == sorted(dates, reverse=True)
 
 

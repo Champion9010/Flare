@@ -128,7 +128,8 @@ class Tracker:
         self.clean_run = self.clean_run + 1 if bounces == 0 else 0
         self.scores.append(score)
         for bid, n in self.progress().items():
-            if BY_ID[bid].target and n >= BY_ID[bid].target and bid not in ("first_departure", "departures_25"):
+            target = BY_ID[bid].target
+            if target and n >= target and bid not in ("first_departure", "departures_25"):
                 hit.append(bid)
         if vs <= 200:
             hit.append("smooth")

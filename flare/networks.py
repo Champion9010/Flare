@@ -228,7 +228,7 @@ def _lines(v) -> list:
 
 def _place(cs: str, kind: str, freq, controller, spy: VatSpy) -> dict:
     """controller: the person's name where the network gives it; name: the facility (FIR, area or airport)."""
-    a = {"callsign": cs, "kind": kind, "freq": str(freq) if freq else None, "name": None,
+    a: dict = {"callsign": cs, "kind": kind, "freq": str(freq) if freq else None, "name": None,
          "controller": controller or None, "lat": None, "lon": None, "fir": None, "since": None, "info": []}
     if kind in ("CTR", "FSS"):
         a["fir"] = spy.fir_for(cs)
@@ -394,7 +394,7 @@ class Networks:
         if hit and now - hit[0] < EVENTS_TTL_S:
             return hit[1]
         try:
-            out = {"events": normalise_events(json.loads(self.fetch(EVENTS_URL))), "error": None}
+            out: dict = {"events": normalise_events(json.loads(self.fetch(EVENTS_URL))), "error": None}
         except Exception as e:
             log.warning("VATSIM events failed: %s", e)
             out = {**(hit[1] if hit else {"events": []}), "error": "Couldn't load VATSIM events"}

@@ -26,8 +26,8 @@ def test_changelog_has_current_version_first():
 
 def test_since_and_release_notes():
     entries = changelog.load()
-    newer = changelog.since(entries, "1.0", "1.2")
-    assert [e["version"] for e in newer] == ["1.2", "1.1"]
+    newer = [e["version"] for e in changelog.since(entries, "1.0", __version__)]
+    assert newer[0] == __version__ and newer[-1] == "1.1" and "1.0" not in newer
     assert changelog.since(entries, __version__, __version__) == []
     md = changelog.section_markdown("1.0", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
     assert md.startswith("### Added") and "## [" not in md

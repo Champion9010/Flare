@@ -10,7 +10,7 @@ import json
 import logging
 import threading
 import time
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from .leaderboard import flight_uid
 from .presence import _get, _post, server_url
@@ -80,7 +80,7 @@ class Premium:
     def _store(self, d: dict) -> None:
         self.state = d
         cache = {k: d.get(k) for k in ("premium", "until", "source", "fid")}
-        changes = {"premium_cache": cache}
+        changes: dict[str, Any] = {"premium_cache": cache}
         if d.get("fid"):
             changes["account_fid"] = int(d["fid"])
         self.settings.update(changes)

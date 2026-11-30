@@ -14,7 +14,7 @@ PARKED_RESET_S = 600            # parked this long: the next movement starts a n
 
 class LiveTrack:
     def __init__(self):
-        self.points: list[list] = []
+        self.points: list[Optional[list]] = []      # None breaks the line (slew)
         self.landings: list[dict] = []          # touchdowns on this trail, for the map's landing markers
         self._last: Optional[Sample] = None
         self._parked_since: Optional[float] = None

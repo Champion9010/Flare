@@ -21,7 +21,8 @@ def changelog_path() -> Optional[Path]:
 def parse(text: str) -> list[dict]:
     """[{version, date, sections: [{title, items: [{text, level}]}]}], newest first."""
     out: list[dict] = []
-    cur = sec = None
+    cur: Optional[dict] = None
+    sec: Optional[dict] = None
     for line in text.splitlines():
         m = re.match(r"^## \[([^\]]+)\](?:\s*-\s*(\S+))?", line)
         if m:

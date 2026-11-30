@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 import uuid
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 log = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ def phase_text(s, last_landing: Optional[dict] = None) -> str:
 class DiscordPresence:
     def __init__(self, settings, engine, flight: Callable[[], Optional[dict]] = lambda: None):
         self.settings, self.engine, self.flight = settings, engine, flight
-        self.pipe = None
+        self.pipe: Any = None                     # the IPC pipe (a file) while connected
         self.started = int(time.time())
         self.last_landing: Optional[dict] = None
         self.flying_since: Optional[int] = None   # the elapsed-time clock restarts with each flight

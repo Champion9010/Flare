@@ -91,6 +91,7 @@ class FlightBuilder:
                 self._track(s)
             if f.get("landing") and s.on_ground and self.still_since is not None:
                 still = s.t - self.still_since
+                why: Optional[str]
                 if s.engines_running is False:                 # shut down after landing: the flight is over
                     why = "engines_off"
                 elif s.engines_running is None:                # the sim doesn't report engines: stopped a moment
@@ -148,7 +149,7 @@ class FlightBuilder:
 
     # ---------------------------------------------------------------- internals
     def _new(self, s: Optional[Sample]) -> dict:
-        f = {"created_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "aircraft": s.aircraft if s else "",
+        f: dict = {"created_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "aircraft": s.aircraft if s else "",
              "departure": None, "landing": None, "block_off": None, "takeoff": None, "touchdown": None,
              "block_on": None, "touch_and_gos": 0, "distance_flown_ft": 0.0, "slewed": False,
              "max_alt_ft": s.alt_ft if s else 0.0, "max_gs_kt": 0.0, "track": [], "_track_t": -1e9, "_prev": None}
@@ -159,6 +160,8 @@ class FlightBuilder:
 
     def _track(self, s: Sample) -> None:
         f = self.flight
+        if f is None:
+            return
         f["_track_t"] = s.t
         f["track"].append([round(s.t, 1), round(s.lat, 5), round(s.lon, 5), round(s.alt_ft), round(s.gs_kt),
                            round(s.fuel_lb) if s.fuel_lb else None])

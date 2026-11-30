@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from . import __version__
 from .runways import RunwayDB
@@ -71,12 +71,16 @@ class AppContext:
         self.flight: Optional[dict] = None
         self.diversion: Optional[dict] = None     # {icao, lat, lon}: set from the EFB, cleared when the flight is logged
         (home / "simbrief.json").unlink(missing_ok=True)   # each session starts without a plan until you pick one
-        self.discord = None                       # DiscordPresence, set by the app (its status shows in Settings)
-        self.hangar = None                        # Hangar, set by the app (manual flights pick an aircraft from it)
+        self.discord: Any = None                  # DiscordPresence, set by the app (its status shows in Settings)
+        self.hangar: Any = None                   # Hangar, set by the app (manual flights pick an aircraft from it)
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
         self.quit_hooks: list[Callable[[], None]] = []   # run before Flare closes (e.g. save the flight in progress)
-        self.quit: Callable[[], None] = lambda: (self.before_quit(), os._exit(0))
+        self.quit: Callable[[], None] = self._quit
         updater.listeners.append(lambda st: self.publish("app", self.info()))
+
+    def _quit(self) -> None:
+        self.before_quit()
+        os._exit(0)
 
     def before_quit(self) -> None:
         for hook in self.quit_hooks:
@@ -210,7 +214,7 @@ class AppContext:
     def annotate(self, report: dict) -> None:
         """Attach the imported SimBrief flight to a landing or departure report."""
         from .simbrief import departure_context, flight_context, landing_context
-        fn = {"departure": departure_context, "flight": flight_context}.get(report.get("type"), landing_context)
+        fn = {"departure": departure_context, "flight": flight_context}.get(report.get("type") or "", landing_context)
         ctx = fn(self.flight, report)
         if ctx:
             report["flight"] = ctx

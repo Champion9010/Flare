@@ -99,6 +99,8 @@ class LandingDetector:
     # -------------------------------------------------------------- internals
     def _departure_step(self, s: Sample) -> list[tuple[str, dict]]:
         d = self.dep
+        if d is None:
+            return []
         d["win"].append(s)
         lift = d["win"][d["lift"]]
         d["max_h"] = max(d.get("max_h", 0.0), s.alt_ft - lift.alt_ft)

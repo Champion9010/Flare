@@ -99,7 +99,7 @@ def _bounces(samples: Sequence[Sample], contacts: Sequence[tuple[int, Optional[i
 
 def _stability(app: Sequence[Sample], td: Sample, td_alt: float,
                rwy: Optional[RunwayMatch], runways: Optional[RunwayDB]) -> list[dict]:
-    gates = []
+    gates: list[dict] = []
     hat = [s.alt_ft - td_alt for s in app]
     # reference approach speed: median IAS from 500 to 100 ft above touchdown
     ref_band = [s.ias_kt for s, h in zip(app, hat) if 100 <= h <= 500]
@@ -333,7 +333,7 @@ def analyze(samples: Sequence[Sample], td_idx: int,
     g_peak = max(s.g_force for s in samples[g_start:g_end + 1])
 
     rwy = None
-    runway_info = {"db_size": len(runways) if runways else 0, "nearest": None}
+    runway_info: dict = {"db_size": len(runways) if runways else 0, "nearest": None}
     if runways and len(runways):
         # Ground track is best (it's where the aircraft is going), but fall back to
         # heading in case the track simvar is unavailable or noisy.
@@ -403,14 +403,14 @@ def analyze(samples: Sequence[Sample], td_idx: int,
     if rwy:
         from .geo import along_cross
         tlat, tlon = rwy.end.threshold
-        prev = None
+        last: Optional[tuple[float, float]] = None      # (along, height) of the previous sample
         for s in app[-1500:]:
             al, _ = along_cross(tlat, tlon, rwy.end.heading, s.lat, s.lon)
-            if prev is not None and prev[0] < 0 <= al:
-                h0, h1 = prev[1], s.alt_ft - td_alt
-                f = -prev[0] / (al - prev[0]) if al != prev[0] else 0
+            if last is not None and last[0] < 0 <= al:
+                h0, h1 = last[1], s.alt_ft - td_alt
+                f = -last[0] / (al - last[0]) if al != last[0] else 0
                 report["runway"]["threshold_crossing_height_ft"] = round(h0 + f * (h1 - h0))
-            prev = (al, s.alt_ft - td_alt)
+            last = (al, s.alt_ft - td_alt)
 
     try:
         from .insights import weather_at
@@ -438,7 +438,7 @@ def _profile(samples: Sequence[Sample], td_idx: int, rwy: Optional[RunwayMatch],
                 (dense and (last_t is None or s.t - last_t >= 1 / 30 - 1e-6)) or (not dense and i % step == 0):
             pts.append(s)
             last_t = s.t
-    out = {"t": [], "hat": [], "vs": [], "ias": [], "gs": [], "pitch": [], "bank": [], "g": [],
+    out: dict = {"t": [], "hat": [], "vs": [], "ias": [], "gs": [], "pitch": [], "bank": [], "g": [],
            "along": [], "cross": []}
     if rwy:
         from .geo import along_cross

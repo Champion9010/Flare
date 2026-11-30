@@ -14,7 +14,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Any, Iterable, Optional
 
 from . import __version__
 from .detector import LandingDetector
@@ -69,26 +69,26 @@ class Engine:
         self.last_sample: Optional[Sample] = None
         self.last_touchdown: Optional[dict] = None
         self.last_report: Optional[dict] = None   # newest touchdown/landing, for the in-sim panel
-        self.achievements = None        # optional Achievements tracker
+        self.achievements: Any = None        # optional Achievements tracker
         self.profile_override = lambda: None   # aircraft class chosen in Settings ("auto" = detect)
         from .flights import FlightBuilder
         self.flights = FlightBuilder()
-        self.on_first_sample = None     # set when a flight in progress was restored at startup
-        self.resume = None              # Resume (saves the flight in progress), set by the app
+        self.on_first_sample: Any = None     # set when a flight in progress was restored at startup
+        self.resume: Any = None              # Resume (saves the flight in progress), set by the app
         self.end_requested = False      # "End flight" pressed: finish it on the engine thread
-        self.flight_done = None         # called after a flight is logged (the app clears the finished plan)
+        self.flight_done: Any = None         # called after a flight is logged (the app clears the finished plan)
         from .livetrack import LiveTrack
         self.live = LiveTrack()
-        self.networks = None            # Networks service (online traffic/ATC), set by the app
-        self.ground = None              # airport ground layout (OpenStreetMap), set by the app
-        self.presence = None
-        self.leaderboard = None
-        self.premium = None             # Flare Premium (status, cloud logbook, parties), set by the app
-        self.autosaver = None           # flight autosave / crash recovery, set by the app
-        self.take_notes = None          # returns (and clears) the pilot's notes for the flight just finished
-        self.metars = None              # live METAR cache for the EFB         # Flare leaderboard (uploads flights, fetches rankings), set by the app            # Flare live traffic (other Flare pilots), set by the app
+        self.networks: Any = None            # Networks service (online traffic/ATC), set by the app
+        self.ground: Any = None              # airport ground layout (OpenStreetMap), set by the app
+        self.presence: Any = None
+        self.leaderboard: Any = None
+        self.premium: Any = None             # Flare Premium (status, cloud logbook, parties), set by the app
+        self.autosaver: Any = None           # flight autosave / crash recovery, set by the app
+        self.take_notes: Any = None          # returns (and clears) the pilot's notes for the flight just finished
+        self.metars: Any = None              # live METAR cache for the EFB
         self.last_sample_wall = 0.0     # wall-clock time of the newest sample
-        self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
+        self.annotate: Any = None            # optional callback that enriches reports (e.g. SimBrief flight)
         from .hangar import Hangar
         self.hangar = Hangar(logbook)   # the pilot's aircraft: location, hours and flights
         self.paused = False             # "Pause tracking": samples still reach the map, nothing is logged

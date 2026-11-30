@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.2] - 2026-11-30
+## [1.2.1] - 2026-11-30
 
 ### Security
 - **Other websites can no longer reach Flare through a look-alike address.** Flare's built-in server now only answers requests addressed to this PC (`localhost`, an IP address or your PC's network name). This blocks "DNS rebinding", where a web page points its own domain at your PC to read your logbook or change settings. Viewing Flare from a tablet on your network still works.
@@ -33,8 +33,9 @@ All notable changes to Flare. Newest first.
 - **Full trails for online traffic.** The Flare live service now records VATSIM and IVAO traffic around the clock. Trails appear as soon as you open the map, and clicking an aircraft shows its whole flight since it connected, not just what Flare has seen since you started it.
 
 ### Changed
+- **The logbook stays fast as it grows.** Lists, totals, badges and the EFB's aircraft list no longer read every full report (with its charts and track) to show a few numbers. With 5,000 flights, the logbook page opens in 0.03 s instead of 2.5 s, start-up badge checks take 0.4 s instead of 2.3 s, and the EFB's aircraft list takes 0.02 s instead of over 1.6 s. The first time you open this version, Flare indexes your logbook once (a few seconds for a very large one).
 - **New version numbers: one version per day.** Each day's changes are now one version with one entry here, starting again from 1.0 (the first day). Today's is 1.2, and the next day's will be 1.3. A second update on the same day is 1.2.1, then 1.2.2, and adds to that day's entry.
-- **Faster, safer releases.** Every change is now tested on Python 3.10 to 3.13, checked for code errors, and loaded in a real browser with every page opened. The app page is split into smaller files, which changes nothing you'll see.
+- **Faster, safer releases.** Every change is now tested on Python 3.10 to 3.13, type-checked across the whole app, checked for code errors, and loaded in a real browser with every page opened. The app page is split into smaller files, which changes nothing you'll see.
 - **Signed Flare.exe (once set up).** Release builds can be code-signed with Azure Artifact Signing, so Windows SmartScreen names Flare as the publisher instead of warning about an unknown app.
 - **One logbook list.** The logbook now lists flights only, instead of separate Flights, Landings and Departures tabs. Each flight's takeoff and landing are inside it (open the flight to see them, and click either for its full report). A landing or takeoff that never became part of a whole flight (for example when Flare was started or restarted mid-flight) still appears in the list, marked "Landing only" or "Takeoff only", so nothing goes missing.
 - **The live map clears when your flight is finished.** As soon as a flight is logged (engines off after landing, or End flight), its trail and landing markers are removed from the live map, ready for the next flight. The route stays available in the logbook.
@@ -53,6 +54,7 @@ All notable changes to Flare. Newest first.
 - **Map layers on the right.** The map's layer and traffic controls moved to a collapsible "Layers" panel on the right, and the zoom buttons moved to the bottom right.
 
 ### Fixed
+- **Pausing in X-Plane before it connects** now says X-Plane isn't connected instead of failing.
 - **An old route showing on the map when Flare opens.** After a cancelled flight, the route could come back when Flare started, even with no simulator running. Flare now only brings back a route when there's a flight to carry on, and only once the simulator confirms it's the same flight. Ending or cancelling a flight, or Clear map, also throws away anything saved, so nothing comes back later.
 - **Two of today's updates never reached you.** A test of the new update-check fallback failed on the Windows build machine (Python 3.12 follows a redirect differently), so those builds were never published. The fallback now works the same on every Python version.
 - **End flight always clears the live map.** Ending a flight now removes its trail and landing markers even when there was nothing to log (for example when the landing wasn't part of a whole flight).
