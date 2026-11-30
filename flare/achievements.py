@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import Callable, Optional
 

@@ -2,213 +2,85 @@
 
 All notable changes to Flare. Newest first.
 
-## [0.32.2] - 2026-11-30
+## [1.2] - 2026-11-30
 
-### Fixed
-- **An old route showing on the map when Flare opens.** After a flight cancelled in 0.31, the route could come back when Flare started, even with no simulator running. Flare now only brings back a route when there's a flight to carry on, and only once the simulator confirms it's the same flight. Ending or cancelling a flight, or Clear map, also throws away anything saved, so nothing comes back later.
-
-## [0.32.1] - 2026-11-30
-
-### Fixed
-- **Releases 0.31.2 and 0.32.0 were never built.** A test of the new update-check fallback failed on the Windows build machine (Python 3.12 follows a redirect differently), so those versions were never published and Flare kept saying 0.31.1 was the latest. The fallback now works the same on every Python version, and this release includes everything from 0.31.2 and 0.32.0.
-
-## [0.32.0] - 2026-11-30
-
-### Changed
-- **One logbook list.** The logbook now lists flights only, instead of separate Flights, Landings and Departures tabs. Each flight's takeoff and landing are inside it (open the flight to see them, and click either for its full report). A landing or takeoff that never became part of a whole flight (for example when Flare was started or restarted mid-flight) still appears in the list, marked "Landing only" or "Takeoff only", so nothing goes missing.
-
-### Fixed
-- **End flight always clears the live map.** Ending a flight now removes its trail and landing markers even when there was nothing to log (for example when the landing wasn't part of a whole flight).
-- **Discord shows your landing.** After touchdown, Discord now shows "Landed −218 fpm · A" as intended; it was never appearing.
-
-## [0.31.2] - 2026-11-30
-
-### Fixed
-- **"Update check failed: rate limit exceeded".** GitHub allows 60 update checks an hour from one internet connection for apps that aren't signed in, shared with anything else on that connection that uses GitHub. Flare now uses far fewer: it remembers GitHub's last answer (a "nothing has changed" reply doesn't count towards the limit), and it no longer checks twice when it starts. If GitHub still says no, Flare reads the latest version from the GitHub releases page instead, so updates keep working. If both fail, Settings says GitHub is limiting checks and Flare tries again later.
-
-## [0.31.1] - 2026-11-30
+### Security
+- **Other websites can no longer reach Flare through a look-alike address.** Flare's built-in server now only answers requests addressed to this PC (`localhost`, an IP address or your PC's network name). This blocks "DNS rebinding", where a web page points its own domain at your PC to read your logbook or change settings. Viewing Flare from a tablet on your network still works.
 
 ### Added
 - **Route map on the logbook page.** The Flights tab of the logbook now has a map of your flights' routes. Hover a flight in the list to light its route up in altitude colours (with where it started and ended); hover or click a route on the map to see which flight it was and open it.
 - **Clear map.** The flight card's ⋯ menu has "Clear map", which removes the trail and landing markers from the live map (your logbook keeps them).
-
-### Fixed
-- **A finished flight's trail stuck on the live map.** Versions 0.28 to 0.30 kept a logged flight's trail on the map until you moved off, and saved it that way; opening Flare 0.31 then put that trail back and it never cleared. A trail from a flight that was already logged is no longer restored.
-
-## [0.31.0] - 2026-11-30
-
-### Added
 - **Route map in the logbook.** A logged flight's report now shows the route you flew on a real map (the same map style as the live map), coloured by altitude, with where it started and ended. Zoom and drag it; click it first to zoom with the mouse wheel, so the page still scrolls normally.
-
-### Changed
-- **The live map clears when your flight is finished.** As soon as a flight is logged (engines off after landing, or End flight), its trail and landing markers are removed from the live map, ready for the next flight. The route stays available in the logbook.
-
-## [0.30.0] - 2026-11-30
-
-### Added
 - **Choose your arrival runway and STAR.** Alongside the departure runway and SID, you can now set the arrival runway (from the destination's runway list) and the STAR (typed from your chart or clearance; Flare suggests one from the end of your route). The flight card asks for them as you get near your destination (within 250 nm, or once you start descending) if your plan doesn't have them; ✎ on the flight card and the EFB's flight form let you set all four at any time. Your landing report then checks the runway you landed on against the one you chose.
-
-## [0.29.0] - 2026-11-30
-
-### Added
 - **Choose your departure runway and SID.** When your plan has no departure runway or SID (a flight planned in Flare, or a SimBrief plan without them), the flight card on the map asks for them before you depart, and the EFB's flight form has the same choice. Pick the runway from the airport's list (with its length, and which one is into wind when you're on the ground there) and type the SID from your chart or clearance; Flare suggests one from your route. Change them any time with ✎ on the flight card. Your takeoff report then checks the runway you used against the one you chose.
-
-## [0.28.1] - 2026-11-30
-
-### Fixed
-- **Flare pilots count includes you.** In Layers, the Flare pilots count left you out (your aircraft is drawn as your own plane, not in the traffic), so it read 0 while you were flying and visible. It now counts you whenever you're visible to other Flare pilots.
-
-## [0.28.0] - 2026-11-30
-
-### Added
 - **Restart Flare without losing your flight.** If you close Flare mid-flight (to install an update, by accident, or after a crash), it now picks up where it left off when you open it again: your plan and any diversion, the flight so far (block-off, departure, track, fuel, distance) and the trail and landing markers on the map. Flare saves this every 10 seconds and as it closes. When the simulator reconnects, Flare checks it's the same flight (the aircraft is where it could be by now and the sim kept running); if it isn't, the old progress is dropped, and a flight that had already landed is logged instead of lost.
-
-## [0.27.1] - 2026-11-30
-
-### Fixed
-- **Aircraft photo on the flight card appears sooner.** When a photo is found after the flight card first loaded, it now shows within about 15 seconds instead of up to a minute.
-
-## [0.27.0] - 2026-11-30
-
-### Added
 - **Photos of your aircraft.** Aircraft in the hangar that don't have a photo of your own now get one automatically: Flare looks up the registration on Planespotters.net and shows a real photo of that airframe, credited to its photographer (click the credit to open the photo's page). A photo link you add yourself always wins; clear it to go back to the automatic one. Change the registration and Flare finds a photo of the new airframe.
 - **Your aircraft on the flight card.** While you fly an aircraft from your hangar, its photo runs across the top of the flight card on the map.
-
-## [0.26.2] - 2026-11-30
-
-### Changed
-- **Your route stays out of the way.** On the live map, your planned route, waypoints and SID/STAR labels are hidden while you fly. Hover your aircraft to see them; click it to keep them shown, and click anywhere on the map to hide them again. With no simulator connected (while you plan), the route still shows.
-
-### Fixed
-- **Last flight's markers no longer sit under your aircraft.** Once a flight is logged, its trail and landing markers stay on the map until you start moving again; then the map starts fresh for the new flight. The map now also drops the old trail whenever it restarts (after a teleport, or parked for 10 minutes), not only when the sim's clock resets.
-
-## [0.26.1] - 2026-11-30
-
-### Fixed
-- **Discord status more reliable, and it says what's wrong.** Flare now reads Discord's replies in full (a reply split across reads could break the connection) and no longer ignores Discord's error messages. Settings ▸ In flight shows the Discord status live: connected and what's showing, "Discord isn't running", or Discord's own error (such as an invalid application ID). Problems are also written to flare.log.
-
-## [0.26.0] - 2026-11-30
-
-### Changed
-- **Discord status while Flare is open.** Discord now shows "Playing Flare" the whole time Flare is running: "Idle · Between flights" when the simulator isn't running, "Idle · Parked at the gate" when you're sitting in the sim with no flight, and your flight while you fly: callsign and route (e.g. BAW123 · EGJB → EGLL), the phase of flight (taxiing, climbing, cruising at FL240, on approach, landed with your rate and grade) and an elapsed-time clock that restarts with each flight. Hover the logo to see your aircraft.
-
-## [0.25.1] - 2026-11-30
-
-### Added
 - **Profile button.** The bottom of the left-hand bar has a Profile button with your initials. With Flare Premium it gets a gold ring and the Premium badge, so you can see at a glance whether Premium is on. Click it to open your Account settings.
-
-## [0.25.0] - 2026-11-30
-
-### Added
 - **Landing markers on the map.** Every touchdown on your current flight gets a marker on the live map, coloured by its score. Hover it for the landing rate, speed, G, wind, bounces, runway and grade; click it to open the landing report. Touch-and-goes get one too.
-
-### Changed
-- **Shutting down the engines ends the flight.** After you land and stop, Flare logs the flight as soon as every engine is off (MSFS and X-Plane). A pause on the taxiway no longer ends it early; if you leave the engines running, it ends after 10 minutes parked. The finished flight's plan is cleared so the flight card starts fresh.
-
-### Fixed
-- **"End flight" after landing.** Once you've landed, the button says "End flight" (not "Cancel flight") and really ends it: the flight is logged straight away and the plan is cleared.
-
-## [0.24.1] - 2026-11-30
-
-### Fixed
-- **Flight card numbers now match the top bar.** The card's altitude, ground speed and V/S were refreshed only every few seconds, so they lagged the live readouts at the top. They now update with every sample. The card's altitude is labelled "Altitude (MSL)" — it's height above sea level, while the top bar shows height above the ground (AGL), so the two differ over high terrain.
-
-## [0.24.0] - 2026-11-30
-
-### Added
 - **Account settings.** Settings now opens with an Account section: your pilot name and initials, your Flare ID, and whether you have Premium. Flare still needs no login; the section explains how your identity works and how to move to another PC.
 - **Delete account.** Removes your profile, leaderboard flights, cloud logbook, saved flights and flight parties from Flare's service, and gives this PC a new Flare ID, so nothing links the old data to you. Your logbook on this PC is kept unless you choose to delete it too (a backup is saved to Documents\Flare Backups first). Type DELETE to confirm. If you pay for Premium, cancel the subscription first; Flare won't delete an account that can still be charged.
-
-## [0.23.3] - 2026-11-30
-
-### Changed
-- **Airline filled in from your plan.** An aircraft added to the hangar from a SimBrief flight now gets its airline too ("BAW" becomes "British Airways"; airlines Flare doesn't know show their code). Hand-planned flights with an airline callsign such as EZY12AB do the same. Aircraft already in the hangar with no airline get it filled in the next time you plan with them; an airline you typed yourself is never replaced.
-
-## [0.23.2] - 2026-11-30
-
-### Changed
-- **New aircraft join the hangar when you plan.** Planning a flight (by hand or from SimBrief) with a registration that isn't in your hangar now adds that aircraft straight away, with its type, parked at the departure airport, instead of waiting until the flight is logged. The flight is linked to it, so its hours and new location are credited when you land.
-
-## [0.23.1] - 2026-11-30
-
-### Fixed
-- **"Add to hangar" doing nothing.** If saving an aircraft failed, the button silently did nothing. Flare now answers every failed request with an error instead of dropping it, logs the cause, and the aircraft form shows what went wrong ("Saving…", the error, or that Flare can't be reached). The button can't be pressed twice while a save is in progress.
-
-## [0.23.0] - 2026-11-30
-
-### Added
 - **Hangar.** A new Hangar page keeps your aircraft: registration, type, airline or livery, home base, a photo link and notes. Each one shows where it's parked now, its flight hours, flights and distance, and its recent flights. When a flight is logged, its aircraft moves to the arrival airport and gains the block time. Flights with a registration in the plan park a new aircraft in the hangar automatically, and the hangar is filled from your past flights the first time you open this version.
 - **Pick your aircraft when you plan.** "Plan it here" on the map now starts with an aircraft picker: search your hangar, choose one (its type and registration fill in, and it departs from where you left it), or create a new one. "Fly this aircraft" in the hangar does the same.
 - **SIDs and STARs on the map.** Your plan's departure and arrival procedures from SimBrief are drawn in their own colours and named on the map, and shown on the flight card. Toggle them with "SIDs & STARs" in Layers.
 - **Flight options menu.** The ⋯ button on the flight card has the flight's actions in one place: report a diversion, edit the route, copy the flight plan, cancel or end the flight, pause tracking, turn autosave on or off, load or save a flight, sync the sim to real time, and settings.
 - **Pause tracking.** While paused, your aircraft still shows on the map but nothing is logged.
-
-### Changed
-- **Flare opens on the map.** The map is where you plan, start and follow a flight, so it's now the first page.
-- **New navigation.** Pages are down the left side (along the bottom on narrow screens): Map, Hangar, Logbook (the old Home), EFB, Events, Stats, Badges and Ranks, with Saves, Notes, Settings and Theme below. The top bar keeps your status and live readouts.
-
-### Fixed
-- Typing in the "Plan it here" form on the map no longer gets wiped every few seconds.
-
-## [0.22.1] - 2026-11-30
-
-### Added
 - **Hover for a trail.** Hovering over an aircraft on the live map previews its trail; click to keep it on screen.
-
-### Changed
-- **No plan until you choose one.** Flare no longer imports your SimBrief plan, or reloads the last one, when it starts. The flight card waits for you to press SimBrief, plan it here, or just fly.
-
-### Fixed
-- Trails follow taxiways. Every 15-second position from VATSIM is now kept to about a metre; before, positions were rounded to about 100 m and anything closer than 2 km apart was dropped, so ground movement showed as straight lines across the airfield.
-- Traffic trails now record continuously. The Flare live service was being unloaded by Cloudflare between its 15-second updates and losing recent points; it now stays loaded, so trails grow every 15 seconds and are there when you reopen Flare.
-
-## [0.22.0] - 2026-11-30
-
-### Added
 - **VATSIM events.** A new Events page lists what's on across VATSIM: live now, the next 24 hours, this week, or everything upcoming, with banners, times in your local time and Zulu, and the event airports. Search by event, airport or division. Events at your planned airports are highlighted. "Fly this" fills in the flight card with the event's route, and clicking an airport shows it on the map.
-
-## [0.21.5] - 2026-11-30
-
-### Fixed
-- Traffic trails no longer disappear when you close and reopen Flare. The Flare live service was running out of memory and restarting every minute or two, losing what it had recorded. It now stores positions far more compactly, saves them every 2 minutes, and is woken every minute so recording never stops.
-
-## [0.21.4] - 2026-11-30
-
-### Changed
-- Smoother VATSIM trails: the Flare live service now records VATSIM traffic every 15 seconds, as often as VATSIM updates it, and keeps up to 6 hours of each flight.
-
-## [0.21.3] - 2026-11-30
-
-### Changed
-- A clicked aircraft's trail shows only the path it has actually flown. The dashed line to its departure airport is gone.
-
-## [0.21.2] - 2026-11-30
-
-### Changed
-- **Trails only for the aircraft you click.** Other traffic no longer draws trails all over the map; click an aircraft to see its path. Switch "All traffic trails" on in Layers if you want them for everyone.
-
-### Fixed
-- Clicking an aircraft shows its whole flight again. The Flare live service now saves the tracks it records, so they survive restarts, and if recording began after take-off a dashed line joins the departure airport to the first recorded point.
-- There's now a **Cancel flight** button on the flight card while you're still at the gate or the simulator isn't running.
-
-## [0.21.1] - 2026-11-30
-
-### Fixed
-- Online traffic trails from the Flare live service now fill in reliably, even if its background recorder hasn't run yet.
-
-## [0.21.0] - 2026-11-30
-
-### Added
 - **Launch screen.** Flare opens with a small launch window that shows its progress and checks for updates. If there's a new version, it downloads and installs it before opening, so you're always up to date. Starting minimised with Windows skips it.
 - **Start a flight from the map.** The live map has a new flight card with four ways to begin: import from SimBrief, plan the flight right there, just fly without a plan, or join a flight party with a code.
 - **Follow your flight from the map.** Once you're flying, the card shows your route with a progress bar, altitude, speed, vertical speed, distance and time to go, and distance to top of descent. It has quick buttons for the EFB, diverting, prefiling, notes and ending the flight, and you can minimise it.
 - **Full trails for online traffic.** The Flare live service now records VATSIM and IVAO traffic around the clock. Trails appear as soon as you open the map, and clicking an aircraft shows its whole flight since it connected, not just what Flare has seen since you started it.
 
 ### Changed
+- **New version numbers: one version per day.** Each day's changes are now one version with one entry here, starting again from 1.0 (the first day). Today's is 1.2, and the next day's will be 1.3. A second update on the same day is 1.2.1, then 1.2.2, and adds to that day's entry.
+- **Faster, safer releases.** Every change is now tested on Python 3.10 to 3.13, checked for code errors, and loaded in a real browser with every page opened. The app page is split into smaller files, which changes nothing you'll see.
+- **Signed Flare.exe (once set up).** Release builds can be code-signed with Azure Artifact Signing, so Windows SmartScreen names Flare as the publisher instead of warning about an unknown app.
+- **One logbook list.** The logbook now lists flights only, instead of separate Flights, Landings and Departures tabs. Each flight's takeoff and landing are inside it (open the flight to see them, and click either for its full report). A landing or takeoff that never became part of a whole flight (for example when Flare was started or restarted mid-flight) still appears in the list, marked "Landing only" or "Takeoff only", so nothing goes missing.
+- **The live map clears when your flight is finished.** As soon as a flight is logged (engines off after landing, or End flight), its trail and landing markers are removed from the live map, ready for the next flight. The route stays available in the logbook.
+- **Your route stays out of the way.** On the live map, your planned route, waypoints and SID/STAR labels are hidden while you fly. Hover your aircraft to see them; click it to keep them shown, and click anywhere on the map to hide them again. With no simulator connected (while you plan), the route still shows.
+- **Discord status while Flare is open.** Discord now shows "Playing Flare" the whole time Flare is running: "Idle · Between flights" when the simulator isn't running, "Idle · Parked at the gate" when you're sitting in the sim with no flight, and your flight while you fly: callsign and route (e.g. BAW123 · EGJB → EGLL), the phase of flight (taxiing, climbing, cruising at FL240, on approach, landed with your rate and grade) and an elapsed-time clock that restarts with each flight. Hover the logo to see your aircraft.
+- **Shutting down the engines ends the flight.** After you land and stop, Flare logs the flight as soon as every engine is off (MSFS and X-Plane). A pause on the taxiway no longer ends it early; if you leave the engines running, it ends after 10 minutes parked. The finished flight's plan is cleared so the flight card starts fresh.
+- **Airline filled in from your plan.** An aircraft added to the hangar from a SimBrief flight now gets its airline too ("BAW" becomes "British Airways"; airlines Flare doesn't know show their code). Hand-planned flights with an airline callsign such as EZY12AB do the same. Aircraft already in the hangar with no airline get it filled in the next time you plan with them; an airline you typed yourself is never replaced.
+- **New aircraft join the hangar when you plan.** Planning a flight (by hand or from SimBrief) with a registration that isn't in your hangar now adds that aircraft straight away, with its type, parked at the departure airport, instead of waiting until the flight is logged. The flight is linked to it, so its hours and new location are credited when you land.
+- **Flare opens on the map.** The map is where you plan, start and follow a flight, so it's now the first page.
+- **New navigation.** Pages are down the left side (along the bottom on narrow screens): Map, Hangar, Logbook (the old Home), EFB, Events, Stats, Badges and Ranks, with Saves, Notes, Settings and Theme below. The top bar keeps your status and live readouts.
+- **No plan until you choose one.** Flare no longer imports your SimBrief plan, or reloads the last one, when it starts. The flight card waits for you to press SimBrief, plan it here, or just fly.
+- Smoother VATSIM trails: the Flare live service now records VATSIM traffic every 15 seconds, as often as VATSIM updates it, and keeps up to 6 hours of each flight.
+- A clicked aircraft's trail shows only the path it has actually flown. The dashed line to its departure airport is gone.
+- **Trails only for the aircraft you click.** Other traffic no longer draws trails all over the map; click an aircraft to see its path. Switch "All traffic trails" on in Layers if you want them for everyone.
 - **Full-width pages.** Every page now uses the whole window instead of a centred column.
 - **Map layers on the right.** The map's layer and traffic controls moved to a collapsible "Layers" panel on the right, and the zoom buttons moved to the bottom right.
 
-## [0.20.0] - 2026-11-29
+### Fixed
+- **An old route showing on the map when Flare opens.** After a cancelled flight, the route could come back when Flare started, even with no simulator running. Flare now only brings back a route when there's a flight to carry on, and only once the simulator confirms it's the same flight. Ending or cancelling a flight, or Clear map, also throws away anything saved, so nothing comes back later.
+- **Two of today's updates never reached you.** A test of the new update-check fallback failed on the Windows build machine (Python 3.12 follows a redirect differently), so those builds were never published. The fallback now works the same on every Python version.
+- **End flight always clears the live map.** Ending a flight now removes its trail and landing markers even when there was nothing to log (for example when the landing wasn't part of a whole flight).
+- **Discord shows your landing.** After touchdown, Discord now shows "Landed −218 fpm · A" as intended; it was never appearing.
+- **"Update check failed: rate limit exceeded".** GitHub allows 60 update checks an hour from one internet connection for apps that aren't signed in, shared with anything else on that connection that uses GitHub. Flare now uses far fewer: it remembers GitHub's last answer (a "nothing has changed" reply doesn't count towards the limit), and it no longer checks twice when it starts. If GitHub still says no, Flare reads the latest version from the GitHub releases page instead, so updates keep working. If both fail, Settings says GitHub is limiting checks and Flare tries again later.
+- **A finished flight's trail stuck on the live map.** Earlier versions kept a logged flight's trail on the map until you moved off, and saved it that way; a later version then put that trail back and it never cleared. A trail from a flight that was already logged is no longer restored.
+- **Flare pilots count includes you.** In Layers, the Flare pilots count left you out (your aircraft is drawn as your own plane, not in the traffic), so it read 0 while you were flying and visible. It now counts you whenever you're visible to other Flare pilots.
+- **Aircraft photo on the flight card appears sooner.** When a photo is found after the flight card first loaded, it now shows within about 15 seconds instead of up to a minute.
+- **Last flight's markers no longer sit under your aircraft.** Once a flight is logged, its trail and landing markers stay on the map until you start moving again; then the map starts fresh for the new flight. The map now also drops the old trail whenever it restarts (after a teleport, or parked for 10 minutes), not only when the sim's clock resets.
+- **Discord status more reliable, and it says what's wrong.** Flare now reads Discord's replies in full (a reply split across reads could break the connection) and no longer ignores Discord's error messages. Settings ▸ In flight shows the Discord status live: connected and what's showing, "Discord isn't running", or Discord's own error (such as an invalid application ID). Problems are also written to flare.log.
+- **"End flight" after landing.** Once you've landed, the button says "End flight" (not "Cancel flight") and really ends it: the flight is logged straight away and the plan is cleared.
+- **Flight card numbers now match the top bar.** The card's altitude, ground speed and V/S were refreshed only every few seconds, so they lagged the live readouts at the top. They now update with every sample. The card's altitude is labelled "Altitude (MSL)" — it's height above sea level, while the top bar shows height above the ground (AGL), so the two differ over high terrain.
+- **"Add to hangar" doing nothing.** If saving an aircraft failed, the button silently did nothing. Flare now answers every failed request with an error instead of dropping it, logs the cause, and the aircraft form shows what went wrong ("Saving…", the error, or that Flare can't be reached). The button can't be pressed twice while a save is in progress.
+- Typing in the "Plan it here" form on the map no longer gets wiped every few seconds.
+- Trails follow taxiways. Every 15-second position from VATSIM is now kept to about a metre; before, positions were rounded to about 100 m and anything closer than 2 km apart was dropped, so ground movement showed as straight lines across the airfield.
+- Traffic trails now record continuously. The Flare live service was being unloaded by Cloudflare between its 15-second updates and losing recent points; it now stays loaded, so trails grow every 15 seconds and are there when you reopen Flare.
+- Traffic trails no longer disappear when you close and reopen Flare. The Flare live service was running out of memory and restarting every minute or two, losing what it had recorded. It now stores positions far more compactly, saves them every 2 minutes, and is woken every minute so recording never stops.
+- Clicking an aircraft shows its whole flight again. The Flare live service now saves the tracks it records, so they survive restarts, and if recording began after take-off a dashed line joins the departure airport to the first recorded point.
+- There's now a **Cancel flight** button on the flight card while you're still at the gate or the simulator isn't running.
+- Online traffic trails from the Flare live service now fill in reliably, even if its background recorder hasn't run yet.
+
+## [1.1] - 2026-11-29
+
+### Security
+- **Checkout links use a secret token.** Each checkout link now carries a private, unguessable token for your account instead of your public Flare ID. Before this, a purchase could have been linked to someone else's account.
+- **Only real Flare Premium purchases count.** Payments and licence keys are accepted only for the live Flare Premium product. Test-mode purchases, keys from other products or shops, and anything arriving before the store is configured are all refused.
+- **Licence keys can't be shared indefinitely.** A key links at most as many PCs as it allows. Links are removed when you deactivate a PC, and when a key is disabled, refunded or expires.
+- **Repeated guessing is limited.** The server now limits licence attempts and admin password attempts per hour.
 
 ### Added
 - **Autosave and crash recovery (Flare Premium, MSFS).**
@@ -232,26 +104,7 @@ All notable changes to Flare. Newest first.
 - **Busy airports** on the map, highlighted from VATSIM and IVAO traffic.
 - **Discord status.** Your route, aircraft and flight phase on your Discord profile. Available once the Discord app ID is added.
 - **1-second flight path** for Flare Premium, for smoother tracks and replays (5 seconds otherwise).
-
-### Changed
-- Header buttons show just their icons on narrower windows.
-
-## [0.19.2] - 2026-11-29
-
-### Security
-- **Checkout links use a secret token.** Each checkout link now carries a private, unguessable token for your account instead of your public Flare ID. Before this, a purchase could have been linked to someone else's account.
-- **Only real Flare Premium purchases count.** Payments and licence keys are accepted only for the live Flare Premium product. Test-mode purchases, keys from other products or shops, and anything arriving before the store is configured are all refused.
-- **Licence keys can't be shared indefinitely.** A key links at most as many PCs as it allows. Links are removed when you deactivate a PC, and when a key is disabled, refunded or expires.
-- **Repeated guessing is limited.** The server now limits licence attempts and admin password attempts per hour.
-
-## [0.19.1] - 2026-11-29
-
-### Added
 - **Private mode.** Appear offline to other Flare pilots with one click from the live map panel. A 🕶 Private indicator in the top bar shows you're hidden; click it to become visible again. You leave other pilots' maps, and your public live-tracking page, straight away. Your flights are still logged and still count on the leaderboard.
-
-## [0.19.0] - 2026-11-29
-
-### Added
 - **Flare Premium**, a monthly or yearly subscription, available from Settings → Flare Premium. Checkout runs through Lemon Squeezy, and premium switches on within seconds of paying. Premium includes:
   - **Premium badge and your own colour** on your aircraft and name, on the live map and the leaderboard.
   - **Public pilot profile with live flight tracking**: a link anyone can open in a browser, showing your stats, recent flights and where you're flying right now.
@@ -262,82 +115,23 @@ All notable changes to Flare. Newest first.
 - **Licence keys.** Activate your key on a new PC, and your Flare ID, leaderboard stats and cloud logbook move with it.
 - **Manage subscription** opens Lemon Squeezy's billing portal, where you can cancel, change your card or download invoices.
 - **Traffic trails.** VATSIM, IVAO and Flare aircraft now leave trails. Click any aircraft to see its whole trail since Flare started, coloured by altitude. Trails can be switched off in the map panel.
-
-### Changed
-- Online traffic on the map refreshes every 15 seconds instead of 30.
-
-### Removed
-- POSCON traffic and ATC.
-
-## [0.18.1] - 2026-11-29
-
-### Fixed
-- Importing from SimBrief failed with "'list' object has no attribute 'get'" when parts of the flight plan were empty, for example a plan without a route list.
-
-## [0.18.0] - 2026-11-29
-
-### Added
 - **Leaderboard.** Global rankings across all Flare pilots. Rank pilots by flight time, number of flights, distance, average landing score or smoothest landing, for today, this week, this month, this year or all time. There are also rankings for the busiest airports and the most-flown aircraft. The top three get gold, silver and bronze medals, and your own position and totals are pinned at the top.
 - **What counts.** Completed flights count automatically, including ones already in your logbook. Flights where you slewed or teleported don't count.
 - **Your name and opting out.** Choose the name shown on the leaderboard, or opt out completely, in Settings → Leaderboard.
 - **Flare Premium badge.** Premium members show a gold crown badge on the leaderboard and on the live map, ready for when Flare Premium launches.
-
-## [0.17.3] - 2026-11-29
-
-### Changed
-- The Flare live service has a new address. Update to keep seeing Flare pilots on the map.
-
-## [0.17.2] - 2026-11-29
-
-### Added
 - **The Flare live service is switched on.** Flare pilots now appear on each other's maps in orange, and friends added by Flare ID appear in green.
-
-## [0.17.1] - 2026-11-29
-
-### Changed
-- Release builds now set up the Flare live service. This build went out before the service was ready, so it has no changes for users.
-
-## [0.17.0] - 2026-11-29
-
-### Added
 - **Friends.** Add friends by their Flare ID or their VATSIM/IVAO CID, and they show in green on the map. You can also click any aircraft and choose "Add friend". Your own Flare ID is in Settings → Flare live map.
 - **Aircraft details.** Click any aircraft to see its callsign, pilot, network, altitude, ground speed, heading, aircraft type, route and CID.
 - **Traffic and ATC totals.** Each network shows its own count, plus a total for everything switched on.
-
-### Changed
-- **Smooth zooming.** All traffic is now drawn on a single canvas, so thousands of aircraft no longer make zooming and panning stutter. Wheel zoom also moves in finer steps.
-- **Network colours.** Each network has its own colour (VATSIM grey, IVAO sky blue, POSCON purple), with a colour dot by each toggle. Flare pilots are orange and friends are green.
-- **Full-window map.** The map now fills the whole window below the header.
-- **Theme changes.** Switching between light and dark now re-colours the open map straight away.
-
-## [0.16.0] - 2026-11-29
-
-### Added
 - **Flare pilots on the live map.** Everyone flying with Flare now appears on each other's map in orange, showing callsign, aircraft, route and simulator. You can turn this off or set your own callsign in Settings → Flare live map. Only your position, altitude, speed, callsign, aircraft type and planned airports are shared, and you drop off the map a minute after you stop flying.
 - **Airport layout.** Zoom in on an airport to see taxiways (with their names), aprons, terminals, numbered stands and gates, from OpenStreetMap.
 - **Controller details.** Click an online sector or airport badge to see the callsign, controller name, position, frequency, time online and the controller's info text.
 - **Approach and local control areas.** These are now drawn as their own airspace, for example Jersey Control (EGJJ_C_APP / EGJJ_C_CTR) and London Heathrow approach. The outlines come from the SimAware TRACON project.
-
-### Changed
-- **One world on the map.** Zooming out stops when the world fills the window, instead of repeating the map side by side. You can now zoom in further, down to stand level.
-- **Selected sector highlight.** Clicking a sector highlights its own airspace outline instead of drawing a square box around it.
-- **New free fallback map.** Without a Mapbox token, Flare now uses OpenStreetMap tiles recoloured to match the theme. CARTO's free tiles had started showing "API key required".
-
-### Fixed
-- Settings and other dialogs opened behind the map when the Map view was showing.
-
-## [0.15.0] - 2026-11-29
-
-### Added
 - **Mapbox maps**, the same map provider Volanta uses. There are Dark, Light, Streets and Satellite styles, with Mapbox and OpenStreetMap credits.
 - **Mapbox token:**
   - the release build can include a Mapbox token, so the map works out of the box;
   - users can paste their own public token in Settings → Map instead;
   - without a token, or if Mapbox rejects it, Flare falls back to the free OpenStreetMap-based map automatically.
-
-## [0.14.0] - 2026-11-29
-
-### Added
 - **Live map** built on OpenStreetMap data:
   - your aircraft and its trail, coloured by altitude from green on the ground to purple above FL400;
   - your SimBrief route as a dashed line with waypoint names;
@@ -347,14 +141,6 @@ All notable changes to Flare. Newest first.
   - playback from 10× to 300×, showing elapsed time, altitude, ground speed, distance and fuel.
 - **Online networks:** VATSIM, IVAO and POSCON traffic and ATC, each switchable on and off. Online centre and FSS sectors are drawn as outlines from the VATSpy data, and airport controllers (delivery, ground, tower, approach, ATIS) as badges. Feeds refresh every 30 s.
 - **Light and dark themes:** neutral greys and blacks, or clean white, with Flare orange as the only accent. Switch between automatic, light and dark from the header.
-
-### Changed
-- The flight track is recorded every 5 s, instead of every 10 s.
-- A landing or takeoff no longer switches away from the map page; it just shows its pop-up.
-
-## [0.13.0] - 2026-11-29
-
-### Added
 - **Setup wizard** on first start, replacing the welcome tour. It lets you:
   - pick your language and simulator;
   - enter your SimBrief username and import your flight;
@@ -364,60 +150,24 @@ All notable changes to Flare. Newest first.
 - **Start Flare when MSFS starts:** Flare adds itself to the sim's `exe.xml` launch list. Other add-ons' entries are kept, and a backup is made first.
 - **Start Flare with Windows**, minimised.
 - **Changelog:** a "What's new" window after each update, and the full history in Settings. GitHub release notes now come from this changelog.
-
-### Changed
-- Opening Flare when it's already running no longer shows an error; the second copy just steps aside.
-
-## [0.12.0] - 2026-11-29
-
-### Added
 - **X-Plane 12 and 11 support** over X-Plane's built-in UDP data protocol, with no plugin needed.
 - **Simulator auto-detection:** Flare listens for MSFS and X-Plane at once and follows whichever is flying.
 - **Simulator settings:** a Simulator section in Settings, with an X-Plane address field for X-Plane on another PC. Also available as the `--sim` and `--xplane` options.
-
-## [0.11.0] - 2026-11-29
-
-### Added
 - **German, French and Spanish.** This includes coaching tips, badges, the welcome tour, share cards and the in-sim panel. Flare follows your Windows language, or you can pick one in Settings.
-
-### Fixed
-- Every file is now read and written as UTF-8 on Windows.
-
-## [0.10.0] - 2026-11-29
-
-### Added
 - **Personal bests** for softest landing (overall, per aircraft and per airport) and for best landing and departure scores, with pop-ups when you set one.
 - **Stats page** with your all-time bests, weekly trends and tables per aircraft and per airport.
 - **Weather at touchdown**, written like a weather report (METAR), with gusts measured over the last minute, plus visibility, temperature, QNH and precipitation.
 - **"Gust Buster" badge**, and coaching for gusty days.
 - **Backup and restore** of the whole logbook and settings. Your current logbook is kept as a copy when you restore.
 - **First-run welcome tour.**
-
-### Fixed
-- Downloads, such as CSV export, now work inside the desktop window.
-
-## [0.9.0] - 2026-11-29
-
-### Added
 - **Approach and takeoff replay:**
   - a side view with the aircraft at its real pitch against the 3° glidepath;
   - a top-down view of the runway;
   - live readouts;
   - play/pause, speeds from 0.5× to 4×, a scrubber, and a zoom to the final 30 s or the rotation.
-
-## [0.8.0] - 2026-11-29
-
-### Added
 - **Aircraft classes:** Flare detects light aircraft, turboprops, business jets, narrow-bodies and wide-bodies from the aircraft and your SimBrief type. You can override the class in Settings.
 - **Class-specific targets** for landing rate, flare height, touchdown zone, rotation rate and tail-strike pitch.
 - **Coaching:** plain-English tips on every landing and departure. The top tip also shows in the in-sim panel.
-
-### Fixed
-- Aircraft names like "A320neo" and "777-300ER" are now recognised correctly.
-
-## [0.7.0] - 2026-11-29
-
-### Added
 - **Flights:** each departure is paired with its landing, from block-off to block-on. A flight records:
   - taxi-out, air time, taxi-in and block time;
   - flown and great-circle distance;
@@ -426,31 +176,8 @@ All notable changes to Flare. Newest first.
 - **Flight report** with altitude, speed and fuel charts and a route map, compared with your SimBrief plan.
 - **Flights tab** in the logbook, with totals and CSV export.
 - **Fuel on board** is now read from the sim.
-
-## [0.6.2] - 2026-11-29
-
-### Added
 - **Flare branding:** the new app icon, the wordmark in the header and on share cards, and a navy, sky-blue and orange colour scheme.
-
-### Fixed
-- The MSFS 2024 toolbar button was blank. The icon is now installed where both MSFS 2020 and 2024 look for it.
-
-## [0.6.0] - 2026-11-29
-
-### Added
 - **Badges:** 38 achievements in four tiers, with progress bars, unlock pop-ups and a Badges page. Your existing logbook history counts.
-
-## [0.5.1] - 2026-11-29
-
-### Fixed
-- A slow flight load in MSFS 2024 could log a fake landing at the gate.
-
-### Changed
-- Flight phases and liftoff decisions are now written to `flare.log`.
-
-## [0.5.0] - 2026-11-29
-
-### Added
 - **Departure analysis:**
   - Vr, liftoff speed and rotation rate;
   - pitch at liftoff (tail-strike check);
@@ -459,44 +186,47 @@ All notable changes to Flare. Newest first.
   - initial climb and gear-up time.
 - **Departures tab** with stats, and departure share cards.
 - **Takeoff and landing weight** compared with your SimBrief plan, with an overweight-landing warning.
-
-## [0.4.1] - 2026-11-29
-
-### Fixed
-- The Overlay window now shows live data and your last landing straight away.
-
-## [0.4.0] - 2026-11-29
-
-### Added
 - **Home screen:** your next SimBrief flight, a ready check, stats and recent landings.
 - **Shareable landing card:** copy it as an image, save it as a PNG, or copy it as text.
 
-## [0.3.0] - 2026-11-28
+### Changed
+- Header buttons show just their icons on narrower windows.
+- Online traffic on the map refreshes every 15 seconds instead of 30.
+- The Flare live service has a new address. Update to keep seeing Flare pilots on the map.
+- Release builds now set up the Flare live service. This build went out before the service was ready, so it has no changes for users.
+- **Smooth zooming.** All traffic is now drawn on a single canvas, so thousands of aircraft no longer make zooming and panning stutter. Wheel zoom also moves in finer steps.
+- **Network colours.** Each network has its own colour (VATSIM grey, IVAO sky blue, POSCON purple), with a colour dot by each toggle. Flare pilots are orange and friends are green.
+- **Full-window map.** The map now fills the whole window below the header.
+- **Theme changes.** Switching between light and dark now re-colours the open map straight away.
+- **One world on the map.** Zooming out stops when the world fills the window, instead of repeating the map side by side. You can now zoom in further, down to stand level.
+- **Selected sector highlight.** Clicking a sector highlights its own airspace outline instead of drawing a square box around it.
+- **New free fallback map.** Without a Mapbox token, Flare now uses OpenStreetMap tiles recoloured to match the theme. CARTO's free tiles had started showing "API key required".
+- The flight track is recorded every 5 s, instead of every 10 s.
+- A landing or takeoff no longer switches away from the map page; it just shows its pop-up.
+- Opening Flare when it's already running no longer shows an error; the second copy just steps aside.
+- Flight phases and liftoff decisions are now written to `flare.log`.
+
+### Removed
+- POSCON traffic and ATC.
+
+### Fixed
+- Importing from SimBrief failed with "'list' object has no attribute 'get'" when parts of the flight plan were empty, for example a plan without a route list.
+- Settings and other dialogs opened behind the map when the Map view was showing.
+- Every file is now read and written as UTF-8 on Windows.
+- Downloads, such as CSV export, now work inside the desktop window.
+- Aircraft names like "A320neo" and "777-300ER" are now recognised correctly.
+- The MSFS 2024 toolbar button was blank. The icon is now installed where both MSFS 2020 and 2024 look for it.
+- A slow flight load in MSFS 2024 could log a fake landing at the gate.
+- The Overlay window now shows live data and your last landing straight away.
+
+## [1.0] - 2026-11-28
 
 ### Added
 - **In-sim toolbar panel** for MSFS 2020 and 2024, installed from Settings. No MSFS SDK is needed.
-
-## [0.2.1] - 2026-11-28
-
-### Fixed
-- The rollout now ends at 40 kt taxi speed.
-
-### Changed
-- **Runway matching** falls back to the aircraft heading when the GPS track isn't available.
-- **Charts** keep more detail around touchdown.
-- **SimBrief:** the generated date and enroute time now display correctly.
-
-## [0.2.0] - 2026-11-28
-
-### Added
 - **Desktop window** in place of a browser tab.
 - **Auto-update** from GitHub releases. Updates are verified with SHA-256 and installed on restart, never mid-flight.
 - **SimBrief import:** landings are tagged with your flight and checked against the plan.
 - **Settings:** SimBrief, updates and the runway database. The runway database now downloads automatically.
-
-## [0.1.0] - 2026-11-28
-
-### Added
 - **First release:** landing analysis for MSFS over SimConnect.
   - **Touchdown:** landing rate, G-force, speeds, wind, pitch, bank and crab.
   - **Bounces** and **runway and touchdown-zone** analysis.
@@ -504,3 +234,11 @@ All notable changes to Flare. Newest first.
   - **Rollout** and an overall **score**.
 - Local dashboard, logbook with CSV export, and an overlay.
 - Single-file Windows `Flare.exe`, built automatically.
+
+### Changed
+- **Runway matching** falls back to the aircraft heading when the GPS track isn't available.
+- **Charts** keep more detail around touchdown.
+- **SimBrief:** the generated date and enroute time now display correctly.
+
+### Fixed
+- The rollout now ends at 40 kt taxi speed.

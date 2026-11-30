@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import urllib.parse
 import logging
@@ -352,9 +353,53 @@ def panel_state(engine: "Engine", logbook: Logbook, app=None) -> dict:
     }
 
 
-def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
+def host_allowed(host_header: Optional[str], bound: str = "") -> bool:
+    """Is this Host header one Flare can be reached by?
+
+    Blocks DNS rebinding: a web page on some public domain that re-points its name at
+    127.0.0.1 would otherwise count as Flare's own page. Public DNS names are refused;
+    localhost, IP addresses, single-label PC names (MYPC) and mDNS names (mypc.local)
+    can't be served by an attacker's DNS, so they're fine (a tablet on the LAN uses those)."""
+    if not host_header:
+        return True                                 # HTTP/1.0 clients; nothing to rebind
+    h = host_header.strip().lower()
+    if h.startswith("["):                           # [::1]:8765
+        h = h[1:].split("]", 1)[0]
+    elif h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    h = h.rstrip(".")
+    if not h:
+        return False
+    if bound and h == bound.strip().lower():
+        return True
+    try:
+        ipaddress.ip_address(h)
+        return True
+    except ValueError:
+        pass
+    return h == "localhost" or h.endswith(".localhost") or "." not in h or h.endswith(".local")
+
+
+def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: str = ""):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+
+        def parse_request(self):
+            # every method: refuse requests that name a host we can't be (DNS rebinding)
+            if not super().parse_request():
+                return False
+            if not host_allowed(self.headers.get("Host"), bound):
+                log.warning("Refused a request for host %r (not this PC)", self.headers.get("Host"))
+                self.close_connection = True
+                body = b'{"error":"forbidden host"}'
+                self.send_response(403)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(body)
+                return False
+            return True
 
         def log_message(self, fmt, *args):  # quiet
             log.debug("%s - " + fmt, self.address_string(), *args)
@@ -385,6 +430,15 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 ctype = {"png": "image/png", "svg": "image/svg+xml", "ico": "image/x-icon"}.get(name.rsplit(".", 1)[-1],
                                                                                               "application/octet-stream")
                 return self._send(200, f.read_bytes(), ctype, {"Cache-Control": "max-age=86400"})
+            if path.startswith(("/js/", "/css/")):
+                # the app page's scripts and styles (no-store, like the page, so an update is picked up at once)
+                folder, name = path[1:].split("/", 1)
+                f = WEB / folder / name
+                ext = ".js" if folder == "js" else ".css"
+                if "/" in name or "\\" in name or name.startswith(".") or not name.endswith(ext) or not f.is_file():
+                    return self._json({"error": "not found"}, 404)
+                ctype = "text/javascript; charset=utf-8" if folder == "js" else "text/css; charset=utf-8"
+                return self._send(200, f.read_bytes(), ctype)
             if path == "/i18n.js":
                 return self._send(200, (WEB / "i18n.js").read_bytes(), "text/javascript; charset=utf-8")
             if path == "/panel":
@@ -957,7 +1011,7 @@ def serve(engine: Engine, logbook: Logbook, hub: Hub, host: str, port: int, app=
     deadline = time.monotonic() + retry_s
     while True:
         try:
-            srv = _Server((host, port), make_handler(engine, logbook, hub, app))
+            srv = _Server((host, port), make_handler(engine, logbook, hub, app, host))
             break
         except OSError:
             if time.monotonic() >= deadline:

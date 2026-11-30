@@ -131,6 +131,45 @@ jobs:
       - name: Build Flare.exe
         run: pyinstaller --noconfirm --clean --distpath dist --workpath build packaging/flare.spec
 
+      # Code signing (optional): signs Flare.exe with Azure Artifact Signing so Windows SmartScreen
+      # shows "Flare" as the publisher instead of an unknown-app warning. Skipped until the secrets
+      # are set: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, SIGNING_ENDPOINT,
+      # SIGNING_ACCOUNT and SIGNING_PROFILE. Signing happens before the release, so the SHA-256
+      # GitHub publishes (which the updater checks) is the signed file's.
+      - name: Check for code-signing secrets
+        shell: pwsh
+        env:
+          SIGNING_ACCOUNT: ${{ secrets.SIGNING_ACCOUNT }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          if ($env:SIGNING_ACCOUNT -and $env:AZURE_CLIENT_SECRET) { "CAN_SIGN=true" >> $env:GITHUB_ENV; "Flare.exe will be signed" }
+          else { "No code-signing secrets: Flare.exe stays unsigned" }
+
+      - name: Sign Flare.exe
+        if: env.CAN_SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\dist\Flare.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Flare
+          description-url: https://github.com/Champion9010/Flare
+
+      - name: Verify signature
+        if: env.CAN_SIGN == 'true'
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature dist\Flare.exe
+          "Signature: $($sig.Status) — $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne "Valid") { throw "Flare.exe signature is $($sig.Status)" }
+
       - name: Self-test bundled exe
         shell: pwsh
         run: |

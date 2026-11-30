@@ -259,7 +259,6 @@ EVENTS_TTL_S = 600
 
 def _plain(md: Any, n: int) -> str:
     """Markdown/HTML from the events feed as short plain text."""
-    import re
     t = re.sub(r"<[^>]+>", " ", str(md or ""))
     t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", t)                 # images
     t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)             # links -> their text

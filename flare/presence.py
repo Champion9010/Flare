@@ -17,7 +17,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Callable, Optional
+from typing import Callable, Optional
 
 from . import __version__
 

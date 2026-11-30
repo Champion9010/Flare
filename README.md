@@ -22,6 +22,8 @@ Grab **Flare.exe** from the [Releases](https://github.com/Champion9010/Flare/rel
 
 Windows SmartScreen may warn the first time you run it because the exe isn't code-signed. Choose *More info → Run anyway*.
 
+**Code signing.** Release builds are signed automatically once the signing secrets are set. Flare uses [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/) (formerly Trusted Signing), because certificate authorities no longer issue code-signing keys as downloadable files. Create an Artifact Signing account, an identity validation and a certificate profile in Azure. Then create an app registration with the *Artifact Signing Certificate Profile Signer* role and add these repository secrets: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `SIGNING_ENDPOINT` (e.g. `https://eus.codesigning.azure.net/`), `SIGNING_ACCOUNT` and `SIGNING_PROFILE`. Without them, builds are unsigned as before.
+
 - **Auto-update:** Flare checks GitHub for new releases at start-up and every 6 hours. It downloads them in the background and verifies their SHA-256. New versions are installed when you restart Flare, or straight away if you click **Restart now**. It never restarts by itself mid-flight. You can turn this off in ⚙ Settings. Keep `Flare.exe` in a folder you can write to (e.g. Desktop or Documents, not Program Files) so it can replace itself.
 - **SimBrief:** enter your SimBrief username in ⚙ Settings and click **Import latest flight**. Each landing is then tagged with your flight number, route, aircraft and planned landing weight, and checked against the planned destination and runway (including diversions to the alternate). Re-import after generating a new OFP; Flare also re-imports automatically at start-up.
 - **Map:** Flare opens on the 🗺 Map page, where you plan, start and follow a flight. It shows:
@@ -148,3 +150,12 @@ Code layout:
 - `flare/detector.py`: state machine that handles pauses, slews, bounces and touch-and-gos
 - `flare/analysis.py`: all the metrics and the scoring
 - `flare/sources/`: SimConnect via ctypes, with data requested every sim frame, plus the demo generator
+
+## Development
+
+- `python -m pytest -q tests` runs the tests. CI runs them on Python 3.10 to 3.13 (`.github/workflows/checks.yml`).
+- `ruff check flare tests tools` and `mypy` check the code; the modules mypy checks are listed in `pyproject.toml`. Add a module there once it passes.
+- The app page is `flare/web/index.html`, with its styles in `flare/web/css/flare.css` and its scripts in `flare/web/js/`. The scripts are plain scripts that share globals and load in the order listed in `index.html`; `start.js` runs the start-up and must load last.
+- `node tests/ui/smoke.js 8765` opens every view in a real browser against a running `python -m flare run --demo --ui none` and fails on any JavaScript error.
+
+The local web server only accepts requests addressed to `localhost`, an IP address or a local PC name. Changes (POST/DELETE) are accepted only from this PC and only with the `X-Flare: 1` header, so other websites can't drive Flare.

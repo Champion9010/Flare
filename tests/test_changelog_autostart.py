@@ -26,11 +26,11 @@ def test_changelog_has_current_version_first():
 
 def test_since_and_release_notes():
     entries = changelog.load()
-    newer = changelog.since(entries, "0.10.0", "0.12.0")
-    assert [e["version"] for e in newer] == ["0.12.0", "0.11.0"]
+    newer = changelog.since(entries, "1.0", "1.2")
+    assert [e["version"] for e in newer] == ["1.2", "1.1"]
     assert changelog.since(entries, __version__, __version__) == []
-    md = changelog.section_markdown("0.4.1", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
-    assert md.startswith("### Fixed") and "## [" not in md
+    md = changelog.section_markdown("1.0", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+    assert md.startswith("### Added") and "## [" not in md
 
 
 def test_parse_nesting():
@@ -49,9 +49,9 @@ def test_changelog_api(tmp_path):
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     try:
         full = json.load(urllib.request.urlopen(base + "/api/changelog"))
-        assert full["current"] == __version__ and len(full["entries"]) >= 15
-        some = json.load(urllib.request.urlopen(base + "/api/changelog?since=0.11.0"))
-        assert [e["version"] for e in some["entries"]][-1] == "0.12.0"
+        assert full["current"] == __version__ and len(full["entries"]) >= 3
+        some = json.load(urllib.request.urlopen(base + "/api/changelog?since=1.0"))
+        assert [e["version"] for e in some["entries"]][-1] == "1.1"
     finally:
         srv.shutdown()
 

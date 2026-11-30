@@ -6,8 +6,8 @@ import statistics
 import time
 from typing import Optional, Sequence
 
-from .analysis import KT_TO_FTS, _idx_at_or_after, _lerp
-from .geo import along_cross, angle_diff, wind_components
+from .analysis import KT_TO_FTS, _lerp
+from .geo import along_cross, wind_components
 from .models import Sample
 from .runways import RunwayDB
 
