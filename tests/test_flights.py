@@ -97,6 +97,19 @@ def test_departure_without_landing_is_discarded():
     assert fb.flight is None
 
 
+def test_cancel_flight_discards_everything(tmp_path):
+    lb = Logbook(tmp_path / "l.db")
+    samples = gate_to_gate()
+    # stop once parked but before block-on: departure and landing are logged, the flight isn't finished
+    eng = run_engine(samples[:-30 * 18], lb)
+    assert eng.flights.flight is not None and lb.list_departures() and lb.list()
+    res = eng.cancel_flight()
+    assert res["had_flight"] and res["departure"] and res["landing"]
+    assert eng.flights.flight is None
+    assert lb.list_departures() == [] and lb.list() == [] and lb.list_flights() == []
+    assert eng.cancel_flight()["had_flight"] is False         # nothing in progress: harmless
+
+
 def test_simbrief_flight_context():
     plan = {"flight": "BAW1", "origin": "EGLL", "destination": "EGKK", "units": "kgs", "plan_burn": 1000,
             "block_min": 30, "id": "9"}

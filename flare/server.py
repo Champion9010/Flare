@@ -125,6 +125,20 @@ class Engine:
                 log.exception("Data source failed; restarting in 5 s")
                 time.sleep(5)
 
+    def cancel_flight(self) -> dict:
+        """Throw away the flight in progress, as if it never happened: nothing reaches the logbook,
+        and a departure or landing already logged for it is deleted too."""
+        f = self.flights.cancel()
+        removed = {"departure": None, "landing": None}
+        if f:
+            dep, land = (f.get("departure") or {}).get("id"), (f.get("landing") or {}).get("id")
+            if dep is not None and self.logbook.delete_departure(int(dep)):
+                removed["departure"] = dep
+            if land is not None and self.logbook.delete(int(land)):
+                removed["landing"] = land
+        log.info("Flight cancelled (departure %s, landing %s removed)", removed["departure"], removed["landing"])
+        return {"ok": True, "had_flight": bool(f), **removed}
+
     def _on_flight(self, rep: dict) -> None:
         rep["type"] = "flight"
         trk = rep.get("track") or []
@@ -673,6 +687,11 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
             if path == "/api/simbrief/clear":
                 app.clear_flight()
                 return self._json(app.info())
+            if path == "/api/flight/cancel":
+                res = engine.cancel_flight()
+                app.diversion = None
+                app.clear_flight()
+                return self._json({**app.info(), "cancelled": res})
             if path == "/api/runways/update":
                 app.update_runways()
                 return self._json(app.info())

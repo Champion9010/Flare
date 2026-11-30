@@ -2398,7 +2398,8 @@ function renderFlightCard() {
       ${f ? `<button class="btn" id="fc-efb">📋 EFB</button><button class="btn" id="fc-divert">${t("Divert")}</button>` : `<button class="btn primary" id="fc-addplan">${t("Add a plan")}</button>`}
       ${f && net ? `<button class="btn" id="fc-prefile">${t("Prefile")} ${NETWORKS[net]}</button>` : ""}
       <button class="btn" id="fc-notes">📝 ${t("Notes")}</button>
-      <button class="btn" id="fc-end">${t("End flight")}</button></div>
+      <button class="btn" id="fc-end">${t("End flight")}</button>
+      <button class="btn" id="fc-cancel">${t("Cancel flight")}</button></div>
     <div class="msg" id="fc-msg">${connected ? "" : t("Waiting for the simulator — your flight is logged automatically from block-off to block-on.")}</div></div>`;
   if ($("fc-min")) $("fc-min").onclick = () => { lsSet("flare.fcmin", card.classList.contains("mini") ? "0" : "1"); renderFlightCard(); };
   if ($("fc-efb")) $("fc-efb").onclick = () => showView("efb");
@@ -2415,6 +2416,12 @@ function renderFlightCard() {
     if (!confirm(t("End this flight? Flare clears the plan; anything already flown is still logged."))) return;
     lsSet("flare.free", "0");
     if (f) { renderApp(await post("/api/simbrief/clear", {})); await post("/api/efb/divert", { icao: "" }); }
+    renderFlightCard();
+  };
+  $("fc-cancel").onclick = async () => {
+    if (!confirm(t("Cancel this flight? Flare deletes the plan and everything recorded for it, so you can start again."))) return;
+    lsSet("flare.free", "0"); FC.mode = null; MAP.lastDiversion = null;
+    renderApp(await post("/api/flight/cancel", {}));
     renderFlightCard();
   };
 }

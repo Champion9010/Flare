@@ -134,6 +134,12 @@ class FlightBuilder:
                           "lat": t.get("lat"), "lon": t.get("lon"), "created_at": rep.get("created_at")}
         return out
 
+    def cancel(self) -> Optional[dict]:
+        """Drop the flight in progress without logging it; returns what was dropped."""
+        f, self.flight = self.flight, None
+        self.taxi_start = None
+        return f
+
     def flush(self) -> list[dict]:
         """Finish whatever is in progress (e.g. on shutdown)."""
         return self._end("flush")
