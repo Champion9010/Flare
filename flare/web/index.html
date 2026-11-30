@@ -74,6 +74,7 @@ main { display: grid; grid-template-columns: minmax(320px, 460px) 1fr; gap: 16px
 .bar span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .charts { display: grid; gap: 16px; }
 canvas { width: 100%; display: block; }
+.rep-map { height: 360px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .c-profile { height: 230px; } .c-vs { height: 180px; } .c-rwy { height: 170px; }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: -4px 0 8px; flex-wrap: wrap; }
 .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
@@ -728,6 +729,7 @@ body.view-map { overflow: hidden; }
     <div class="card">
       <h2 id="ch-rwy">Runway — touchdown &amp; rollout</h2>
       <canvas class="c-rwy" id="c-rwy"></canvas>
+      <div class="rep-map" id="rep-map" style="display:none"></div>
       <div class="sub" id="rwy-note"></div>
     </div>
   </section>
@@ -1084,6 +1086,8 @@ const LANDING_TITLES = { "ch-profile": "Vertical profile", "ch-vs": "Sink rate �
   "ch-rwy": "Runway — touchdown & rollout" };
 function drawCharts() {
   const r = current;
+  const isFlight = !!(r && r.type === "flight");          // a flight's route goes on a real map, not the runway canvas
+  $("c-rwy").style.display = isFlight ? "none" : ""; $("rep-map").style.display = isFlight ? "" : "none";
   if (r && r.type === "departure") return drawDepCharts(r);
   if (r && r.type === "flight") return drawFlightCharts(r);
   Object.entries(LANDING_TITLES).forEach(([id, t]) => $(id).textContent = t);
@@ -1266,24 +1270,48 @@ function drawFlightCharts(r) {
   series("c-profile", 3, css("--accent"), (v) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`, true);
   series("c-vs", 4, css("--brand"), (v) => `${v}`);
   series("c-spd", 5, "#3fcf6a", (v) => v >= 10000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`);
-  { // route map (equirectangular, no basemap)
-    const { ctx, w, h } = setup($("c-rwy"));
-    const lats = tr.map((p) => p[1]), lons = tr.map((p) => p[2]);
-    const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
-    const k = Math.cos((la0 + la1) / 2 * Math.PI / 180);
-    const spanX = Math.max((lo1 - lo0) * k, 0.01), spanY = Math.max(la1 - la0, 0.01);
-    const sc = Math.min((w - 60) / spanX, (h - 40) / spanY);
-    const cx = w / 2, cy = h / 2, mx = (lo0 + lo1) / 2, my = (la0 + la1) / 2;
-    const P = (la, lo) => [cx + (lo - mx) * k * sc, cy - (la - my) * sc];
-    ctx.strokeStyle = css("--chart-grid"); ctx.setLineDash([4, 6]);
-    const [ax, ay] = P(lats[0], lons[0]), [bx, by] = P(lats.at(-1), lons.at(-1));
-    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = css("--accent"); ctx.lineWidth = 2.5; ctx.beginPath();
-    tr.forEach((p, i) => { const [x, y] = P(p[1], p[2]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.lineWidth = 1;
-    marker(ctx, ax, ay, css("--brand"), r.origin || "start");
-    marker(ctx, bx, by, css("--good"), r.destination || "end");
-    $("rwy-note").textContent = r.slewed ? "Dashed line: great circle. Straight jumps are slews." : "Dashed line: great circle.";
+  drawRouteMap(r, tr);
+}
+
+// a logged flight's route on a real map: the track flown, coloured by altitude, with where it started and ended
+const REP = { map: null, tiles: null, layer: null, id: null };
+async function drawRouteMap(r, tr) {
+  try { await loadLeaflet(); } catch (e) { $("rwy-note").textContent = t("The map couldn't load."); return; }
+  if (!REP.map) {
+    REP.map = L.map("rep-map", { zoomControl: true, scrollWheelZoom: false, worldCopyJump: false, zoomSnap: 0.5 });
+    REP.layer = L.layerGroup().addTo(REP.map);
+    REP.map.on("click", () => REP.map.scrollWheelZoom.enable());   // scroll-zoom only once you click in, so the page still scrolls
   }
+  const st = ((appInfo && appInfo.settings) || {}).map_style || "auto", key0 = st === "auto" ? (isDark() ? "dark" : "light") : st;
+  const token = ((appInfo && appInfo.map) || {}).mapbox_token, tkey = `${key0}|${token && !mapboxFailed ? 1 : 0}`;
+  if (REP.tilesKey !== tkey) {                                         // same look as the live map
+    if (REP.tiles) REP.map.removeLayer(REP.tiles);
+    if (token && !mapboxFailed && MAPBOX_STYLES[key0]) {
+      REP.tiles = L.tileLayer(`https://api.mapbox.com/styles/v1/${MAPBOX_STYLES[key0]}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
+        { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 20, noWrap: true }).addTo(REP.map);
+    } else {
+      const k = key0 === "streets" || key0 === "satellite" ? (isDark() ? "dark" : "light") : key0;
+      REP.tiles = L.tileLayer(TILES[k][0], { attribution: TILES[k][1], maxZoom: 20, maxNativeZoom: 19, noWrap: true, className: TILES[k][2] }).addTo(REP.map);
+    }
+    REP.tilesKey = tkey;
+  }
+  REP.map.invalidateSize();
+  $("rwy-note").textContent = (r.air_start ? t("Flare started tracking this flight in the air, so the route begins there.") + " " : "")
+    + (r.slewed ? t("Straight jumps are slews.") + " " : "") + t("Colour shows altitude.");
+  if (REP.id === r.id && REP.layer.getLayers().length) return;          // already drawn (charts redraw on resize)
+  REP.id = r.id;
+  REP.layer.clearLayers();
+  REP.map.scrollWheelZoom.disable();
+  const pts = tr.map((p) => [p[0], p[1], p[2], p[3]]);
+  drawTrail(REP.layer, pts, 3);
+  const first = pts[0], last = pts[pts.length - 1];
+  const pin = (p, label, col) => L.marker([p[1], p[2]], { icon: L.divIcon({ className: "", iconSize: [14, 14], iconAnchor: [7, 7],
+    html: `<div style="width:14px;height:14px;border-radius:50%;background:${col};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)"></div>` }) })
+    .bindTooltip(esc(label), { permanent: true, direction: "right", className: "wpt-label", offset: [8, 0] }).addTo(REP.layer);
+  pin(first, r.air_start ? t("Tracking started") : (r.origin || t("Start")), css("--brand"));
+  pin(last, r.destination || t("End"), css("--good"));
+  const bounds = L.latLngBounds(pts.map((p) => [p[1], p[2]]));
+  requestAnimationFrame(() => { REP.map.invalidateSize(); REP.map.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 }); });
 }
 
 // ------------------------------------------------------------------ departures: report & charts

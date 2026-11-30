@@ -180,7 +180,7 @@ def test_end_flight_now_logs_a_landed_flight(tmp_path):
 
 def test_live_landing_markers(tmp_path):
     lb = Logbook(tmp_path / "l.db")
-    eng = run_engine(gate_to_gate(), lb)
+    eng = run_engine(gate_to_gate(parked_after=5.0), lb)       # landed, not yet logged as a flight
     [m] = eng.live.landings_snapshot()
     assert m["id"] and m["vs_fpm"] < 0 and m["runway"] == "EGLL 27L" and m["score"] is not None
     assert abs(m["lat"] - 51.47) < 0.05
@@ -188,7 +188,7 @@ def test_live_landing_markers(tmp_path):
     assert eng.live.landings_snapshot() == []
 
 
-def test_live_trail_restarts_when_moving_off_after_a_logged_flight(tmp_path):
+def test_live_trail_clears_when_the_flight_is_logged(tmp_path):
     from flare.livetrack import LiveTrack
     s0 = gate_to_gate()[0]
     lt = LiveTrack()
@@ -196,8 +196,7 @@ def test_live_trail_restarts_when_moving_off_after_a_logged_flight(tmp_path):
         lt.feed(replace(s0, t=s0.t + k * 5, gs_kt=20, on_ground=True))
     lt.add_landing({"id": 1, "touchdown": {"lat": s0.lat, "lon": s0.lon, "vs_fpm": -150}})
     gen = lt.gen
-    lt.flight_ended()
-    lt.feed(replace(s0, t=s0.t + 40, gs_kt=0))                 # parked after the flight: still on the map
-    assert lt.snapshot() and lt.landings_snapshot() and lt.gen == gen
-    lt.feed(replace(s0, t=s0.t + 60, gs_kt=10))                # pushing back for the next flight
-    assert lt.landings_snapshot() == [] and lt.gen == gen + 1 and len(lt.snapshot()) == 1
+    lt.flight_ended()                                         # logged: the map starts clean
+    assert lt.snapshot() == [] and lt.landings_snapshot() == [] and lt.gen == gen + 1
+    lt.feed(replace(s0, t=s0.t + 60, gs_kt=0))                # parked: nothing new is drawn
+    assert lt.snapshot() == []
