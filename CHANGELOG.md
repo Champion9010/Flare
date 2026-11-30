@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.21.3] - 2026-11-30
+
+### Changed
+- A clicked aircraft's trail shows only the path it has actually flown. The dashed line to its departure airport is gone.
+
 ## [0.21.2] - 2026-11-30
 
 ### Changed
