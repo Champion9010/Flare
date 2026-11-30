@@ -227,6 +227,7 @@ class AppContext:
             self.publish("app", self.info())
             try:
                 self.flight = fetch_latest(self.settings.get("simbrief_user"), raw_path=self.home / "simbrief_raw.json")
+                self._park_aircraft(self.flight)
                 (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
                 self.simbrief_status = "done"
                 log.info("SimBrief flight imported: %s %s-%s", self.flight["flight"],
@@ -275,9 +276,26 @@ class AppContext:
             "cruise_alt": str(alt_ft) if alt_ft else "", "units": "kgs", "route_points": pts if len(pts) == 2 else [],
             "prefile": {}, "metar": {}, "fuel_plan": {}, "hangar_id": hangar_id,
         }
+        self._park_aircraft(self.flight)
         (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
         self.publish("app", self.info())
         return {"ok": True, "flight": self.flight}
+
+    def _park_aircraft(self, flight: Optional[dict]) -> None:
+        """A planned flight in an aircraft that isn't in the hangar yet adds it there, parked at the departure airport."""
+        if not flight or flight.get("hangar_id") or not flight.get("registration") or self.hangar is None:
+            return
+        try:
+            ac = self.hangar.find(flight["registration"])
+            if ac is None:
+                ac = self.hangar.save({"registration": flight["registration"], "type": flight.get("aircraft") or "",
+                                       "home_base": flight.get("origin") or ""}).get("aircraft")
+                if ac:
+                    log.info("%s added to the hangar at %s", ac["registration"], ac["location"] or "?")
+            if ac:
+                flight["hangar_id"] = ac["id"]
+        except Exception:
+            log.exception("Couldn't add the aircraft to the hangar")
 
     def clear_flight(self) -> None:
         self.flight = None

@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.23.2] - 2026-11-30
+
+### Changed
+- **New aircraft join the hangar when you plan.** Planning a flight (by hand or from SimBrief) with a registration that isn't in your hangar now adds that aircraft straight away, with its type, parked at the departure airport, instead of waiting until the flight is logged. The flight is linked to it, so its hours and new location are credited when you land.
+
 ## [0.23.1] - 2026-11-30
 
 ### Fixed
