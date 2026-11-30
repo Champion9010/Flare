@@ -43,6 +43,7 @@ class Logbook:
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self._routes: dict = {}                 # (flight id, report size) -> thinned route; flights don't change
         self._db = sqlite3.connect(self.path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.execute("""CREATE TABLE IF NOT EXISTS landings (
@@ -134,6 +135,29 @@ class Logbook:
                 "SELECT id, created_at, origin, destination, flight_no, aircraft, block_min, air_min, distance_nm,"
                 " fuel_lb, score, grade FROM flights ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
+
+    def flight_routes(self, limit: int = 200, max_points: int = 150) -> list[dict]:
+        """The routes of the latest flights, thinned for drawing many at once: [{id, origin, destination, pts}]."""
+        with self._lock:
+            rows = self._db.execute("SELECT id, origin, destination, created_at, report FROM flights ORDER BY id DESC LIMIT ?",
+                                    (limit,)).fetchall()
+        out = []
+        for r in rows:
+            key = (r["id"], len(r["report"] or ""))
+            hit = self._routes.get(key)
+            if hit is None:
+                try:
+                    track = json.loads(r["report"]).get("track") or []
+                except (ValueError, TypeError, AttributeError):
+                    track = []
+                pts = [p for p in track if p and len(p) > 3 and p[1] is not None and p[2] is not None]
+                step = max(1, -(-len(pts) // max_points))
+                thin = pts[::step] + ([pts[-1]] if pts and (len(pts) - 1) % step else [])
+                hit = self._routes[key] = [[round(p[1], 4), round(p[2], 4), round(p[3] or 0)] for p in thin]
+            if len(hit) > 1:
+                out.append({"id": r["id"], "origin": r["origin"], "destination": r["destination"],
+                            "created_at": r["created_at"], "pts": hit})
+        return out
 
     def delete_flight(self, fid: int) -> bool:
         with self._lock:

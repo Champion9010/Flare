@@ -97,9 +97,11 @@ class Resume:
         fb.taxi_start = _sample(snap.get("taxi_start"))
         fb.still_since = snap.get("still_since")
         lv = snap.get("live") or {}
+        if lv.get("ended"):                       # that flight was already logged: don't put its trail back
+            lv = {"gen": lv.get("gen")}
         with live._lock:
             live.points, live.landings = lv.get("points") or [], lv.get("landings") or []
-            live.gen, live._ended = int(lv.get("gen") or 0) + 1, bool(lv.get("ended"))
+            live.gen, live._ended = int(lv.get("gen") or 0) + 1, False
         self.pending = snap
         log.info("Resumed the flight in progress from %s ago%s", f"{(now - snap['saved_at']) / 60:.0f} min",
                  f" ({(snap.get('plan') or {}).get('origin')} → {(snap.get('plan') or {}).get('destination')})"

@@ -51,6 +51,11 @@ class LiveTrack:
         self.points, self.landings, self._ended = [], [], False
         self.gen += 1
 
+    def clear(self) -> None:
+        """'Clear map': start the live trail afresh (the logbook keeps every flight's route)."""
+        with self._lock:
+            self._reset()
+
     def flight_ended(self) -> None:
         """The flight was logged: clear its trail and landing markers, so the map is ready for the next one."""
         with self._lock:

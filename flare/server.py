@@ -558,6 +558,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json(a) if a else self._json({"error": "not found"}, 404)
             if path == "/api/flights":
                 return self._json(logbook.list_flights())
+            if path == "/api/flights/routes":
+                return self._json({"routes": logbook.flight_routes()})
             if path == "/api/flights/stats":
                 return self._json(logbook.flight_stats())
             if path == "/api/flights.csv":
@@ -690,6 +692,9 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     return self._json({"error": "bad json"}, 400)
                 r = app.set_procedures(data, engine.detector.runways)
                 return self._json({**r, **app.info()} if r.get("ok") else r, 200 if r.get("ok") else 400)
+            if path == "/api/live/clear":
+                engine.live.clear()
+                return self._json({"ok": True})
             if path == "/api/flight/end":
                 # finish the flight now: log it if it has a landing, and clear the plan either way
                 if time.time() - engine.last_sample_wall > 5:

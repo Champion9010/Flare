@@ -200,3 +200,15 @@ def test_live_trail_clears_when_the_flight_is_logged(tmp_path):
     assert lt.snapshot() == [] and lt.landings_snapshot() == [] and lt.gen == gen + 1
     lt.feed(replace(s0, t=s0.t + 60, gs_kt=0))                # parked: nothing new is drawn
     assert lt.snapshot() == []
+
+
+def test_flight_routes_for_the_logbook_map(tmp_path):
+    lb = Logbook(tmp_path / "l.db")
+    run_engine(gate_to_gate(), lb)
+    [r] = lb.flight_routes(max_points=20)
+    full = lb.get_flight(r["id"])["track"]
+    assert r["origin"] == "EGLL" and 2 < len(r["pts"]) <= 21
+    real = [p for p in full if p and p[1] is not None]
+    assert r["pts"][0][:2] == [round(real[0][1], 4), round(real[0][2], 4)]
+    assert r["pts"][-1][:2] == [round(real[-1][1], 4), round(real[-1][2], 4)]      # always ends where the flight ended
+    assert lb.flight_routes(max_points=20) == [r]                                    # served from the cache the second time

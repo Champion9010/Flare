@@ -74,6 +74,7 @@ main { display: grid; grid-template-columns: minmax(320px, 460px) 1fr; gap: 16px
 .bar span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .charts { display: grid; gap: 16px; }
 canvas { width: 100%; display: block; }
+.log-map { height: 320px; margin: 12px 0 4px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .rep-map { height: 360px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .c-profile { height: 230px; } .c-vs { height: 180px; } .c-rwy { height: 170px; }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: -4px 0 8px; flex-wrap: wrap; }
@@ -81,6 +82,7 @@ canvas { width: 100%; display: block; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 700px) { .row2 { grid-template-columns: 1fr; } .grid div { padding: 7px 8px; } }
 .log { grid-column: 1 / -1; }
+#log tr.maphi td { background: color-mix(in srgb, var(--brand) 12%, transparent); }
 .stats { display: flex; gap: 24px; margin-bottom: 12px; flex-wrap: wrap; }
 .stats div b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
 .stats small { color: var(--muted); }
@@ -739,6 +741,7 @@ body.view-map { overflow: hidden; }
       <div class="tabs grow"><button class="tab sel" data-tab="flights">Flights</button><button class="tab" data-tab="landings">Landings</button><button class="tab" data-tab="departures">Departures</button></div>
       <a class="btn" href="/api/flights.csv" id="export-link">Export CSV</a></div>
     <div class="stats" id="stats" style="margin-top:12px"></div>
+    <div class="log-map" id="log-map" style="display:none"></div>
     <div class="tbl"><table>
       <thead id="log-head"></thead>
       <tbody id="log"></tbody>
@@ -1273,6 +1276,76 @@ function drawFlightCharts(r) {
   drawRouteMap(r, tr);
 }
 
+// the same map look as the live map (Mapbox when there's a token, else OpenStreetMap), for the smaller maps
+function baseTiles(h) {
+  const st = ((appInfo && appInfo.settings) || {}).map_style || "auto", key0 = st === "auto" ? (isDark() ? "dark" : "light") : st;
+  const token = ((appInfo && appInfo.map) || {}).mapbox_token, tkey = `${key0}|${token && !mapboxFailed ? 1 : 0}`;
+  if (h.tilesKey === tkey) return;
+  if (h.tiles) h.map.removeLayer(h.tiles);
+  if (token && !mapboxFailed && MAPBOX_STYLES[key0]) {
+    h.tiles = L.tileLayer(`https://api.mapbox.com/styles/v1/${MAPBOX_STYLES[key0]}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
+      { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 20, noWrap: true }).addTo(h.map);
+  } else {
+    const k = key0 === "streets" || key0 === "satellite" ? (isDark() ? "dark" : "light") : key0;
+    h.tiles = L.tileLayer(TILES[k][0], { attribution: TILES[k][1], maxZoom: 20, maxNativeZoom: 19, noWrap: true, className: TILES[k][2] }).addTo(h.map);
+  }
+  h.tilesKey = tkey;
+}
+
+// ---- the logbook's map: every listed flight's route faintly; hover a row to light its route up, click a route to open it
+const LOGM = { map: null, tiles: null, all: null, hi: null, routes: [], at: 0, fitted: false, hover: null };
+async function drawLogMap() {
+  const box = $("log-map");
+  const show = logTab === "flights" && (flights || []).length > 0;
+  box.style.display = show ? "" : "none";
+  if (!show) return;
+  try { await loadLeaflet(); } catch (e) { box.style.display = "none"; return; }
+  if (!LOGM.map) {
+    LOGM.map = L.map("log-map", { zoomControl: true, scrollWheelZoom: false, worldCopyJump: false, zoomSnap: 0.5 });
+    LOGM.all = L.layerGroup().addTo(LOGM.map); LOGM.hi = L.layerGroup().addTo(LOGM.map);
+    LOGM.map.on("click", () => LOGM.map.scrollWheelZoom.enable());
+  }
+  baseTiles(LOGM);
+  LOGM.map.invalidateSize();
+  const n = (flights || []).length ? flights[0].id : 0;
+  if (!LOGM.routes.length || LOGM.newest !== n) {                    // a new flight was logged (or first time): fetch the routes
+    try { LOGM.routes = (await (await fetch("/api/flights/routes")).json()).routes || []; } catch (e) { LOGM.routes = []; }
+    LOGM.newest = n; LOGM.fitted = false;
+  }
+  LOGM.all.clearLayers();
+  const faint = isDark() ? "#9b9ba3" : "#6b6b74";
+  for (const r of LOGM.routes) {
+    L.polyline(r.pts.map((p) => [p[0], p[1]]), { color: faint, weight: 2, opacity: .45 })
+      .bindTooltip(`${esc(r.origin || "—")} → ${esc(r.destination || "—")} · ${new Date(r.created_at).toLocaleDateString()}`, { sticky: true })
+      .on("mouseover", () => lightLogRoute(r.id)).on("mouseout", () => lightLogRoute(null))
+      .on("click", () => openFlight(r.id)).addTo(LOGM.all);
+  }
+  if (!LOGM.fitted && LOGM.routes.length) {
+    const b = L.latLngBounds(LOGM.routes.flatMap((r) => r.pts.map((p) => [p[0], p[1]])));
+    requestAnimationFrame(() => { LOGM.map.invalidateSize(); LOGM.map.fitBounds(b, { padding: [24, 24], maxZoom: 9 }); });
+    LOGM.fitted = true;
+  }
+  lightLogRoute(LOGM.hover);
+}
+function lightLogRoute(id) {
+  LOGM.hover = id;
+  if (!LOGM.hi) return;
+  LOGM.hi.clearLayers();
+  document.querySelectorAll("#log tr.maphi").forEach((tr) => tr.classList.remove("maphi"));
+  const r = id && LOGM.routes.find((x) => x.id === id);
+  if (!r) return;
+  drawTrail(LOGM.hi, r.pts.map((p) => [0, p[0], p[1], p[2]]), 3);
+  const ends = [r.pts[0], r.pts[r.pts.length - 1]];
+  ends.forEach((p, i) => L.circleMarker([p[0], p[1]], { radius: 5, color: "#fff", weight: 2, fillColor: i ? css("--good") : css("--brand"), fillOpacity: 1 }).addTo(LOGM.hi));
+  const tr = document.querySelector(`#log tr[data-flight="${id}"]`);
+  if (tr) tr.classList.add("maphi");
+}
+$("log").addEventListener("mouseover", (e) => {
+  const tr = e.target.closest && e.target.closest("tr[data-flight]");
+  if (tr && +tr.dataset.flight !== LOGM.hover) lightLogRoute(+tr.dataset.flight);
+});
+$("log").addEventListener("mouseleave", () => lightLogRoute(null));
+
 // a logged flight's route on a real map: the track flown, coloured by altitude, with where it started and ended
 const REP = { map: null, tiles: null, layer: null, id: null };
 async function drawRouteMap(r, tr) {
@@ -1282,19 +1355,7 @@ async function drawRouteMap(r, tr) {
     REP.layer = L.layerGroup().addTo(REP.map);
     REP.map.on("click", () => REP.map.scrollWheelZoom.enable());   // scroll-zoom only once you click in, so the page still scrolls
   }
-  const st = ((appInfo && appInfo.settings) || {}).map_style || "auto", key0 = st === "auto" ? (isDark() ? "dark" : "light") : st;
-  const token = ((appInfo && appInfo.map) || {}).mapbox_token, tkey = `${key0}|${token && !mapboxFailed ? 1 : 0}`;
-  if (REP.tilesKey !== tkey) {                                         // same look as the live map
-    if (REP.tiles) REP.map.removeLayer(REP.tiles);
-    if (token && !mapboxFailed && MAPBOX_STYLES[key0]) {
-      REP.tiles = L.tileLayer(`https://api.mapbox.com/styles/v1/${MAPBOX_STYLES[key0]}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
-        { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 20, noWrap: true }).addTo(REP.map);
-    } else {
-      const k = key0 === "streets" || key0 === "satellite" ? (isDark() ? "dark" : "light") : key0;
-      REP.tiles = L.tileLayer(TILES[k][0], { attribution: TILES[k][1], maxZoom: 20, maxNativeZoom: 19, noWrap: true, className: TILES[k][2] }).addTo(REP.map);
-    }
-    REP.tilesKey = tkey;
-  }
+  baseTiles(REP);
   REP.map.invalidateSize();
   $("rwy-note").textContent = (r.air_start ? t("Flare started tracking this flight in the air, so the route begins there.") + " " : "")
     + (r.slewed ? t("Straight jumps are slews.") + " " : "") + t("Colour shows altitude.");
@@ -1511,6 +1572,7 @@ document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
 });
 function rotColor(r) { return r === null || r === undefined ? "inherit" : r >= 1.5 && r <= 3.5 ? css("--good") : r < 1 || r > 4.5 ? css("--bad") : css("--warn"); }
 function renderLog() {
+  setTimeout(drawLogMap, 0);
   renderStats();
   $("log-head").innerHTML = "<tr>" + LOG_COLS[logTab].map(([k, l]) => `<th ${k ? `data-k="${k}"` : ""}>${l}</th>`).join("") + "</tr>";
   if (logTab === "flights") {
@@ -2828,6 +2890,7 @@ function openFcMenu(f, connected, notStarted) {
       <button data-a="plan">${t("Plan a flight")}</button><button data-a="hangar">${t("Open the hangar")}</button>`}
     <div class="grp">${t("Tracking")}</div>
     <button data-a="pause">${t("Pause tracking")}${chk(MAP.paused)}</button>
+    <button data-a="clearmap" title="${t("Remove the trail and landing markers from the live map (your logbook keeps them)")}">${t("Clear map")}</button>
     <div class="grp">${t("Autosave")}</div>
     <button data-a="autosave">${t("Enabled")}${chk(st.autosave !== false)}</button>
     <button data-a="load">${t("Load a flight")}</button>
@@ -2852,6 +2915,8 @@ function openFcMenu(f, connected, notStarted) {
     if (a === "hangar") { closeFcMenu(); showView("hangar"); return; }
     if (a === "copy") { try { await navigator.clipboard.writeText(planText(f)); msg(t("Copied.")); } catch (err) { msg(t("Couldn't copy.")); } return; }
     if (a === "end") { closeFcMenu(); $("fc-end").click(); return; }
+    if (a === "clearmap") { await post("/api/live/clear", {}); MAP.trailPts = []; MAP.lastT = null; MAP.tdSig = null; drawTrail(MAP.trail, []);
+      drawLandings([]); closeFcMenu(); pollLive(true); return; }
     if (a === "pause") { const r = await post("/api/tracking", { paused: !MAP.paused }); MAP.paused = !!r.paused; closeFcMenu(); return; }
     if (a === "autosave") { renderApp(await post("/api/settings", { autosave: st.autosave === false })); closeFcMenu(); return; }
     if (a === "load") { closeFcMenu(); $("btn-saves").click(); return; }
