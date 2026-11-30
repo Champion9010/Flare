@@ -52,32 +52,56 @@ class DiscordPresence:
         self.last_landing: Optional[dict] = None
         self.flying_since: Optional[int] = None   # the elapsed-time clock restarts with each flight
         self.connected = False
+        self.status = "Starting…"
 
     # ------------------------------------------------------------------ IPC
+    def _read(self, n: int) -> bytes:
+        buf = b""
+        while len(buf) < n:                          # a pipe read can return less than asked for
+            chunk = self.pipe.read(n - len(buf))
+            if not chunk:
+                raise OSError("Discord closed the connection")
+            buf += chunk
+        return buf
+
     def _send(self, op: int, payload: dict) -> dict:
         data = json.dumps(payload).encode()
         self.pipe.write(struct.pack("<II", op, len(data)) + data)
         self.pipe.flush()
-        head = self.pipe.read(8)
-        if len(head) < 8:
-            raise OSError("Discord closed the connection")
-        _op, n = struct.unpack("<II", head)
-        return json.loads(self.pipe.read(n) or b"{}")
+        op_in, n = struct.unpack("<II", self._read(8))
+        reply = json.loads(self._read(n) or b"{}") if n else {}
+        if op_in == 2:                               # CLOSE: Discord refused us (e.g. unknown application ID)
+            raise OSError(f"Discord closed the connection: {reply.get('message') or reply.get('code')}")
+        if reply.get("evt") == "ERROR":
+            raise ValueError(f"Discord rejected the status: {(reply.get('data') or {}).get('message', 'unknown error')}")
+        return reply
 
     def _connect(self, cid: str) -> bool:
+        found = False
         for i in range(10):
             try:
                 self.pipe = open(rf"\\?\pipe\discord-ipc-{i}", "r+b", buffering=0)
             except OSError:
                 continue
+            found = True
             try:
-                self._send(0, {"v": 1, "client_id": cid})
+                ready = self._send(0, {"v": 1, "client_id": cid})
                 self.connected = True
-                log.info("Connected to Discord")
+                user = ((ready.get("data") or {}).get("user") or {}).get("username") or ""
+                self._status(f"Connected to Discord{' as ' + user if user else ''}", logging.INFO)
                 return True
-            except (OSError, ValueError):
+            except (OSError, ValueError) as e:
+                self._status(str(e), logging.WARNING)
                 self._close()
+        if not found:
+            self._status("Discord isn't running (open the Discord desktop app)", logging.INFO)
         return False
+
+    def _status(self, text: str, level: int = logging.DEBUG) -> None:
+        """Shown in Settings; logged once each time it changes."""
+        if text != self.status:
+            log.log(level, "Discord: %s", text)
+        self.status = text
 
     def _close(self) -> None:
         try:
@@ -122,6 +146,8 @@ class DiscordPresence:
         if not self.connected and not self._connect(cid):
             return
         self._send(1, {"cmd": "SET_ACTIVITY", "args": {"pid": os.getpid(), "activity": act}, "nonce": str(uuid.uuid4())})
+        self._status(("Showing on Discord: " + " · ".join(x for x in (act.get("details"), act.get("state")) if x))
+                     if act else "Connected to Discord (status hidden)")
 
     def run(self) -> None:
         cid = client_id()
@@ -129,7 +155,7 @@ class DiscordPresence:
             try:
                 self.update(cid)
             except (OSError, ValueError) as e:
-                log.debug("Discord presence: %s", e)
+                self._status(str(e), logging.WARNING)
                 self._close()
             time.sleep(UPDATE_S)
 

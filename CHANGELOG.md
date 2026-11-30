@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.26.1] - 2026-11-30
+
+### Fixed
+- **Discord status more reliable, and it says what's wrong.** Flare now reads Discord's replies in full (a reply split across reads could break the connection) and no longer ignores Discord's error messages. Settings ▸ In flight shows the Discord status live: connected and what's showing, "Discord isn't running", or Discord's own error (such as an invalid application ID). Problems are also written to flare.log.
+
 ## [0.26.0] - 2026-11-30
 
 ### Changed

@@ -1642,6 +1642,7 @@ function renderApp(info) {
   $("discord-on").checked = info.settings.discord !== false;
   $("discord-on").disabled = !info.discord_available;
   $("discord-msg").textContent = info.discord_available ? t("Shows your route, aircraft and flight phase on your Discord profile while the Discord app is running.")
+    + (info.discord_status ? ` ${t("Status")}: ${info.discord_status}` : "")
     : t("Discord status isn't available in this build yet.");
   renderVisibility(info.settings.share_position !== false);
   $("my-fid").textContent = info.flare_id || "—";

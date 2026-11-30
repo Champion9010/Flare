@@ -124,7 +124,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     copilot.logbook = logbook
     copilot.start()
     from .discord import DiscordPresence
-    DiscordPresence(settings, engine, flight=lambda: app.flight).start()
+    app.discord = DiscordPresence(settings, engine, flight=lambda: app.flight)
+    app.discord.start()
 
     def take_notes():                      # called when a flight is logged
         app.diversion = None
