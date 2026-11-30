@@ -111,6 +111,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     from .resume import Resume
     resume = Resume((HOME / "demo" if a.demo else HOME) / "inflight.json", engine, app)
     resume.path.parent.mkdir(parents=True, exist_ok=True)
+    engine.resume = resume
     if resume.restore():                       # Flare was closed mid-flight (e.g. to update): carry on
         engine.on_first_sample = resume.check
     resume.start()
