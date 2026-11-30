@@ -15,6 +15,7 @@ PARKED_RESET_S = 600            # parked this long: the next movement starts a n
 class LiveTrack:
     def __init__(self):
         self.points: list[list] = []
+        self.landings: list[dict] = []          # touchdowns on this trail, for the map's landing markers
         self._last: Optional[Sample] = None
         self._parked_since: Optional[float] = None
         self._lock = threading.Lock()
@@ -24,16 +25,16 @@ class LiveTrack:
             last = self._last
             if last is not None:
                 if s.t < last.t - 1:                                       # sim reset / new flight
-                    self.points = []
+                    self._reset()
                 elif haversine_ft(last.lat, last.lon, s.lat, s.lon) > max(3000.0, (s.t - last.t) * 2000):
                     if s.on_ground or last.on_ground:                      # ground teleport: new flight
-                        self.points = []
+                        self._reset()
                     else:                                                  # slew in the air: break the line
                         self.points.append(None)
             if s.on_ground and s.gs_kt < 1:
                 self._parked_since = self._parked_since if self._parked_since is not None else s.t
                 if s.t - self._parked_since > PARKED_RESET_S and self.points:
-                    self.points = []
+                    self._reset()
             else:
                 self._parked_since = None
             self._last = s
@@ -43,6 +44,31 @@ class LiveTrack:
                                     round(s.gs_kt), round(s.heading_deg)])
                 if len(self.points) > MAX_POINTS:
                     self.points = self.points[-MAX_POINTS:]
+
+    def _reset(self) -> None:
+        self.points, self.landings = [], []
+
+    def add_landing(self, rep: dict) -> None:
+        """A logged landing: remember where it touched down and how it went, for its marker on the map."""
+        td = rep.get("touchdown") or {}
+        if td.get("lat") is None or td.get("lon") is None:
+            return
+        sc = rep.get("score") or {}
+        rw = rep.get("runway") or {}
+        with self._lock:
+            self.landings.append({
+                "id": rep.get("id"), "lat": round(td["lat"], 6), "lon": round(td["lon"], 6),
+                "vs_fpm": td.get("vs_fpm"), "ias_kt": td.get("ias_kt"), "gs_kt": td.get("gs_kt"), "g": td.get("g_peak"),
+                "wind_dir": td.get("wind_dir_deg"), "wind_kt": td.get("wind_kt"), "label": td.get("label"),
+                "score": sc.get("total"), "grade": sc.get("grade"),
+                "runway": f"{rw.get('airport', '')} {rw.get('ident', '')}".strip() if rw else "",
+                "bounces": len(rep.get("bounces") or []), "kind": rep.get("kind") or "landing",
+            })
+            self.landings = self.landings[-20:]
+
+    def landings_snapshot(self) -> list:
+        with self._lock:
+            return list(self.landings)
 
     def snapshot(self, since_t: Optional[float] = None) -> list:
         with self._lock:

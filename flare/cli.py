@@ -82,6 +82,7 @@ def cmd_run(a: argparse.Namespace) -> int:
                      publish=hub.publish)
     engine.annotate = app.annotate
     app.hangar = engine.hangar
+    engine.flight_done = app.flight_finished
     from .networks import Networks
     engine.networks = Networks(HOME)
     from .ground import Ground

@@ -1,8 +1,9 @@
 """Builds whole flights (gate to gate) from the sample stream plus departure and landing events.
 
 A flight starts when the aircraft begins to taxi (or at the departure, if taxi
-wasn't seen), runs through takeoff and landing, and ends at block-on: stopped on
-the ground for a while after a full-stop landing. A flight that starts in the
+wasn't seen), runs through takeoff and landing, and ends at block-on: stopped with
+the engines shut down after a full-stop landing (or, when the sim doesn't report
+engines, stopped for a moment; with engines left running, parked for 10 minutes). A flight that starts in the
 air (spawned on approach) is still recorded, without departure data. Slewing in
 the air doesn't break a flight; a teleport on the ground ends it.
 """
@@ -88,10 +89,17 @@ class FlightBuilder:
             f["max_gs_kt"] = max(f["max_gs_kt"], s.gs_kt)
             if s.t - f["_track_t"] >= self.track_every_s:
                 self._track(s)
-            if f.get("landing") and s.on_ground and self.still_since is not None and \
-                    s.t - self.still_since >= BLOCK_ON_STILL_S:
-                f["block_on"] = {**self._point(s), "t": self.still_since}   # when it stopped
-                out += self._end("block_on")
+            if f.get("landing") and s.on_ground and self.still_since is not None:
+                still = s.t - self.still_since
+                if s.engines_running is False:                 # shut down after landing: the flight is over
+                    why = "engines_off"
+                elif s.engines_running is None:                # the sim doesn't report engines: stopped a moment
+                    why = "block_on" if still >= BLOCK_ON_STILL_S else None
+                else:                                          # engines on: a hold on the taxiway, unless it's long
+                    why = "parked" if still >= PARKED_S else None
+                if why:
+                    f["block_on"] = {**self._point(s), "t": self.still_since}   # when it stopped
+                    out += self._end(why)
         return out
 
     # ------------------------------------------------------------------- events

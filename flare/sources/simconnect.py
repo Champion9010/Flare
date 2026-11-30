@@ -52,6 +52,11 @@ SIMVARS: list[tuple[str, str, str]] = [
     ("qnh_hpa", "SEA LEVEL PRESSURE", "millibars"),
     ("precip", "AMBIENT PRECIP STATE", "mask"),
     ("in_cloud", "AMBIENT IN CLOUD", "bool"),
+    ("engines", "NUMBER OF ENGINES", "number"),
+    ("eng1", "GENERAL ENG COMBUSTION:1", "bool"),
+    ("eng2", "GENERAL ENG COMBUSTION:2", "bool"),
+    ("eng3", "GENERAL ENG COMBUSTION:3", "bool"),
+    ("eng4", "GENERAL ENG COMBUSTION:4", "bool"),
 ]
 TITLE_LEN = 256
 
@@ -75,6 +80,14 @@ DATA_OFFSET = 40
 class Telemetry(ctypes.Structure):
     _pack_ = 1
     _fields_ = [(name, c_double) for name, _, _ in SIMVARS]
+
+
+def engines_running(d) -> Optional[bool]:
+    """Any engine burning fuel; None for aircraft without engines (gliders)."""
+    n = int(round(d.engines or 0))
+    if n <= 0:
+        return None
+    return any(getattr(d, f"eng{i}") > 0.5 for i in range(1, min(n, 4) + 1))
 
 
 def find_dll() -> Optional[Path]:
@@ -235,5 +248,6 @@ class SimConnectSource(Controllable):
                 weight_lb=d.weight_lb or None, fuel_lb=d.fuel_lb if d.fuel_lb > 0 else None,
                 visibility_m=d.visibility_m, temp_c=d.temp_c, qnh_hpa=d.qnh_hpa or None,
                 precip=int(d.precip), in_cloud=d.in_cloud > 0.5,
+                engines_running=engines_running(d),
                 aircraft=self.title,
             )

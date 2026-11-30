@@ -152,3 +152,11 @@ def test_make_source_choices(monkeypatch):
         assert cli.make_source("auto", "").name == "xplane"
         with pytest.raises(RuntimeError):
             cli.make_source("msfs", "")
+
+
+def test_engines_running():
+    from flare.sources.xplane import XPlaneSource
+    e = XPlaneSource._engines
+    assert e({"engines": 2, "eng0": 0.0, "eng1": 1.0}) is True
+    assert e({"engines": 2, "eng0": 0.0, "eng1": 0.0, "eng2": 1.0}) is False   # only the aircraft's own engines count
+    assert e({"engines": 0}) is None and e({"engines": 1}) is None

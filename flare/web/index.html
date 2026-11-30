@@ -523,6 +523,18 @@ body.view-map { overflow: hidden; }
 .mp-read b { display: block; font-size: 14px; }
 .mp-read small { color: var(--muted); }
 .ac-icon svg { filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+.td-dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--c);
+  border: 2px solid #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 30%, transparent), 0 2px 6px rgba(0,0,0,.5); cursor: pointer; }
+.td-dot:hover { transform: scale(1.12); }
+.leaflet-tooltip.td-tooltip { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.45); min-width: 190px; white-space: normal; }
+.leaflet-tooltip.td-tooltip::before { border-top-color: var(--line); }
+.td-tip-h { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
+.td-tip-vs { font: 800 24px/1.1 system-ui; margin: 4px 0 6px; }
+.td-tip-vs small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.td-tip-g { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.td-tip-g small { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+.td-tip-f { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; text-align: center; }
 .wpt-label { background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--muted) !important;
   font-size: 10px !important; font-weight: 600; padding: 0 !important; text-shadow: 0 0 3px var(--bg); }
 .wpt-label::before { display: none !important; }
@@ -2304,6 +2316,33 @@ function planeIcon(hdg, color = "#fff", size = 26) {
     html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="transform:rotate(${hdg || 0}deg)"><path fill="${color}" stroke="rgba(0,0,0,.55)" stroke-width=".8"
       d="M12 1.5c.8 0 1.3.9 1.3 2v5.6l8.2 4.6v2l-8.2-2.4v4.9l2.3 1.7V21L12 20l-3.6 1v-1.6l2.3-1.7v-4.9l-8.2 2.4v-2l8.2-4.6V3.5c0-1.1.5-2 1.3-2z"/></svg>` });
 }
+// landing markers on the live map: where you touched down, how it went, click for the report
+function landingTip(l) {
+  const row = (k, v) => `<div><small>${t(k)}</small><b>${v}</b></div>`;
+  return `<div class="td-tip"><div class="td-tip-h"><span>${t(l.kind === "touch_and_go" ? "Touch and go" : "Landing")}</span>
+      ${l.score != null ? `<b style="color:${scoreColor(l.score)}">${esc(l.grade || "")} ${l.score}</b>` : ""}</div>
+    <div class="td-tip-vs" style="color:${vsColor(l.vs_fpm || 0)}">${fmt(l.vs_fpm)} <small>fpm</small></div>
+    <div class="td-tip-g">${row("Speed", `${fmt(l.ias_kt)} kt`)}${row("G", fmt(l.g, 2))}
+      ${row("Wind", `${fmt(l.wind_dir).padStart(3, "0")}° / ${fmt(l.wind_kt)} kt`)}${row("Bounces", l.bounces || 0)}</div>
+    ${l.runway ? `<div class="sub" style="margin-top:4px">${t("Runway")} ${esc(l.runway)}</div>` : ""}
+    <div class="td-tip-f">${t("Click for the landing report")}</div></div>`;
+}
+function drawLandings(list) {
+  if (!MAP.map) return;
+  const sig = JSON.stringify(list.map((l) => [l.id, l.lat, l.lon]));
+  if (sig === MAP.tdSig) return;
+  MAP.tdSig = sig; MAP.landings = list;
+  if (!MAP.td) MAP.td = L.layerGroup().addTo(MAP.map);
+  MAP.td.clearLayers();
+  for (const l of list) {
+    const col = l.score != null ? scoreColor(l.score) : vsColor(l.vs_fpm || 0);
+    const m = L.marker([l.lat, l.lon], { zIndexOffset: 500, keyboard: false, title: "", icon: L.divIcon({ className: "td-pin", iconSize: [30, 30], iconAnchor: [15, 15],
+      html: `<div class="td-dot" style="--c:${col}"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="#fff" d="M3 20h18v2H3zm.6-8.5 1.5-.4 2.2 2 4.4-1.2L8.2 5.7l1.9-.5 6.3 6 4.2-1.2a1.6 1.6 0 0 1 .8 3.1L6 17.2l-3.2-3z"/></svg></div>` }) });
+    m.bindTooltip(landingTip(l), { direction: "top", offset: [0, -14], className: "td-tooltip", opacity: 1 });
+    if (l.id) m.on("click", () => openLanding(l.id));
+    m.addTo(MAP.td);
+  }
+}
 // a trail as altitude-coloured segments; null entries break the line (slews)
 function drawTrail(group, pts, altIdx = 3) {
   group.clearLayers();
@@ -2425,6 +2464,7 @@ async function pollLive(first) {
   if (JSON.stringify([d.plan || null, d.procedures || null]) !== JSON.stringify([MAP.livePlan || null, MAP.liveProcs || null]) || first) {
     MAP.livePlan = d.plan; MAP.liveProcs = d.procedures; drawPlan(d.plan, d.procedures); }
   MAP.paused = !!d.paused;
+  drawLandings(d.landings || []);
   const s = d.sample;
   MAP.lastSample = s; MAP.lastStatus = d.status; MAP.lastDiversion = d.diversion;
   renderFlightCard();
@@ -2612,7 +2652,8 @@ function renderFlightCard(force) {
   const sub = f ? esc([f.aircraft, f.registration].filter(Boolean).join(" · ")) : t("Tracking without a plan");
   const stat = (k, v, id) => `<div><b${id ? ` id="${id}"` : ""}>${v}</b><small>${t(k)}</small></div>`;
   const net = ((appInfo || {}).settings || {}).network;
-  const notStarted = !connected || (s.on_ground && s.gs_kt < 30);   // still at the gate (or the sim isn't running)
+  const landed = (MAP.landings || []).length > 0;                    // touched down on this trail: there's a flight to log
+  const notStarted = !connected || (s.on_ground && s.gs_kt < 30 && !landed);   // still at the gate (or the sim isn't running)
   const procs = f ? planProcs(f) : [];
   card.innerHTML = head(title, sub) + `<div class="fc-body">
     ${MAP.paused ? `<div class="fc-paused">⏸ ${t("Tracking is paused — nothing is being logged. Resume it from the ⋯ menu.")}</div>` : ""}
@@ -2647,9 +2688,10 @@ function renderFlightCard(force) {
   $("fc-notes").onclick = () => $("btn-notes").click();
   $("fc-end").onclick = async () => {
     if (!confirm(notStarted ? t("Cancel this flight? Flare clears the plan.")
-      : t("End this flight? Flare clears the plan; anything already flown is still logged."))) return;
-    lsSet("flare.free", "0");
-    if (f) { renderApp(await post("/api/simbrief/clear", {})); await post("/api/efb/divert", { icao: "" }); }
+      : landed ? t("End this flight? Flare logs it now and clears the plan.")
+      : t("End this flight? You haven't landed yet, so it won't be logged. Flare clears the plan."))) return;
+    lsSet("flare.free", "0"); FC.mode = null;
+    try { renderApp(await post("/api/flight/end", {})); } catch (e) { /* Flare stopped: nothing to end */ }
     renderFlightCard();
   };
 }
@@ -4099,6 +4141,8 @@ function connect() {
       <div class="sub">Flight complete · block ${hm(r.times.block_min)} · ${fmt(r.distance.flown_nm)} nm${r.fuel.block_lb ? ` · ${Math.round(r.fuel.block_lb).toLocaleString()} lb fuel` : ""}</div>`;
     $("toast").classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => $("toast").classList.remove("show"), 10000);
     loadLog();
+    lsSet("flare.free", "0"); FC.mode = null; HG.list = null;      // the flight is over: the card starts fresh
+    loadApp();
   });
   es.addEventListener("achievement", (e) => { badgeToast(JSON.parse(e.data).badges); loadBadges(); });
   es.onopen = () => loadApp();
