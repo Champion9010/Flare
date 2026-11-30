@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.23.3] - 2026-11-30
+
+### Changed
+- **Airline filled in from your plan.** An aircraft added to the hangar from a SimBrief flight now gets its airline too ("BAW" becomes "British Airways"; airlines Flare doesn't know show their code). Hand-planned flights with an airline callsign such as EZY12AB do the same. Aircraft already in the hangar with no airline get it filled in the next time you plan with them; an airline you typed yourself is never replaced.
+
 ## [0.23.2] - 2026-11-30
 
 ### Changed

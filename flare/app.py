@@ -285,13 +285,19 @@ class AppContext:
         """A planned flight in an aircraft that isn't in the hangar yet adds it there, parked at the departure airport."""
         if not flight or flight.get("hangar_id") or not flight.get("registration") or self.hangar is None:
             return
+        from .airlines import airline_name
+        # SimBrief gives the airline's code; for a hand-planned flight, a known airline callsign (BAW123) names it
+        airline = airline_name(flight["airline"]) if flight.get("airline") else \
+            airline_name(flight.get("callsign") or flight.get("flight") or "", known_only=True)
         try:
             ac = self.hangar.find(flight["registration"])
             if ac is None:
                 ac = self.hangar.save({"registration": flight["registration"], "type": flight.get("aircraft") or "",
-                                       "home_base": flight.get("origin") or ""}).get("aircraft")
+                                       "airline": airline, "home_base": flight.get("origin") or ""}).get("aircraft")
                 if ac:
                     log.info("%s added to the hangar at %s", ac["registration"], ac["location"] or "?")
+            elif airline and not ac.get("airline"):     # fill in a missing airline, never replace one you typed
+                ac = self.hangar.save({"id": ac["id"], "airline": airline}).get("aircraft")
             if ac:
                 flight["hangar_id"] = ac["id"]
         except Exception:
