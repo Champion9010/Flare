@@ -70,10 +70,7 @@ class AppContext:
         self.simbrief_status = "idle"
         self.flight: Optional[dict] = None
         self.diversion: Optional[dict] = None     # {icao, lat, lon}: set from the EFB, cleared when the flight is logged
-        try:
-            self.flight = json.loads((home / "simbrief.json").read_text(encoding="utf-8"))
-        except Exception:
-            pass
+        (home / "simbrief.json").unlink(missing_ok=True)   # each session starts without a plan until you pick one
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
         self.quit: Callable[[], None] = lambda: os._exit(0)
         updater.listeners.append(lambda st: self.publish("app", self.info()))

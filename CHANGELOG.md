@@ -2,6 +2,17 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.22.1] - 2026-11-30
+
+### Added
+- **Hover for a trail.** Hovering over an aircraft on the live map previews its trail; click to keep it on screen.
+
+### Changed
+- **No plan until you choose one.** Flare no longer imports your SimBrief plan, or reloads the last one, when it starts. The flight card waits for you to press SimBrief, plan it here, or just fly.
+
+### Fixed
+- Traffic trails now record continuously. The Flare live service was being unloaded by Cloudflare between its 15-second updates and losing recent points; it now stays loaded, so trails grow every 15 seconds and are there when you reopen Flare.
+
 ## [0.22.0] - 2026-11-30
 
 ### Added

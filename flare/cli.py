@@ -138,8 +138,7 @@ def cmd_run(a: argparse.Namespace) -> int:
         app.update_runways()
     if not a.demo:
         app.refresh_installed_panels()
-    if settings.get("simbrief_user") and not a.demo:
-        app.fetch_simbrief()
+    # no plan is loaded at startup: the flight card waits for you to choose SimBrief, plan it here, etc.
     if not a.no_update:
         updater.start_background(auto_download=lambda: bool(settings.get("auto_update")))
 

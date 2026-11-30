@@ -198,11 +198,11 @@ def test_fetch_via_app_and_errors(tmp_path, gh, monkeypatch):
     app = AppContext(tmp_path, Updater("0.1.0", tmp_path), settings)
     app.fetch_simbrief(wait=True)
     assert app.simbrief_status == "done" and app.flight["flight"] == "BAW117"
-    # persisted and reloaded
+    # a new session starts without a plan until you choose one
     app2 = AppContext(tmp_path, Updater("0.1.0", tmp_path), Settings(tmp_path / "settings.json"))
-    assert app2.flight["destination"] == "EGLL"
+    assert app2.flight is None
     rep = {"runway": {"airport": "EGLL", "ident": "27L"}}
-    app2.annotate(rep)
+    app.annotate(rep)
     assert rep["flight"]["planned_runway_used"] is True
     # SimBrief's 400 JSON error is surfaced
     srv.simbrief_payload = (400, {"fetch": {"status": "Error: Unknown Username"}})

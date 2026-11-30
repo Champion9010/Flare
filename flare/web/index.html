@@ -2173,6 +2173,7 @@ async function openMap() {
       wheelDebounceTime: 25 }).setView([51.5, -0.1], 5);
     MAP.traffic = new (trafficLayerClass())().addTo(MAP.map);
     MAP.selTrail = L.layerGroup().addTo(MAP.map);
+    MAP.hoverTrail = L.layerGroup().addTo(MAP.map);
     $("ml-radar").checked = localStorage.getItem("flare.radar") === "1";
     $("ml-radar").onchange = () => { try { localStorage.setItem("flare.radar", $("ml-radar").checked ? "1" : "0"); } catch (e) {} radarLayer(); };
     radarLayer();
@@ -2651,7 +2652,7 @@ function selectAtc(key, layer, base, owners, net, refresh) {
   $("atc-card").querySelector(".atc-x").onclick = () => clearAtcSel();
 }
 function clearAtcSel(keepCard) {
-  if (MAP.selTrail && !keepCard) MAP.selTrail.clearLayers();
+  if (MAP.selTrail && !keepCard) { MAP.selTrail.clearLayers(); MAP.selWho = null; }
   if (MAP.atcSel && MAP.atcSel.layer) { try { MAP.atcSel.layer.setStyle(MAP.atcSel.base); } catch (e) {} }
   MAP.atcSel = null;
   if (!keepCard) $("atc-card").style.display = "none";
@@ -2750,10 +2751,11 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
     for (const [x, y, p] of this._pts) { const d = (x - cp.x) ** 2 + (y - cp.y) ** 2; if (d <= bd) { bd = d; best = p; } }
     return best;
   },
-  _hideTip() { if (this._tip && this._map) this._map.removeLayer(this._tip); this._tip = null; },
+  _hideTip() { if (this._tip && this._map) this._map.removeLayer(this._tip); this._tip = null; hoverTrail(null); },
   _hover(e) {
     const p = this.find(e.containerPoint);
     this._map.getContainer().style.cursor = p ? "pointer" : "";
+    hoverTrail(p);
     if (!p) return this._hideTip();
     if (!this._tip) this._tip = L.tooltip({ direction: "top", offset: [0, -10] });
     this._tip.setLatLng([p.lat, p.lon]).setContent(pilotTip(p));
@@ -2770,20 +2772,50 @@ function pilotTip(p) {
   return `<b>${esc(p.callsign)}</b>${p.premium ? " " + premiumBadge(14) : ""} ${esc(p.type || "")}${p.friend ? " ★" : ""}<br>${Math.round(p.alt || 0).toLocaleString()} ft · ${Math.round(p.gs || 0)} kt` +
     `${p.dep || p.arr ? `<br>${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}<br><small>${NET_NAMES[p.net] || p.net}${p.sim ? " · " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</small>`;
 }
+// full trails of other traffic, cached briefly so hovering back and forth doesn't refetch
+const TRAILS = new Map();
+const trailKey = (p) => { const who = p.net === "flare" ? p.uid : p.callsign; return who ? `${p.net}:${who}` : null; };
+async function fetchTrail(p) {
+  const k = trailKey(p), hit = TRAILS.get(k);
+  if (hit && Date.now() - hit.at < 20000) return hit.pts;
+  const who = k.slice(k.indexOf(":") + 1);
+  const d = await (await fetch(`/api/net/${p.net}/trail/${encodeURIComponent(who)}`)).json();
+  TRAILS.set(k, { at: Date.now(), pts: d.trail || [] });
+  if (TRAILS.size > 200) TRAILS.delete(TRAILS.keys().next().value);
+  return d.trail || [];
+}
+function drawNetTrail(group, p, trail, weight = 3.5, opacity = .95) {
+  group.clearLayers();
+  const pts = trail.concat([[p.lat, p.lon, p.alt]]);
+  for (let i = 1; i < pts.length; i++) {
+    L.polyline([[pts[i - 1][0], pts[i - 1][1]], [pts[i][0], pts[i][1]]], { color: altColor(pts[i][2]), weight, opacity, interactive: false })
+      .addTo(group);
+  }
+}
 async function showSelectedTrail(p) {
   MAP.selTrail.clearLayers();
-  const who = p.net === "flare" ? p.uid : p.callsign;
-  if (!who) return;
-  MAP.selWho = who;
-  let d;
-  try { d = await (await fetch(`/api/net/${p.net}/trail/${encodeURIComponent(who)}`)).json(); } catch (e) { return; }
-  if (MAP.selWho !== who) return;                       // another aircraft was clicked meanwhile
-  MAP.selTrail.clearLayers();
-  const pts = (d.trail || []).concat([[p.lat, p.lon, p.alt]]);
-  for (let i = 1; i < pts.length; i++) {
-    L.polyline([[pts[i - 1][0], pts[i - 1][1]], [pts[i][0], pts[i][1]]], { color: altColor(pts[i][2]), weight: 3.5, opacity: .95, interactive: false })
-      .addTo(MAP.selTrail);
-  }
+  const k = trailKey(p);
+  if (!k) return;
+  MAP.selWho = k;
+  let trail;
+  try { trail = await fetchTrail(p); } catch (e) { return; }
+  if (MAP.selWho !== k) return;                         // another aircraft was clicked meanwhile
+  drawNetTrail(MAP.selTrail, p, trail);
+  if (MAP.hoverWho === k) MAP.hoverTrail.clearLayers();
+}
+// hovering an aircraft previews its trail (after a short pause, so sweeping the mouse across traffic stays smooth)
+function hoverTrail(p) {
+  const k = p ? trailKey(p) : null;
+  if (k === MAP.hoverWho) return;
+  MAP.hoverWho = k;
+  clearTimeout(MAP.hoverTimer);
+  if (MAP.hoverTrail) MAP.hoverTrail.clearLayers();
+  if (!k || k === MAP.selWho) return;
+  MAP.hoverTimer = setTimeout(async () => {
+    let trail;
+    try { trail = await fetchTrail(p); } catch (e) { return; }
+    if (MAP.hoverWho === k && k !== MAP.selWho) drawNetTrail(MAP.hoverTrail, p, trail, 3, .8);
+  }, 150);
 }
 function showPilot(p) {
   clearAtcSel(true);

@@ -12,7 +12,9 @@ const MAX_POINTS = 1440;           // 6 h at 15 s
 const FORGET_MS = 15 * 60_000;     // gone for 15 minutes: the flight is over
 const MIN_MOVE = 0.02;             // degrees (~2 km) unless 2 minutes have passed
 const JUMP = 3;                    // degrees: reconnected somewhere else, start a new trail
-const TICK = Math.min(...Object.values(FEEDS).map((f) => f.every));
+// Cloudflare unloads a Durable Object that's idle for ~10 s, which would throw away everything held in
+// memory; ticking every 5 s keeps the recorder loaded (feeds are still only fetched when they're due).
+const TICK = 5_000;
 const SAVE_EVERY = 2 * 60_000;     // checkpoint to storage this often (counted across restarts)
 const CHUNK = 40;                  // aircraft per stored row (keeps each row well under 2 MB)
 
@@ -133,6 +135,8 @@ export class Tracks {
     this.book = new TrackBook();
     this.next = {};
     this.saved = 0;                      // last checkpoint, read back from storage on start
+    this.started = Date.now();           // reported in /v1/tracks/status, to spot restarts
+    this.inst = Math.random().toString(36).slice(2, 8); this.hits = { fetch: 0, alarm: 0 };
     state.blockConcurrencyWhile(() => this.restore().catch(() => {}));
   }
 
@@ -177,6 +181,7 @@ export class Tracks {
   }
 
   async alarm() {
+    this.hits.alarm++;
     const now = Date.now();
     for (const net of Object.keys(FEEDS)) {
       if (!this.next[net] || now >= this.next[net]) {
@@ -193,6 +198,7 @@ export class Tracks {
   }
 
   async fetch(request) {
+    this.hits.fetch++;
     try { await this.ensureRunning(); } catch { /* alarms unavailable: requests keep the data fresh instead */ }
     // if the timer hasn't run recently, collect now so trails never go stale
     const now = Date.now();
@@ -207,7 +213,7 @@ export class Tracks {
     const url = new URL(request.url), net = url.searchParams.get("net") || "vatsim";
     const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json",
       "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
-    if (url.pathname === "/v1/tracks/status") return json(this.book.status());
+    if (url.pathname === "/v1/tracks/status") return json({ ...this.book.status(), started: this.started, saved: this.saved, inst: this.inst, hits: this.hits });
     if (!FEEDS[net]) return json({ error: "unknown network" }, 400);
     if (url.pathname === "/v1/track") {
       const tr = this.book.track(net, String(url.searchParams.get("cs") || "").slice(0, 20));

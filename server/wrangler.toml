@@ -5,6 +5,9 @@ main = "src/index.js"
 compatibility_date = "2025-06-01"
 workers_dev = true
 
+[observability]
+enabled = true            # Workers Logs: errors, restarts and exceeded limits in the dashboard
+
 [triggers]
 crons = ["* * * * *"]      # wakes the trail recorder every minute
 
