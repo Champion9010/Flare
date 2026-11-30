@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.27.1] - 2026-11-30
+
+### Fixed
+- **Aircraft photo on the flight card appears sooner.** When a photo is found after the flight card first loaded, it now shows within about 15 seconds instead of up to a minute.
+
 ## [0.27.0] - 2026-11-30
 
 ### Added

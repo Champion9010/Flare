@@ -2697,8 +2697,8 @@ function renderFlightCard(force) {
   const procs = f ? planProcs(f) : [];
   // your aircraft's photo across the top of the card (from the hangar)
   const acPh = f ? (HG.list || []).find((a) => (f.hangar_id && a.id === f.hangar_id) || (f.registration && a.registration === f.registration)) : null;
-  // load the hangar once, then look again each minute while the photo is still being fetched
-  if (f && (f.hangar_id || f.registration) && !FC.hgLoading && (!HG.list || (!(acPh && acPh.photo) && Date.now() - HG.at > 60000))) {
+  // load the hangar once, then look again every 15 s while the photo is still being fetched
+  if (f && (f.hangar_id || f.registration) && !FC.hgLoading && (!HG.list || (!(acPh && acPh.photo) && Date.now() - HG.at > 15000))) {
     FC.hgLoading = true; loadHangar(true).then(() => { FC.hgLoading = false; renderFlightCard(); }); }
   const photo = acPh && acPh.photo && !card.classList.contains("mini")
     ? `<div class="fc-photo" style="${hgImage(acPh)}">${photoCredit(acPh)}</div>` : "";
