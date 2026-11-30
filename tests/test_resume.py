@@ -78,3 +78,18 @@ def test_old_or_missing_file_is_ignored(tmp_path):
     assert not Resume(tmp_path / "inflight.json", eng, SimpleNamespace(flight=None, diversion=None)).restore(
         now=time.time() + 7 * 3600)
     assert not (tmp_path / "inflight.json").exists()
+
+
+def test_a_logged_flights_trail_is_not_restored(tmp_path):
+    """Files saved by 0.28-0.30 kept the logged flight's trail (marked ended): it mustn't come back stuck on the map."""
+    import json
+    eng = engine(Logbook(":memory:"))
+    (tmp_path / "inflight.json").write_text(json.dumps({
+        "format": 1, "saved_at": time.time(), "plan": None, "diversion": None, "flight": None,
+        "live": {"points": [[1, 43.6, 7.2, 100, 0, 0]], "landings": [{"id": 1, "lat": 43.6, "lon": 7.2}], "gen": 3, "ended": True},
+        "last": None}))
+    assert Resume(tmp_path / "inflight.json", eng, SimpleNamespace(flight=None, diversion=None)).restore()
+    assert eng.live.snapshot() == [] and eng.live.landings_snapshot() == []
+    eng.live.points = [[1, 0, 0, 0, 0, 0]]
+    eng.live.clear()
+    assert eng.live.snapshot() == []

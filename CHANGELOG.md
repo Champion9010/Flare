@@ -2,6 +2,15 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.31.1] - 2026-11-30
+
+### Added
+- **Route map on the logbook page.** The Flights tab of the logbook now has a map of your flights' routes. Hover a flight in the list to light its route up in altitude colours (with where it started and ended); hover or click a route on the map to see which flight it was and open it.
+- **Clear map.** The flight card's ⋯ menu has "Clear map", which removes the trail and landing markers from the live map (your logbook keeps them).
+
+### Fixed
+- **A finished flight's trail stuck on the live map.** Versions 0.28 to 0.30 kept a logged flight's trail on the map until you moved off, and saved it that way; opening Flare 0.31 then put that trail back and it never cleared. A trail from a flight that was already logged is no longer restored.
+
 ## [0.31.0] - 2026-11-30
 
 ### Added
