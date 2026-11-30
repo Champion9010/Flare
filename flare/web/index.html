@@ -3371,7 +3371,11 @@ async function pollNetworks() {
       else status.push(t(d.sharing ? "You're visible to other Flare pilots" : "You're not sharing your position"));
     } else if (d.error) status.push(esc(t(d.error)));
     if (w.pilots) {
-      cnt("pilots", d.pilots.length); nP += d.pilots.length;
+      // your own aircraft isn't in the Flare list (it's drawn as your plane), but you're one of the pilots online
+      const you = net === "flare" && d.sharing && !!MAP.me ? 1 : 0;
+      cnt("pilots", d.pilots.length + you); nP += d.pilots.length + you;
+      const cel = document.querySelector('[data-cnt="flare:pilots"]');
+      if (net === "flare" && cel) cel.title = you ? t("Including you") : "";
       for (const p of d.pilots) {
         const fr = friends.has(pilotId(p));
         if (fr) nF++;
