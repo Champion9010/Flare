@@ -13,7 +13,7 @@ const FORGET_MS = 15 * 60_000;     // gone for 15 minutes: the flight is over
 const MIN_MOVE = 0.02;             // degrees (~2 km) unless 2 minutes have passed
 const JUMP = 3;                    // degrees: reconnected somewhere else, start a new trail
 const TICK = Math.min(...Object.values(FEEDS).map((f) => f.every));
-const SAVE_EVERY = 5 * 60_000;     // checkpoint to storage this often
+const SAVE_EVERY = 2 * 60_000;     // checkpoint to storage this often (counted across restarts)
 const CHUNK = 40;                  // aircraft per stored row (keeps each row well under 2 MB)
 
 /** [{key, lat, lon, alt}] from a feed. */
@@ -34,6 +34,41 @@ export function positions(net, data) {
   return out;
 }
 
+// One aircraft's path, packed as four 32-bit integers per point (lat and lon in thousandths of a degree,
+// altitude in hundreds of feet, seconds since 2020): 16 bytes a point instead of ~80 for nested arrays,
+// so six hours of the whole network fits comfortably in a Durable Object's memory.
+const EPOCH = 1_577_836_800;                       // 2020-01-01, in seconds
+const pack = (lat, lon, alt, t) => [Math.round(lat * 1000), Math.round(lon * 1000), alt, Math.round(t / 1000) - EPOCH];
+export class Path {
+  constructor(flat) {
+    this.n = flat ? Math.floor(flat.length / 4) : 0;
+    this.buf = new Int32Array(Math.max(16, this.n) * 4);
+    if (flat) this.buf.set(flat.slice(0, this.n * 4));
+  }
+  get length() { return this.n; }
+  last() {
+    if (!this.n) return null;
+    const i = (this.n - 1) * 4, b = this.buf;
+    return [b[i] / 1000, b[i + 1] / 1000, b[i + 2], (b[i + 3] + EPOCH) * 1000];
+  }
+  clear() { this.n = 0; }
+  push(lat, lon, alt, t) {
+    if (this.n === MAX_POINTS) { this.buf.copyWithin(0, 4, this.n * 4); this.n--; }
+    else if ((this.n + 1) * 4 > this.buf.length) {
+      const b = new Int32Array(Math.min(MAX_POINTS, this.buf.length / 2) * 4);
+      b.set(this.buf); this.buf = b;
+    }
+    this.buf.set(pack(lat, lon, alt, t), this.n * 4); this.n++;
+  }
+  /** [[lat, lon, alt_ft], ...] for the last n points (all by default) */
+  points(n = this.n) {
+    const out = [];
+    for (let i = Math.max(0, this.n - n); i < this.n; i++) out.push([this.buf[i * 4] / 1000, this.buf[i * 4 + 1] / 1000, this.buf[i * 4 + 2] * 100]);
+    return out;
+  }
+  flat() { return Array.from(this.buf.subarray(0, this.n * 4)); }
+}
+
 export class TrackBook {
   constructor() { this.nets = { vatsim: new Map(), ivao: new Map() }; this.updated = {}; this.errors = {}; }
 
@@ -41,17 +76,16 @@ export class TrackBook {
     const m = this.nets[net];
     for (const p of list) {
       let t = m.get(p.key);
-      if (!t || t.id !== p.id) { t = { id: p.id, pts: [] }; m.set(p.key, t); }
+      if (!t || t.id !== p.id) { t = { id: p.id, pts: new Path() }; m.set(p.key, t); }
       t.seen = now;
-      const last = t.pts[t.pts.length - 1];
+      const last = t.pts.last();
       const lat = Math.round(p.lat * 1000) / 1000, lon = Math.round(p.lon * 1000) / 1000, alt = Math.round((p.alt || 0) / 100);
       if (last) {
         const moved = Math.max(Math.abs(lat - last[0]), Math.abs(lon - last[1]));
-        if (moved > JUMP) t.pts = [];
+        if (moved > JUMP) t.pts.clear();
         else if (moved < MIN_MOVE && now - last[3] < 120_000) continue;
       }
-      t.pts.push([lat, lon, alt, now]);
-      if (t.pts.length > MAX_POINTS) t.pts.splice(0, t.pts.length - MAX_POINTS);
+      t.pts.push(lat, lon, alt, now);
     }
     for (const [k, t] of m) if (now - t.seen > FORGET_MS) m.delete(k);
     this.updated[net] = now;
@@ -60,29 +94,30 @@ export class TrackBook {
   /** Full path of one aircraft: [[lat, lon, alt_ft], ...] */
   track(net, key) {
     const t = this.nets[net] && this.nets[net].get(key);
-    return t ? t.pts.map((p) => [p[0], p[1], p[2] * 100]) : null;
+    return t ? t.pts.points() : null;
   }
 
   /** Recent path of every aircraft (last n points), for drawing all trails at once. */
   recent(net, n = 12) {
     const out = {};
-    for (const [k, t] of (this.nets[net] || new Map())) if (t.pts.length > 1) out[k] = t.pts.slice(-n).map((p) => [p[0], p[1], p[2] * 100]);
+    for (const [k, t] of (this.nets[net] || new Map())) if (t.pts.length > 1) out[k] = t.pts.points(n);
     return out;
   }
 
-  /** Serialisable copy: [[net, key, id, seen, pts], ...] */
+  /** Serialisable copy: [[net, key, id, seen, packed points], ...] */
   dump() {
     const out = [];
-    for (const net of Object.keys(this.nets)) for (const [k, t] of this.nets[net]) out.push([net, k, t.id, t.seen, t.pts]);
+    for (const net of Object.keys(this.nets)) for (const [k, t] of this.nets[net]) out.push([net, k, t.id, t.seen, t.pts.flat()]);
     return out;
   }
 
   load(rows, now = Date.now()) {
-    for (const [net, k, id, seen, pts] of rows || []) {
-      if (!this.nets[net] || now - seen > FORGET_MS || !Array.isArray(pts)) continue;
+    for (const [net, k, id, seen, flat] of rows || []) {
+      if (!this.nets[net] || now - seen > FORGET_MS || !Array.isArray(flat) || Array.isArray(flat[0])) continue;
+      const pts = new Path(flat.slice(-MAX_POINTS * 4));
       const cur = this.nets[net].get(k);
       if (cur && cur.pts.length >= pts.length) continue;
-      this.nets[net].set(k, { id, seen, pts: pts.slice(-MAX_POINTS) });
+      this.nets[net].set(k, { id, seen, pts });
     }
   }
 
@@ -97,11 +132,12 @@ export class Tracks {
     this.state = state;
     this.book = new TrackBook();
     this.next = {};
-    this.saved = Date.now();
+    this.saved = 0;                      // last checkpoint, read back from storage on start
     state.blockConcurrencyWhile(() => this.restore().catch(() => {}));
   }
 
   async restore() {
+    this.saved = (await this.state.storage.get("snap:at")) || 0;
     const n = await this.state.storage.get("snap:n");
     if (!n) return;
     const rows = [];
@@ -118,6 +154,7 @@ export class Tracks {
     for (let i = 0; i < rows.length; i += CHUNK) puts[`snap:${n++}`] = await gzip(JSON.stringify(rows.slice(i, i + CHUNK)));
     const old = (await this.state.storage.get("snap:n")) || 0;
     puts["snap:n"] = n;
+    puts["snap:at"] = Date.now();
     await this.state.storage.put(puts);
     if (old > n) await this.state.storage.delete(Array.from({ length: old - n }, (_, i) => `snap:${n + i}`));
     this.saved = Date.now();

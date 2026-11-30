@@ -229,4 +229,8 @@ export default {
     }
     return env.PRESENCE.get(env.PRESENCE.idFromName("global")).fetch(request);
   },
+  // once a minute: wake the trail recorder, so it keeps running even if its own timer stops
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(env.TRACKS.get(env.TRACKS.idFromName("global")).fetch("https://tracks/v1/tracks/status"));
+  },
 };

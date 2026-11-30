@@ -44,3 +44,15 @@ test("trails survive a restart through a gzipped checkpoint", async () => {
   assert.equal(b.book.track("vatsim", "BAW1").length, 5);
   assert.deepEqual(b.book.track("vatsim", "BAW1")[0], [50, 0, 30000]);
 });
+
+test("long trails stay compact and capped", async () => {
+  const { Path } = await import("../src/tracks.js");
+  const p = new Path();
+  for (let i = 0; i < 2000; i++) p.push(i / 100, -i / 100, 350, 1_800_000_000_000 + i * 15_000);
+  assert.equal(p.length, 1440);
+  assert.deepEqual(p.points(1), [[19.99, -19.99, 35000]]);
+  assert.equal(p.points()[0][0], 5.6);
+  assert.equal(p.last()[3], 1_800_000_000_000 + 1999 * 15_000);
+  const q = new Path(p.flat());
+  assert.equal(q.length, 1440);
+});

@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.21.5] - 2026-11-30
+
+### Fixed
+- Traffic trails no longer disappear when you close and reopen Flare. The Flare live service was running out of memory and restarting every minute or two, losing what it had recorded. It now stores positions far more compactly, saves them every 2 minutes, and is woken every minute so recording never stops.
+
 ## [0.21.4] - 2026-11-30
 
 ### Changed

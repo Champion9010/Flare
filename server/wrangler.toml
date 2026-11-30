@@ -5,6 +5,9 @@ main = "src/index.js"
 compatibility_date = "2025-06-01"
 workers_dev = true
 
+[triggers]
+crons = ["* * * * *"]      # wakes the trail recorder every minute
+
 [[durable_objects.bindings]]
 name = "PRESENCE"
 class_name = "Presence"
