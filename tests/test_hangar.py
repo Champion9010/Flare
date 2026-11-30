@@ -1,0 +1,82 @@
+from flare.hangar import Hangar
+from flare.simbrief import parse_ofp, flight_context
+from flare.storage import Logbook
+
+
+def flight(fid_plan, dest="EGLL", block=75.0, nm=300.0):
+    return {"id": 7, "created_at": "2026-11-30T10:00:00", "origin": "EGJJ", "destination": dest,
+            "times": {"block_min": block, "air_min": 50.0}, "distance": {"flown_nm": nm}, "flight": fid_plan}
+
+
+def test_add_edit_and_duplicates():
+    h = Hangar(Logbook(":memory:"))
+    r = h.save({"registration": "g-ezab", "type": "a320x", "home_base": "egjj", "airline": "easyJet"})
+    a = r["aircraft"]
+    assert a["registration"] == "G-EZAB" and a["type"] == "A320" and a["location"] == "EGJJ"
+    assert h.save({"registration": "G-EZAB"})["error"]
+    assert h.save({"type": "A320"})["error"]
+    assert h.save({"id": a["id"], "name": "Big Bertha"})["aircraft"]["name"] == "Big Bertha"
+    assert h.save({"id": a["id"], "image": "javascript:alert(1)"})["aircraft"]["image"] == ""
+    assert h.delete(a["id"]) and h.list() == []
+
+
+def test_credit_moves_aircraft_and_adds_hours():
+    lb = Logbook(":memory:")
+    h = Hangar(lb)
+    a = h.save({"registration": "G-EZAB", "type": "A320", "home_base": "EGJJ"})["aircraft"]
+    rep = flight({"hangar_id": a["id"], "registration": "G-EZAB"})
+    out = h.credit(rep)
+    assert out["location"] == "EGLL" and out["minutes"] == 75 and out["flights"] == 1 and out["flight_ids"] == [7]
+    h.credit(flight({"registration": "g-ezab"}, dest="LFPG", block=60))
+    a = h.get(a["id"])
+    assert a["location"] == "LFPG" and a["minutes"] == 135 and a["flights"] == 2 and a["distance_nm"] == 600
+
+
+def test_credit_adds_unknown_registration_and_ignores_none():
+    h = Hangar(Logbook(":memory:"))
+    assert h.credit(flight({})) is None and h.credit(flight(None)) is None
+    a = h.credit(flight({"registration": "N123AB", "aircraft": "B738"}))
+    assert a["registration"] == "N123AB" and a["type"] == "B738" and a["home_base"] == "EGJJ" and a["location"] == "EGLL"
+
+
+def test_manual_flight_from_hangar(tmp_path):
+    from flare.app import AppContext, Settings
+    from flare.updater import Updater
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
+    app.hangar = Hangar(Logbook(":memory:"))
+    a = app.hangar.save({"registration": "2-EMBR", "type": "E55P", "home_base": "EGJJ"})["aircraft"]
+    r = app.set_manual_flight({"hangar_id": a["id"], "destination": "EGLL"})
+    f = r["flight"]
+    assert f["origin"] == "EGJJ" and f["registration"] == "2-EMBR" and f["aircraft"] == "E55P" and f["hangar_id"] == a["id"]
+    assert flight_context(f, {"origin": "EGJJ", "destination": "EGLL"})["hangar_id"] == a["id"]
+
+
+def fix(ident, lat, lon, ss, via):
+    return {"ident": ident, "pos_lat": str(lat), "pos_long": str(lon), "is_sid_star": ss, "via_airway": via}
+
+
+def test_sids_and_stars():
+    ofp = {"origin": {"icao_code": "EGLL", "pos_lat": "51.47", "pos_long": "-0.46"},
+           "destination": {"icao_code": "LFPG", "pos_lat": "49.0", "pos_long": "2.55"},
+           "navlog": {"fix": [fix("D145", 51.4, -0.4, "1", "DET2J"), fix("DET", 51.3, 0.6, "1", "DET2J"),
+                              fix("LYD", 51.0, 0.9, "0", "L6"), fix("BOGNA", 49.6, 1.8, "1", "BOGN6E"),
+                              fix("LFPG", 49.0, 2.55, "1", "BOGN6E")]}}
+    p = parse_ofp(ofp)["procedures"]
+    assert [x["kind"] for x in p] == ["sid", "star"]
+    assert p[0]["name"] == "DET2J" and [x[0] for x in p[0]["points"]] == ["EGLL", "D145", "DET", "LYD"]
+    assert p[1]["name"] == "BOGN6E" and [x[0] for x in p[1]["points"]] == ["LYD", "BOGNA", "LFPG"]
+    assert parse_ofp({**ofp, "navlog": {"fix": [fix("LYD", 51, .9, "0", "L6")]}})["procedures"] == []
+
+
+def test_seeded_from_past_flights():
+    lb = Logbook(":memory:")
+    for dest, mins in (("EGLL", 60.0), ("LFPG", 45.0)):
+        lb.add_flight({"created_at": "2026-11-01T10:00:00", "origin": "EGJJ", "destination": dest, "aircraft": "A320",
+                       "times": {"block_min": mins, "air_min": mins - 10}, "distance": {"flown_nm": 200.0},
+                       "fuel": {"block_lb": 1}, "score": {"total": 80, "grade": "B"},
+                       "flight": {"registration": "G-EZAB", "aircraft": "A320"}})
+    h = Hangar(lb)
+    [a] = h.list()
+    assert a["registration"] == "G-EZAB" and a["flights"] == 2 and a["minutes"] == 105 and a["location"] == "LFPG"
+    h.delete(a["id"])
+    assert Hangar(lb).list() == []                   # seeded once only: deleting stays deleted

@@ -81,6 +81,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     app = AppContext(HOME, updater, settings, detector=detector, runways_path=runways_path,
                      publish=hub.publish)
     engine.annotate = app.annotate
+    app.hangar = engine.hangar
     from .networks import Networks
     engine.networks = Networks(HOME)
     from .ground import Ground

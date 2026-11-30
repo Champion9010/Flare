@@ -84,6 +84,9 @@ class Engine:
         self.metars = None              # live METAR cache for the EFB         # Flare leaderboard (uploads flights, fetches rankings), set by the app            # Flare live traffic (other Flare pilots), set by the app
         self.last_sample_wall = 0.0     # wall-clock time of the newest sample
         self.annotate = None            # optional callback that enriches reports (e.g. SimBrief flight)
+        from .hangar import Hangar
+        self.hangar = Hangar(logbook)   # the pilot's aircraft: location, hours and flights
+        self.paused = False             # "Pause tracking": samples still reach the map, nothing is logged
         self._thread = threading.Thread(target=self._run, daemon=True, name="flare-engine")
 
     @property
@@ -111,6 +114,9 @@ class Engine:
                 for s in self.source:
                     self.last_sample = s
                     self.last_sample_wall = time.time()
+                    if self.paused:
+                        self.live.feed(s)
+                        continue
                     for ev, rep in self.detector.feed(s):
                         self._on_event(ev, rep)
                     for fl in self.flights.feed(s):
@@ -148,6 +154,12 @@ class Engine:
         except Exception:
             log.exception("Couldn't save flight")
             return
+        try:
+            ac = self.hangar.credit(rep)
+            if ac:
+                log.info("Flight credited to %s, now at %s", ac["registration"], ac["location"] or "?")
+        except Exception:
+            log.exception("Hangar update failed")
         self.hub.publish("flight", {k: v for k, v in rep.items() if k != "track"})
         if self.leaderboard is not None:
             self.leaderboard.kick()
@@ -396,7 +408,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                                    "state": engine.detector.state,
                                    "trail": engine.live.snapshot(float(since) if since else None),
                                    "plan": (app.flight or {}).get("route_points") if app else None,
-                                   "diversion": app.diversion if app else None})
+                                   "procedures": (app.flight or {}).get("procedures") if app else None,
+                                   "diversion": app.diversion if app else None, "paused": engine.paused})
             if path == "/api/routes":
                 from .efb import airport_position
                 rows = logbook.query_all("""SELECT origin, destination, COUNT(*) AS n FROM flights
@@ -502,6 +515,13 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 data = make_backup(Path(logbook.path).parent, Path(logbook.path))
                 name = f"flare-backup-{time.strftime('%Y%m%d-%H%M')}.zip"
                 return self._send(200, data, "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
+            if path == "/api/hangar":
+                active = (app.flight or {}) if app else {}
+                return self._json({"aircraft": engine.hangar.list(), "active_id": active.get("hangar_id"),
+                                   "active_reg": active.get("registration") or "", "paused": engine.paused})
+            if path.startswith("/api/hangar/") and path.rsplit("/", 1)[1].isdigit():
+                a = engine.hangar.detail(int(path.rsplit("/", 1)[1]))
+                return self._json(a) if a else self._json({"error": "not found"}, 404)
             if path == "/api/flights":
                 return self._json(logbook.list_flights())
             if path == "/api/flights/stats":
@@ -610,6 +630,20 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     return self._json({"error": "bad json"}, 400)
                 spy = engine.networks.vatspy() if engine.networks is not None else None
                 return self._json(app.set_manual_flight(data, engine.detector.runways, spy))
+            if path == "/api/hangar":
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                return self._json(engine.hangar.save(data))
+            if path == "/api/tracking":
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                engine.paused = bool(data.get("paused"))
+                log.info("Tracking %s", "paused" if engine.paused else "resumed")
+                return self._json({"ok": True, "paused": engine.paused})
             if path == "/api/efb/sync_time":
                 return self._json(engine.sim_command("sync_time"))
             if path.startswith("/api/saves/"):
@@ -769,6 +803,9 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json({"deleted": ok}, 200 if ok else 404)
             if self.path.startswith("/api/departures/") and tail.isdigit():
                 ok = logbook.delete_departure(int(tail))
+                return self._json({"deleted": ok}, 200 if ok else 404)
+            if self.path.startswith("/api/hangar/") and tail.isdigit():
+                ok = engine.hangar.delete(int(tail))
                 return self._json({"deleted": ok}, 200 if ok else 404)
             self._json({"error": "not found"}, 404)
 

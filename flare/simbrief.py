@@ -75,6 +75,7 @@ def parse_ofp(ofp: dict) -> dict:
         "distance_nm": _num(_s(ofp, "general", "route_distance")) or _num(_s(ofp, "general", "air_distance")),
         "ete_min": round(ete / 60) if ete else None,
         "route_points": _route_points(ofp),
+        "procedures": _procedures(ofp),
         # EFB details
         "alternate_name": _s(ofp, "alternate", "name"),
         "sched_out": _num(_s(ofp, "times", "sched_out")), "sched_in": _num(_s(ofp, "times", "sched_in")),
@@ -127,6 +128,65 @@ def _route_points(ofp: dict) -> list:
             add(f.get("ident"), f.get("pos_lat"), f.get("pos_long"))
     add(d.get("icao_code"), d.get("pos_lat"), d.get("pos_long"))
     return pts
+
+
+def _procedures(ofp: dict) -> list:
+    """SID and STAR legs from the navlog: [{kind: "sid"|"star", name, points: [[ident, lat, lon], ...]}].
+
+    SimBrief flags procedure fixes with is_sid_star=1 and names the procedure in via_airway.
+    The SID is the run of flagged fixes at the start of the route, the STAR the run at the end;
+    the airports are added so the lines join the runway ends on the map.
+    """
+    navlog = ofp.get("navlog")
+    fixes = navlog.get("fix") if isinstance(navlog, dict) else navlog if isinstance(navlog, list) else []
+    if isinstance(fixes, dict):
+        fixes = [fixes]
+    if not isinstance(fixes, list):
+        return []
+    fixes = [f for f in fixes[:400] if isinstance(f, dict) and _num(f.get("pos_lat")) is not None
+             and _num(f.get("pos_long")) is not None]
+    flagged = [str(f.get("is_sid_star") or "0") == "1" for f in fixes]
+    if not any(flagged):
+        return []
+
+    def apt(key):
+        a = ofp.get(key) if isinstance(ofp.get(key), dict) else {}
+        la, lo = _num(a.get("pos_lat")), _num(a.get("pos_long"))
+        return [a.get("icao_code") or "", la, lo] if la is not None and lo is not None else None
+
+    def pt(f):
+        return [str(f.get("ident") or ""), _num(f.get("pos_lat")), _num(f.get("pos_long"))]
+
+    def name(run):
+        names = [str(f.get("via_airway") or "").strip() for f in run]
+        return next((n for n in names if n and n.upper() not in ("DCT", "DIRECT")), "")
+
+    out = []
+    head = 0
+    while head < len(fixes) and flagged[head]:
+        head += 1
+    tail = len(fixes)
+    while tail > head and flagged[tail - 1]:
+        tail -= 1
+    if head:
+        run = fixes[:head]
+        pts = [pt(f) for f in run]
+        o = apt("origin")
+        if o:
+            pts.insert(0, o)
+        if head < len(fixes):               # join the SID to the first en-route fix
+            pts.append(pt(fixes[head]))
+        out.append({"kind": "sid", "name": name(run), "points": pts})
+    if tail < len(fixes) and tail >= head:
+        run = fixes[tail:]
+        pts = [pt(f) for f in run]
+        if tail > 0:
+            pts.insert(0, pt(fixes[tail - 1]))
+        d = apt("destination")
+        if d and pts[-1][0] != d[0]:
+            pts.append(d)
+        out.append({"kind": "star", "name": name(run), "points": pts})
+    return out
 
 
 def fetch_latest(username: str, timeout: float = 20, raw_path=None) -> dict:
@@ -194,7 +254,7 @@ def flight_context(flight: Optional[dict], rep: dict) -> Optional[dict]:
         return None
     ctx = {k: flight.get(k) for k in ("flight", "callsign", "origin", "destination", "alternate", "aircraft",
                                        "registration", "units", "id", "plan_burn", "block_min", "distance_nm",
-                                       "route_points")}
+                                       "route_points", "procedures", "hangar_id")}
     ctx["route_matches"] = (rep.get("origin") == flight.get("origin") or rep.get("origin") is None) and \
         rep.get("destination") == flight.get("destination")
     kg = (flight.get("units") or "kgs").lower().startswith("kg")

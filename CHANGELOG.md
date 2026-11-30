@@ -2,6 +2,22 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.23.0] - 2026-11-30
+
+### Added
+- **Hangar.** A new Hangar page keeps your aircraft: registration, type, airline or livery, home base, a photo link and notes. Each one shows where it's parked now, its flight hours, flights and distance, and its recent flights. When a flight is logged, its aircraft moves to the arrival airport and gains the block time. Flights with a registration in the plan park a new aircraft in the hangar automatically, and the hangar is filled from your past flights the first time you open this version.
+- **Pick your aircraft when you plan.** "Plan it here" on the map now starts with an aircraft picker: search your hangar, choose one (its type and registration fill in, and it departs from where you left it), or create a new one. "Fly this aircraft" in the hangar does the same.
+- **SIDs and STARs on the map.** Your plan's departure and arrival procedures from SimBrief are drawn in their own colours and named on the map, and shown on the flight card. Toggle them with "SIDs & STARs" in Layers.
+- **Flight options menu.** The ⋯ button on the flight card has the flight's actions in one place: report a diversion, edit the route, copy the flight plan, cancel or end the flight, pause tracking, turn autosave on or off, load or save a flight, sync the sim to real time, and settings.
+- **Pause tracking.** While paused, your aircraft still shows on the map but nothing is logged.
+
+### Changed
+- **Flare opens on the map.** The map is where you plan, start and follow a flight, so it's now the first page.
+- **New navigation.** Pages are down the left side (along the bottom on narrow screens): Map, Hangar, Logbook (the old Home), EFB, Events, Stats, Badges and Ranks, with Saves, Notes, Settings and Theme below. The top bar keeps your status and live readouts.
+
+### Fixed
+- Typing in the "Plan it here" form on the map no longer gets wiped every few seconds.
+
 ## [0.22.1] - 2026-11-30
 
 ### Added
