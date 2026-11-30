@@ -80,3 +80,17 @@ def test_seeded_from_past_flights():
     assert a["registration"] == "G-EZAB" and a["flights"] == 2 and a["minutes"] == 105 and a["location"] == "LFPG"
     h.delete(a["id"])
     assert Hangar(lb).list() == []                   # seeded once only: deleting stays deleted
+
+
+def test_planned_flight_parks_new_aircraft(tmp_path):
+    from flare.app import AppContext, Settings
+    from flare.updater import Updater
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
+    app.hangar = Hangar(Logbook(":memory:"))
+    f = app.set_manual_flight({"origin": "EGLL", "destination": "LFPG", "aircraft": "A319", "registration": "g-eupj"})["flight"]
+    [a] = app.hangar.list()
+    assert a["registration"] == "G-EUPJ" and a["type"] == "A319" and a["location"] == "EGLL" and f["hangar_id"] == a["id"]
+    # planning again in the same aircraft reuses it, and a flight without a registration adds nothing
+    assert app.set_manual_flight({"origin": "LFPG", "destination": "EGLL", "registration": "G-EUPJ"})["flight"]["hangar_id"] == a["id"]
+    assert app.set_manual_flight({"origin": "EGLL", "destination": "EGJJ"})["flight"]["hangar_id"] is None
+    assert len(app.hangar.list()) == 1
