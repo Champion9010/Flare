@@ -119,3 +119,24 @@ def test_stand_lookup_and_phase_text(tmp_path):
     assert phase_text(replace(s, on_ground=True, gs_kt=0)) == "At the gate"
     assert phase_text(replace(s, on_ground=False, alt_ft=36000, vs_fpm=0, gs_kt=460)) == "Cruising · FL360 · 460 kt"
     assert phase_text(replace(s, on_ground=True, gs_kt=0), {"at": time.time(), "fpm": -120, "grade": "A"}) == "Landed -120 fpm · A"
+
+
+def test_discord_activity_idle_and_flying():
+    import time as _t
+    from dataclasses import replace as _r
+    from types import SimpleNamespace
+    from flare.discord import DiscordPresence
+    from flare.models import Sample
+    s = Sample(t=1, lat=49.2, lon=-2.2, alt_ft=300, agl_ft=0, on_ground=True, vs_fpm=0, ias_kt=0, gs_kt=0, pitch_deg=0,
+               bank_deg=0, heading_deg=0, track_deg=0, g_force=1, wind_dir_deg=0, wind_kt=0, aircraft="Airbus A319")
+    eng = SimpleNamespace(last_sample=None, last_sample_wall=0, last_report=None)
+    plan = {}
+    d = DiscordPresence({}, eng, flight=lambda: plan)
+    assert d.activity()["details"] == "Idle" and d.activity()["state"] == "Between flights"   # no sim
+    eng.last_sample, eng.last_sample_wall = s, _t.time()
+    assert d.activity()["state"] == "Parked at the gate"
+    plan.update({"callsign": "BAW123", "origin": "EGJB", "destination": "EGLL", "aircraft": "A319"})
+    a = d.activity()
+    assert a["details"] == "BAW123 · EGJB → EGLL" and a["state"] == "At the gate" and a["assets"]["large_text"] == "A319 · Flare"
+    eng.last_sample = _r(s, on_ground=False, alt_ft=24000, agl_ft=23700, gs_kt=420)
+    assert d.activity()["state"].startswith("Cruising · FL240")

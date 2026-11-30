@@ -50,6 +50,7 @@ class DiscordPresence:
         self.pipe = None
         self.started = int(time.time())
         self.last_landing: Optional[dict] = None
+        self.flying_since: Optional[int] = None   # the elapsed-time clock restarts with each flight
         self.connected = False
 
     # ------------------------------------------------------------------ IPC
@@ -88,22 +89,33 @@ class DiscordPresence:
 
     # ------------------------------------------------------------------ activity
     def activity(self) -> Optional[dict]:
+        """What Discord shows under "Playing Flare": your flight while you fly, a resting status otherwise."""
+        assets = {"large_image": "flare", "large_text": "Flare: landing analysis & flight tracking"}
         s = self.engine.last_sample
-        if s is None or time.time() - getattr(self.engine, "last_sample_wall", 0) > 30:
-            return None
         plan = self.flight() or {}
+        sim_on = s is not None and time.time() - getattr(self.engine, "last_sample_wall", 0) <= 30
         rep = getattr(self.engine, "last_report", None) or {}
         if rep.get("kind") == "final" and rep.get("type") != "departure" and rep.get("vs_fpm") is not None:
             tid = rep.get("id")
             if not self.last_landing or self.last_landing.get("id") != tid:
                 self.last_landing = {"id": tid, "fpm": rep.get("vs_fpm"), "grade": (rep.get("score") or {}).get("grade", ""),
                                      "at": time.time()}
-        route = f"{plan.get('origin')} → {plan.get('destination')}" if plan.get("origin") else ""
+        recent_landing = self.last_landing and time.time() - self.last_landing.get("at", 0) < 600
+        parked = sim_on and s.on_ground and s.gs_kt < 3 and s.engines_running is not True
+        if not sim_on or (parked and not plan and not recent_landing):
+            self.flying_since = None
+            return {"details": "Idle", "state": "Parked at the gate" if sim_on else "Between flights",
+                    "timestamps": {"start": self.started}, "assets": assets}
+        if self.flying_since is None:
+            self.flying_since = int(time.time())
+        call = plan.get("callsign") or plan.get("flight") or ""
+        route = f"{plan.get('origin')} → {plan.get('destination')}" if plan.get("origin") and plan.get("destination") else ""
         craft = plan.get("aircraft") or (s.aircraft or "")[:40]
-        details = " · ".join(x for x in (route, craft) if x) or "Flying"
+        details = " · ".join(x for x in (call, route) if x) or (f"Flying the {craft}" if craft else "Free flight")
+        if craft and (call or route):
+            assets["large_text"] = f"{craft} · Flare"
         return {"details": details[:120], "state": phase_text(s, self.last_landing)[:120],
-                "timestamps": {"start": self.started},
-                "assets": {"large_image": "flare", "large_text": "Flare — landing analysis & flight tracking"}}
+                "timestamps": {"start": self.flying_since}, "assets": assets}
 
     def update(self, cid: str) -> None:
         act = self.activity() if self.settings.get("discord") else None

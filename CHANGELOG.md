@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.26.0] - 2026-11-30
+
+### Changed
+- **Discord status while Flare is open.** Discord now shows "Playing Flare" the whole time Flare is running: "Idle · Between flights" when the simulator isn't running, "Idle · Parked at the gate" when you're sitting in the sim with no flight, and your flight while you fly: callsign and route (e.g. BAW123 · EGJB → EGLL), the phase of flight (taxiing, climbing, cruising at FL240, on approach, landed with your rate and grade) and an elapsed-time clock that restarts with each flight. Hover the logo to see your aircraft.
+
 ## [0.25.1] - 2026-11-30
 
 ### Added
