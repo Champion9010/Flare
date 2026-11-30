@@ -1,0 +1,12 @@
+// Flare — shared helpers used by every page. Classic script: shares globals with the other files in js/.
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = (v, d = 0) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toFixed(d);
+const signed = (v, d = 0) => v === null || v === undefined ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(d);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function vsColor(vs) {
+  const a = Math.abs(vs);
+  return a <= 200 ? css("--good") : a <= 300 ? css("--mid") : a <= 450 ? css("--ok") : a <= 600 ? css("--warn") : css("--bad");
+}
+function scoreColor(s) { return s >= 88 ? css("--good") : s >= 65 ? css("--ok") : css("--bad"); }

@@ -1,0 +1,476 @@
+// Flare — VATSIM/IVAO traffic, events, ATC. Classic script: shares globals with the other files in js/.
+// ---- VATSIM events
+const EV = { when: "today", data: null, at: 0 };
+function evDur(ms) { const m = ms / 60000; return m >= 2880 ? `${Math.round(m / 1440)} ${t("days")}` : fmtMin(m); }
+function evWhen(e, now = Date.now()) {
+  const s = Date.parse(e.start), en = Date.parse(e.end);
+  if (now >= s && now < en) return { live: true, text: `${t("Live now")} · ${t("ends in")} ${evDur(en - now)}` };
+  return { live: false, text: `${t("Starts in")} ${evDur(s - now)}` };
+}
+async function renderEvents() {
+  document.querySelectorAll("#ev-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.when === EV.when));
+  if (!EV.data || Date.now() - EV.at > 300000) {
+    $("ev-list").innerHTML = `<div class="ev-empty">${t("Loading…")}</div>`;
+    try { EV.data = await (await fetch("/api/events")).json(); EV.at = Date.now(); }
+    catch (e) { EV.data = { events: [], error: "Couldn't load VATSIM events" }; }
+  }
+  const now = Date.now(), q = $("ev-q").value.trim().toUpperCase();
+  const f = (appInfo || {}).flight, mine = new Set([f && f.origin, f && f.destination].filter(Boolean));
+  const horizon = { now: 0, today: 864e5, week: 7 * 864e5, all: Infinity }[EV.when];
+  const list = (EV.data.events || []).filter((e) => {
+    const s = Date.parse(e.start), en = Date.parse(e.end);
+    if (en <= now) return false;
+    if (EV.when === "now" ? s > now : s - now > horizon) return false;
+    return !q || (e.name + " " + e.organiser + " " + e.airports.join(" ") + " " + e.routes.map((r) => r.dep + " " + r.arr).join(" ")).toUpperCase().includes(q);
+  });
+  if (!list.length) {
+    $("ev-list").innerHTML = `<div class="ev-empty">${esc(t(EV.data.error || (EV.when === "now" ? "No events are live right now." : "No events found.")))}</div>`;
+    return;
+  }
+  const fmt = (d) => new Date(d).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtT = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const zulu = (d) => new Date(d).toISOString().slice(11, 16) + "z";
+  $("ev-list").innerHTML = list.map((e, i) => {
+    const w = evWhen(e, now), isMine = e.airports.some((a) => mine.has(a)) || e.routes.some((r) => mine.has(r.dep) || mine.has(r.arr));
+    return `<div class="ev-card ${isMine ? "mine" : ""}">
+      <div class="ev-banner ${e.banner ? "" : "none"}" ${e.banner ? `style="background-image:url('${esc(e.banner)}')"` : ""}><span class="ev-when ${w.live ? "live" : ""}">${esc(w.text)}</span></div>
+      <div class="ev-body">
+        <h3>${esc(e.name)}</h3>
+        <div class="ev-time">${fmt(e.start)} – ${fmtT(e.end)} · ${zulu(e.start)}–${zulu(e.end)}${e.organiser ? " · " + esc(e.organiser) : ""}${isMine ? ` · <b style="color:var(--brand)">${t("On your route")}</b>` : ""}</div>
+        ${e.summary ? `<div class="ev-sum">${esc(e.summary)}</div>` : ""}
+        ${e.airports.length ? `<div class="ev-chips">${e.airports.map((a) => `<button class="ev-chip" data-apt="${esc(a)}" title="${t("Show on the map")}">${esc(a)}</button>`).join("")}</div>` : ""}
+        ${e.routes.map((r, j) => `<div class="ev-route"><b>${esc(r.dep || "?")} → ${esc(r.arr || "?")}</b><span class="r">${esc(r.route)}</span>
+          <button class="btn" data-ev="${i}" data-rt="${j}">${t("Fly this")}</button></div>`).join("")}
+        <div class="ev-actions">${e.link ? `<button class="btn" data-link="${esc(e.link)}">${t("Event details")}</button>` : ""}
+          ${!e.routes.length && e.airports.length ? `<button class="btn" data-ev="${i}" data-rt="-1">${t("Fly to this event")}</button>` : ""}</div>
+      </div></div>`;
+  }).join("");
+  $("ev-list").querySelectorAll("[data-link]").forEach((b) => b.onclick = () => openUrl(b.dataset.link));
+  $("ev-list").querySelectorAll("[data-apt]").forEach((b) => b.onclick = () => showAirportOnMap(b.dataset.apt));
+  $("ev-list").querySelectorAll("[data-ev]").forEach((b) => b.onclick = () => {
+    const e = list[Number(b.dataset.ev)], rt = e.routes[Number(b.dataset.rt)];
+    FC.prefill = rt ? { origin: rt.dep, destination: rt.arr, route: rt.route, net: "vatsim" } : { destination: e.airports[0], net: "vatsim" };
+    FC.mode = "plan"; MAP.flight = null; showView("map"); renderFlightCard(true);
+  });
+}
+document.querySelectorAll("#ev-tabs button").forEach((b) => b.onclick = () => { EV.when = b.dataset.when; renderEvents(); });
+$("ev-q").oninput = () => renderEvents();
+async function showAirportOnMap(icao) {
+  MAP.flight = null; showView("map");
+  try {
+    const d = await (await fetch(`/api/airport/${encodeURIComponent(icao)}`)).json();
+    if (d && d.lat != null && MAP.map) { $("ml-follow").checked = false; MAP.map.setView([d.lat, d.lon], 10); }
+  } catch (e) {}
+}
+
+// weather radar: RainViewer's free composite of national radars, refreshed every 10 minutes
+async function radarLayer() {
+  clearTimeout(MAP.radarTimer);
+  if (MAP.radar) { MAP.map.removeLayer(MAP.radar); MAP.radar = null; }
+  if (!$("ml-radar").checked) return;
+  try {
+    const d = await (await fetch("https://api.rainviewer.com/public/weather-maps.json")).json();
+    const f = (d.radar && d.radar.past || []).slice(-1)[0];
+    if (!f) return;
+    MAP.radar = L.tileLayer(`${d.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: .6, maxNativeZoom: 7, maxZoom: 20, zIndex: 250,
+      attribution: '<a href="https://www.rainviewer.com/api.html" target="_blank">RainViewer</a>' }).addTo(MAP.map);
+  } catch (e) { /* offline: no radar */ }
+  MAP.radarTimer = setTimeout(radarLayer, 600000);
+}
+// your flown routes: the more often you've flown a pair, the brighter the line
+async function drawMyRoutes() {
+  MAP.routes.clearLayers();
+  if (!$("ml-routes").checked) return;
+  let d;
+  try { d = await (await fetch("/api/routes")).json(); } catch (e) { return; }
+  const max = Math.max(1, ...d.routes.map((r) => r.n));
+  for (const r of d.routes) {
+    L.polyline(gcPoints(r.a, r.b), { color: "#ff7a00", weight: 1.5 + 2.5 * r.n / max, opacity: .25 + .7 * r.n / max })
+      .bindTooltip(`${esc(r.from)} ⇄ ${esc(r.to)} · ${r.n} ${t(r.n === 1 ? "flight" : "flights")}`, { sticky: true }).addTo(MAP.routes);
+  }
+}
+function gcPoints(a, b, n = 32) {                      // great-circle arc between two airports
+  const R = Math.PI / 180, [la1, lo1, la2, lo2] = [a[0] * R, a[1] * R, b[0] * R, b[1] * R];
+  const d = 2 * Math.asin(Math.sqrt(Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin((lo2 - lo1) / 2) ** 2));
+  if (d < 1e-6) return [a, b];
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(la1) * Math.cos(lo1) + B * Math.cos(la2) * Math.cos(lo2);
+    const y = A * Math.cos(la1) * Math.sin(lo1) + B * Math.cos(la2) * Math.sin(lo2);
+    const z = A * Math.sin(la1) + B * Math.sin(la2);
+    out.push([Math.atan2(z, Math.sqrt(x * x + y * y)) / R, Math.atan2(y, x) / R]);
+  }
+  return out;
+}
+function fitMapHeight() {
+  document.documentElement.style.setProperty("--hdr", document.querySelector("header").offsetHeight + "px");
+}
+window.addEventListener("resize", () => { if (MAP.map && document.body.classList.contains("view-map")) { fitMapHeight(); MAP.map.invalidateSize(); } });
+function fitMinZoom() {
+  const w = MAP.map.getSize().x;
+  MAP.map.setMinZoom(Math.max(1, Math.ceil(Math.log2(Math.max(w, 256) / 256) * 2) / 2));
+}
+// ---- airport ground layout (OpenStreetMap): taxiways, aprons, terminals, stands and gates
+const GROUND_MIN_ZOOM = 14;
+function tileXY(lat, lon, z) {
+  const n = 2 ** z, r = lat * Math.PI / 180;
+  return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)];
+}
+async function drawGround() {
+  if (!MAP.map) return;
+  const z = MAP.map.getZoom();
+  if (!$("ml-ground").checked || z < GROUND_MIN_ZOOM) { MAP.ground.clearLayers(); MAP.groundShown = null; return; }
+  const b = MAP.map.getBounds();
+  const [x0, y0] = tileXY(b.getNorth(), b.getWest(), 12), [x1, y1] = tileXY(b.getSouth(), b.getEast(), 12);
+  const keys = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) keys.push(`${x}/${y}`);
+  if (keys.length > 9) return;
+  await Promise.all(keys.filter((k) => !MAP.groundTiles[k]).map(async (k) => {
+    try { MAP.groundTiles[k] = await (await fetch(`/api/ground/${k}`)).json(); } catch (e) { MAP.groundTiles[k] = { error: "offline" }; }
+    if (MAP.groundTiles[k].error) setTimeout(() => { delete MAP.groundTiles[k]; }, 120000);
+  }));
+  const shown = keys.join(",") + "|" + (z >= 16) + "|" + isDark();
+  if (MAP.groundShown === shown) return;
+  MAP.groundShown = shown;
+  MAP.ground.clearLayers();
+  const dark = isDark(), labels = z >= 16;
+  const c = dark ? { apron: "#3f3f46", term: "#52525b", twy: "#d4a017", rwy: "#27272a", stand: "#ff7a00", gate: "#a1a1aa" }
+                 : { apron: "#d4d4d8", term: "#a1a1aa", twy: "#ca8a04", rwy: "#52525b", stand: "#ea580c", gate: "#52525b" };
+  for (const k of keys) {
+    const d = MAP.groundTiles[k];
+    if (!d || d.error || d.empty) continue;
+    for (const g of d.aprons || []) L.polygon(g, { stroke: false, fillColor: c.apron, fillOpacity: .55, interactive: false }).addTo(MAP.ground);
+    for (const g of d.terminals || []) L.polygon(g, { color: c.term, weight: 1, fillColor: c.term, fillOpacity: .8, interactive: false }).addTo(MAP.ground);
+    for (const [ref, g] of d.runways || []) L.polyline(g, { color: c.rwy, weight: Math.min(26, 2 ** (z - 13) * 1.4), opacity: .9, interactive: false }).addTo(MAP.ground);
+    for (const [ref, g] of d.taxiways || []) {
+      const line = L.polyline(g, { color: c.twy, weight: z >= 16 ? 2.5 : 1.5, opacity: .9 }).addTo(MAP.ground);
+      if (ref) {
+        line.bindTooltip(esc(ref), { sticky: true, className: "gnd-label" });
+        if (labels && g.length) L.marker(g[Math.floor(g.length / 2)], { icon: L.divIcon({ className: "", html: "" }), interactive: false })
+          .bindTooltip(esc(ref), { permanent: true, direction: "center", className: "gnd-label twy" }).addTo(MAP.ground);
+      }
+    }
+    for (const [ref, la, lo] of d.stands || []) {
+      const m = L.circleMarker([la, lo], { radius: z >= 17 ? 4 : 2.5, color: c.stand, weight: 1, fillColor: c.stand, fillOpacity: .9 }).addTo(MAP.ground);
+      if (ref) m.bindTooltip(esc(ref), labels ? { permanent: true, direction: "right", offset: [4, 0], className: "gnd-label stand" } : { className: "gnd-label" });
+    }
+    for (const [ref, la, lo] of d.gates || []) {
+      const m = L.circleMarker([la, lo], { radius: 3, color: c.gate, weight: 1.5, fillOpacity: 0 }).addTo(MAP.ground);
+      if (ref) m.bindTooltip(`${t("Gate")} ${esc(ref)}`, labels ? { permanent: true, direction: "left", offset: [-4, 0], className: "gnd-label" } : { className: "gnd-label" });
+    }
+  }
+}
+// ---- controller details: click a sector or an airport badge
+const FACILITY = { DEL: "Delivery", GND: "Ground", TWR: "Tower", APP: "Approach", CTR: "Centre", FSS: "Flight service", ATIS: "ATIS" };
+function onlineFor(since) {
+  const t0 = since ? Date.parse(since) : NaN;
+  if (isNaN(t0)) return "—";
+  const m = Math.max(0, Math.floor((Date.now() - t0) / 60000));
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+function selectAtc(key, layer, base, owners, net, refresh) {
+  clearAtcSel(refresh);
+  MAP.atcSel = { key, layer, base };
+  if (layer) {
+    layer.setStyle({ weight: 3, fillOpacity: .28, color: base.color === "#22c55e" ? "#4ade80" : "#ffb15c" });
+    layer.bringToFront();
+  }
+  const netName = { vatsim: "VATSIM", ivao: "IVAO" }[net] || net;
+  $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>` + owners.map((a) => `
+    <div class="atc-one">
+      <div class="atc-cs">${esc(a.callsign)}</div>
+      <div class="atc-who">${a.controller ? esc(a.controller) + " • " : ""}${netName}</div>
+      <div class="atc-stats">
+        <div><b>${t(FACILITY[a.kind] || a.kind)}</b><small>${t("Facility type")}</small></div>
+        <div><b>${esc(a.freq || "—")}</b><small>${t("Frequency")}</small></div>
+        <div><b>${onlineFor(a.since)}</b><small>${t("Time online")}</small></div>
+      </div>
+      ${a.name || (a.info || []).length ? `<div class="atc-info">${a.name ? `<b>${esc(a.name)}</b><br>` : ""}${(a.info || []).map(esc).join("<br>")}</div>` : ""}
+    </div>`).join("");
+  $("atc-card").style.display = "block";
+  $("atc-card").querySelector(".atc-x").onclick = () => clearAtcSel();
+}
+function clearAtcSel(keepCard) {
+  if (MAP.selTrail && !keepCard) { MAP.selTrail.clearLayers(); MAP.selWho = null; }
+  if (MAP.atcSel && MAP.atcSel.layer) { try { MAP.atcSel.layer.setStyle(MAP.atcSel.base); } catch (e) {} }
+  MAP.atcSel = null;
+  if (!keepCard) $("atc-card").style.display = "none";
+}
+// ---- online networks
+// network traffic colours; Flare pilots orange, friends green
+const NET_COLORS = { flare: "#ff7a00", vatsim: null, ivao: "#38bdf8" };
+const FRIEND_COLOR = "#22c55e";
+const NET_NAMES = { flare: "Flare", vatsim: "VATSIM", ivao: "IVAO" };
+const SIM_NAMES = { msfs: "MSFS", xplane: "X-Plane" };
+const ATC_COLORS = { DEL: "#71717a", GND: "#16a34a", TWR: "#dc2626", APP: "#d97706", ATIS: "#52525b" };
+function netColor(net) { return NET_COLORS[net] || (isDark() ? "#e4e4e7" : "#3f3f46"); }
+function paintNetDots() { document.querySelectorAll("[data-dot]").forEach((d) => d.style.background = netColor(d.dataset.dot)); }
+function friendSet() {
+  return new Set((((appInfo && appInfo.settings) || {}).friends || "").split(/[^0-9]+/).filter(Boolean));
+}
+function pilotId(p) { return String(p.cid || p.fid || ""); }
+async function setFriend(id, on) {
+  const f = friendSet();
+  if (on) f.add(String(id)); else f.delete(String(id));
+  renderApp(await post("/api/settings", { friends: [...f].join(",") }));
+  pollNetworks(true);
+}
+
+// All traffic is drawn on one canvas: thousands of aircraft stay smooth while panning and zooming.
+const PLANE_PATH = new Path2D("M12 1.5c.8 0 1.3.9 1.3 2v5.6l8.2 4.6v2l-8.2-2.4v4.9l2.3 1.7V21L12 20l-3.6 1v-1.6l2.3-1.7v-4.9l-8.2 2.4v-2l8.2-4.6V3.5c0-1.1.5-2 1.3-2z");
+let TrafficLayer = null;          // built once Leaflet has loaded
+function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.extend({
+  initialize() { this.items = []; this._pts = []; this.trails = false; },
+  onAdd(map) {
+    this._c = L.DomUtil.create("canvas", "traffic-canvas leaflet-zoom-animated");
+    map.getPanes().overlayPane.appendChild(this._c);
+    map.on("moveend resize", this._redraw, this);
+    map.on("zoomanim", this._anim, this);
+    map.on("mousemove", this._hover, this);
+    map.on("mouseout", this._hideTip, this);
+    map.on("click", this._click, this);
+    this._redraw();
+  },
+  onRemove(map) {
+    L.DomUtil.remove(this._c);
+    map.off("moveend resize", this._redraw, this); map.off("zoomanim", this._anim, this);
+    map.off("mousemove", this._hover, this); map.off("mouseout", this._hideTip, this); map.off("click", this._click, this);
+    this._hideTip();
+  },
+  setData(items) { this.items = items; this._redraw(); },
+  _anim(e) {
+    if (!this._nw) return;
+    const scale = this._map.getZoomScale(e.zoom, this._zoom);
+    L.DomUtil.setTransform(this._c, this._map._latLngToNewLayerPoint(this._nw, e.zoom, e.center), scale);
+  },
+  _redraw() {
+    const map = this._map;
+    if (!map) return;
+    const size = map.getSize(), dpr = window.devicePixelRatio || 1, c = this._c;
+    this._zoom = map.getZoom(); this._nw = map.containerPointToLatLng([0, 0]);
+    L.DomUtil.setPosition(c, map.containerPointToLayerPoint([0, 0]));
+    if (c.width !== size.x * dpr || c.height !== size.y * dpr) {
+      c.width = size.x * dpr; c.height = size.y * dpr; c.style.width = size.x + "px"; c.style.height = size.y + "px";
+    }
+    const ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size.x, size.y);
+    const z = this._zoom, sc = (z < 4 ? 13 : z < 6 ? 16 : z < 9 ? 19 : 22) / 24;
+    this._pts = [];
+    if (this.trails) {                                  // recent trails first, under the aircraft
+      ctx.lineWidth = z < 6 ? 1 : 1.6; ctx.lineJoin = "round";
+      for (const p of this.items) {
+        if (!p.trail || p.trail.length < 2) continue;
+        ctx.beginPath();
+        let on = false;
+        for (const [la, lo] of p.trail) {
+          const q = map.latLngToContainerPoint([la, lo]);
+          if (on) ctx.lineTo(q.x, q.y); else { ctx.moveTo(q.x, q.y); on = true; }
+        }
+        const q = map.latLngToContainerPoint([p.lat, p.lon]);
+        ctx.lineTo(q.x, q.y);
+        ctx.globalAlpha = p.friend || p.inParty || p.net === "flare" ? .75 : .45;
+        ctx.strokeStyle = p.color; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.lineWidth = 1.1; ctx.strokeStyle = "rgba(0,0,0,.65)";
+    for (const p of this.items) {
+      const pt = map.latLngToContainerPoint([p.lat, p.lon]);
+      if (pt.x < -16 || pt.y < -16 || pt.x > size.x + 16 || pt.y > size.y + 16) continue;
+      ctx.save();
+      ctx.translate(pt.x, pt.y); ctx.rotate((p.hdg || 0) * Math.PI / 180); ctx.scale(sc, sc); ctx.translate(-12, -12);
+      ctx.fillStyle = p.color; ctx.fill(PLANE_PATH); ctx.stroke(PLANE_PATH);
+      ctx.restore();
+      this._pts.push([pt.x, pt.y, p]);
+    }
+  },
+  find(cp) {
+    let best = null, bd = 12 * 12;
+    for (const [x, y, p] of this._pts) { const d = (x - cp.x) ** 2 + (y - cp.y) ** 2; if (d <= bd) { bd = d; best = p; } }
+    return best;
+  },
+  _hideTip() { if (this._tip && this._map) this._map.removeLayer(this._tip); this._tip = null; hoverTrail(null); },
+  _hover(e) {
+    const p = this.find(e.containerPoint);
+    this._map.getContainer().style.cursor = p ? "pointer" : "";
+    hoverTrail(p);
+    if (!p) return this._hideTip();
+    if (!this._tip) this._tip = L.tooltip({ direction: "top", offset: [0, -10] });
+    this._tip.setLatLng([p.lat, p.lon]).setContent(pilotTip(p));
+    if (!this._map.hasLayer(this._tip)) this._tip.addTo(this._map);
+  },
+  _click(e) { const p = this.find(e.containerPoint); if (p) showPilot(p); },
+})); }
+function clickTraffic(ev) {
+  const p = MAP.traffic && MAP.traffic.find(ev.containerPoint);
+  if (p) showPilot(p);
+  return !!p;
+}
+function pilotTip(p) {
+  return `<b>${esc(p.callsign)}</b>${p.premium ? " " + premiumBadge(14) : ""} ${esc(p.type || "")}${p.friend ? " ★" : ""}<br>${Math.round(p.alt || 0).toLocaleString()} ft · ${Math.round(p.gs || 0)} kt` +
+    `${p.dep || p.arr ? `<br>${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}<br><small>${NET_NAMES[p.net] || p.net}${p.sim ? " · " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</small>`;
+}
+// full trails of other traffic, cached briefly so hovering back and forth doesn't refetch
+const TRAILS = new Map();
+const trailKey = (p) => { const who = p.net === "flare" ? p.uid : p.callsign; return who ? `${p.net}:${who}` : null; };
+async function fetchTrail(p) {
+  const k = trailKey(p), hit = TRAILS.get(k);
+  if (hit && Date.now() - hit.at < 20000) return hit.pts;
+  const who = k.slice(k.indexOf(":") + 1);
+  const d = await (await fetch(`/api/net/${p.net}/trail/${encodeURIComponent(who)}`)).json();
+  TRAILS.set(k, { at: Date.now(), pts: d.trail || [] });
+  if (TRAILS.size > 200) TRAILS.delete(TRAILS.keys().next().value);
+  return d.trail || [];
+}
+function drawNetTrail(group, p, trail, weight = 3.5, opacity = .95) {
+  group.clearLayers();
+  const pts = trail.concat([[p.lat, p.lon, p.alt]]);
+  for (let i = 1; i < pts.length; i++) {
+    L.polyline([[pts[i - 1][0], pts[i - 1][1]], [pts[i][0], pts[i][1]]], { color: altColor(pts[i][2]), weight, opacity, interactive: false })
+      .addTo(group);
+  }
+}
+async function showSelectedTrail(p) {
+  MAP.selTrail.clearLayers();
+  const k = trailKey(p);
+  if (!k) return;
+  MAP.selWho = k;
+  let trail;
+  try { trail = await fetchTrail(p); } catch (e) { return; }
+  if (MAP.selWho !== k) return;                         // another aircraft was clicked meanwhile
+  drawNetTrail(MAP.selTrail, p, trail);
+  if (MAP.hoverWho === k) MAP.hoverTrail.clearLayers();
+}
+// hovering an aircraft previews its trail (after a short pause, so sweeping the mouse across traffic stays smooth)
+function hoverTrail(p) {
+  const k = p ? trailKey(p) : null;
+  if (k === MAP.hoverWho) return;
+  MAP.hoverWho = k;
+  clearTimeout(MAP.hoverTimer);
+  if (MAP.hoverTrail) MAP.hoverTrail.clearLayers();
+  if (!k || k === MAP.selWho) return;
+  MAP.hoverTimer = setTimeout(async () => {
+    let trail;
+    try { trail = await fetchTrail(p); } catch (e) { return; }
+    if (MAP.hoverWho === k && k !== MAP.selWho) drawNetTrail(MAP.hoverTrail, p, trail, 3, .8);
+  }, 150);
+}
+function showPilot(p) {
+  clearAtcSel(true);
+  showSelectedTrail(p);
+  const id = pilotId(p), isFriend = id && friendSet().has(id);
+  const idLabel = p.net === "flare" ? t("Flare ID") : "CID";
+  $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>
+    <div class="atc-one">
+      <div class="atc-cs" style="color:${p.color}">${esc(p.callsign)} ${p.premium ? premiumBadge(20) : ""}</div>
+      <div class="atc-who">${p.name ? esc(p.name) + " • " : ""}${NET_NAMES[p.net] || p.net}${p.sim ? " • " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</div>
+      <div class="atc-stats">
+        <div><b>${Math.round(p.alt || 0).toLocaleString()}</b><small>${t("Altitude")} ft</small></div>
+        <div><b>${Math.round(p.gs || 0)}</b><small>${t("Ground speed")} kt</small></div>
+        <div><b>${String(Math.round(p.hdg || 0)).padStart(3, "0")}°</b><small>${t("Heading")}</small></div>
+      </div>
+      <div class="atc-info">${p.type ? `<b>${esc(p.type)}</b>` : ""}${p.dep || p.arr ? ` &nbsp;${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}
+        ${id ? `<br><span style="color:#a1a1aa">${idLabel} ${esc(id)}</span>` : ""}</div>
+      ${id ? `<button class="btn friend-btn" id="friend-btn">${isFriend ? "★ " + t("Remove friend") : "☆ " + t("Add friend")}</button>` : ""}
+    </div>`;
+  $("atc-card").style.display = "block";
+  $("atc-card").querySelector(".atc-x").onclick = () => clearAtcSel();
+  if (id) $("friend-btn").onclick = async () => { await setFriend(id, !isFriend); $("atc-card").style.display = "none"; };
+}
+
+async function pollNetworks() {
+  clearTimeout(MAP.netTimer);
+  if (!MAP.map) return;
+  paintNetDots();
+  const wanted = {};
+  document.querySelectorAll("[data-net]").forEach((c) => { (wanted[c.dataset.net] = wanted[c.dataset.net] || {})[c.dataset.what] = c.checked; });
+  const nets = Object.keys(wanted).filter((n) => wanted[n].pilots || wanted[n].atc);
+  const results = await Promise.all(nets.map(async (net) => {
+    try { return [net, await (await fetch(`/api/net/${net}`)).json()]; }
+    catch (e) { return [net, { pilots: [], atc: [], error: "offline" }]; }
+  }));
+  const friends = friendSet(), traffic = [], status = [];
+  let nP = 0, nA = 0, nF = 0;
+  document.querySelectorAll("[data-cnt]").forEach((el) => el.textContent = "");
+  for (const net of Object.keys(wanted)) if (!nets.includes(net) && MAP.nets[net]) MAP.nets[net].atc.clearLayers();
+  for (const [net, d] of results) {
+    const w = wanted[net];
+    const g = MAP.nets[net] || (MAP.nets[net] = { atc: L.layerGroup().addTo(MAP.map) });
+    g.atc.clearLayers();
+    d.pilots = d.pilots || []; d.atc = d.atc || [];
+    const cnt = (what, n) => { const el = document.querySelector(`[data-cnt="${net}:${what}"]`); if (el) el.textContent = n.toLocaleString(); };
+    if (net === "flare") {
+      if (d.error) status.push(esc(t(d.error)));
+      else status.push(t(d.sharing ? "You're visible to other Flare pilots" : "You're not sharing your position"));
+    } else if (d.error) status.push(esc(t(d.error)));
+    if (w.pilots) {
+      // your own aircraft isn't in the Flare list (it's drawn as your plane), but you're one of the pilots online
+      const you = net === "flare" && d.sharing && !!MAP.me ? 1 : 0;
+      cnt("pilots", d.pilots.length + you); nP += d.pilots.length + you;
+      const cel = document.querySelector('[data-cnt="flare:pilots"]');
+      if (net === "flare" && cel) cel.title = you ? t("Including you") : "";
+      for (const p of d.pilots) {
+        const fr = friends.has(pilotId(p));
+        if (fr) nF++;
+        const inParty = net === "flare" && p.party && myParty() && p.party === myParty().code;
+        traffic.push({ ...p, net, friend: fr, inParty,
+          color: fr ? FRIEND_COLOR : inParty ? PARTY_COLOR : net === "flare" && p.premium && p.color ? p.color : netColor(net) });
+      }
+    }
+    if (w.atc) cnt("atc", d.atc.length);
+    if (w.atc) {
+      nA += d.atc.length;
+      const fill = isDark() ? "#ededef" : "#18181b";
+      for (const [fid, geom] of Object.entries(d.sectors || {})) {
+        const owners = d.atc.filter((a) => a.fir === fid);
+        const tracon = fid.startsWith("T:");
+        const base = tracon ? { color: "#22c55e", weight: 1.2, fillColor: "#22c55e", fillOpacity: .08 }
+          : { color: "#ff8a1f", weight: 1.2, fillColor: fill, fillOpacity: .06 };
+        const selKey = net + "|" + fid;
+        const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: base })
+          .bindTooltip(owners.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}${a.name ? "<br>" + esc(a.name) : ""}`).join("<br>"), { sticky: true })
+          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
+          .addTo(g.atc);
+        if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
+        const c = layer.getBounds().getCenter();
+        L.marker(c, { icon: L.divIcon({ className: "", html: "" }), interactive: false })
+          .bindTooltip(esc(owners[0].callsign), { permanent: true, direction: "center", className: "sector-label" }).addTo(g.atc);
+      }
+      const byAirport = {};
+      for (const a of d.atc) if (a.lat !== null && (!a.fir || a.kind === "APP")) (byAirport[a.callsign.split("_")[0]] = byAirport[a.callsign.split("_")[0]] || []).push(a);
+      for (const list of Object.values(byAirport)) {
+        const kinds = [...new Set(list.map((a) => a.kind))].sort((x, y) => ["DEL", "GND", "TWR", "APP", "ATIS"].indexOf(x) - ["DEL", "GND", "TWR", "APP", "ATIS"].indexOf(y));
+        L.marker([list[0].lat, list[0].lon], { icon: L.divIcon({ className: "", iconSize: [kinds.length * 13, 12],
+          html: `<div class="atc-icon">${kinds.map((k) => `<i style="background:${ATC_COLORS[k] || "#71717a"}">${k === "ATIS" ? "i" : k[0]}</i>`).join("")}</div>` }) })
+          .bindTooltip(list.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}`).join("<br>"))
+          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); selectAtc(net + "|@" + list[0].callsign.split("_")[0], null, null, list, net); })
+          .addTo(g.atc);
+      }
+    }
+  }
+  MAP.busy.clearLayers();
+  if ($("ml-busy").checked) {
+    const seen = {};
+    for (const [net, d] of results) if (wanted[net].pilots) for (const b of d.busy || []) {
+      const k = b.icao, e = seen[k] || (seen[k] = { ...b, dep: 0, arr: 0, nets: [] });
+      e.dep += b.dep; e.arr += b.arr; e.nets.push(NET_NAMES[net]);
+    }
+    const list = Object.values(seen).sort((x, y) => (y.dep + y.arr) - (x.dep + x.arr)).slice(0, 25);
+    const top = Math.max(1, ...list.map((b) => b.dep + b.arr));
+    for (const b of list) {
+      const n = b.dep + b.arr;
+      L.circleMarker([b.lat, b.lon], { radius: 8 + 16 * n / top, color: "#ff7a00", weight: 1, fillColor: "#ff7a00", fillOpacity: .12 + .2 * n / top })
+        .bindTooltip(`<b>${esc(b.icao)}</b> · ${t("busy")}<br>${b.dep} ${t("departing")} · ${b.arr} ${t("arriving")}<br><small>${b.nets.join(", ")}</small>`)
+        .addTo(MAP.busy);
+    }
+  }
+  // friends on top, then Flare pilots, then the rest
+  traffic.sort((a, b) => (a.friend - b.friend) || (!!a.inParty - !!b.inParty) || ((a.net === "flare") - (b.net === "flare")));
+  if (MAP.traffic) MAP.traffic.setData(traffic);
+  $("net-total").textContent = nets.length ? `${t("Showing")}: ${nP.toLocaleString()} ${t("pilots")} · ${nA.toLocaleString()} ATC` +
+    (nF ? ` · ${nF} ${t(nF === 1 ? "friend" : "friends")}` : "") : "";
+  $("net-status").innerHTML = status.join("<br>");
+  if (nets.length) MAP.netTimer = setTimeout(pollNetworks, 15000);
+}

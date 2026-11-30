@@ -92,7 +92,6 @@ def test_departure_profile_and_tips():
                            rng=random.Random(1), aircraft="Fenix A321"):
         out += det.feed(s)
     r = out[0][1]
-    before = r["score"]["total"]
     apply_departure(r)
     assert r["aircraft_class"]["key"] == "narrowbody" and r["aircraft_class"]["pitch_limit"] == pytest.approx(9.7)
     texts = " ".join(t["text"] for t in r["coaching"])

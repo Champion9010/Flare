@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flare-landing"
-version = "0.32.2"
+version = "1.2"
 description = "Landing analysis for Microsoft Flight Simulator 2020/2024"
 requires-python = ">=3.10"
 dependencies = []
@@ -19,4 +19,25 @@ flare = "flare.cli:main"
 packages = ["flare", "flare.sources"]
 
 [tool.setuptools.package-data]
-flare = ["web/*.html", "web/*.js", "web/assets/*.png", "web/vendor/leaflet/*", "data/*.csv"]
+flare = ["web/*.html", "web/*.js", "web/js/*.js", "web/css/*.css", "web/assets/*.png", "web/vendor/leaflet/*", "data/*.csv"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 130
+
+[tool.ruff.lint]
+# correctness only: syntax errors, undefined names, unused imports/variables
+select = ["E9", "F"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+follow_imports = "silent"
+# Modules that type-check cleanly. CI keeps them that way; add a module here once it's fixed.
+files = [
+    "flare/__init__.py", "flare/__main__.py", "flare/_build.py", "flare/account.py", "flare/airlines.py",
+    "flare/autosave.py", "flare/autostart.py", "flare/coaching.py", "flare/copilot.py", "flare/efb.py",
+    "flare/geo.py", "flare/gui.py", "flare/insights.py", "flare/leaderboard.py", "flare/models.py",
+    "flare/presence.py", "flare/profiles.py", "flare/resume.py", "flare/server.py", "flare/trails.py",
+    "flare/sources/__init__.py", "flare/sources/auto.py", "flare/sources/control.py",
+]

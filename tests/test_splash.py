@@ -1,4 +1,3 @@
-import json
 
 from flare.app import AppContext, Settings
 from flare.gui import startup

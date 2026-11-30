@@ -53,6 +53,10 @@ def since(entries: list[dict], last_seen: Optional[str], current: str) -> list[d
     """Entries newer than last_seen, up to and including the current version."""
     lo = parse_version(last_seen) if last_seen else (0,)
     hi = parse_version(current)
+    if last_seen and lo[0] == 0 and hi[0] >= 1:
+        # last seen before the numbering restarted at 1.0 (one version per day): the renumbered history
+        # would all look new, so show only this version's entry
+        return [e for e in entries if parse_version(e["version"]) == hi]
     return [e for e in entries if lo < parse_version(e["version"]) <= hi]
 
 

@@ -1,0 +1,83 @@
+name: Checks
+
+# Fast checks on Linux for every push and pull request, across every Python Flare supports.
+# The Windows build (windows-exe.yml) still runs the tests on the exact Python it ships with.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install pytest
+      - run: python -m pytest -q tests
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff==0.16.9" "mypy==2.3.1"
+      - name: ruff (errors, undefined names, unused imports)
+        run: ruff check flare tests tools
+      - name: mypy (modules listed in pyproject.toml)
+        run: mypy
+
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Flare live service tests
+        run: node --test server/test/*.test.js
+      - name: App page scripts parse
+        run: for f in flare/web/js/*.js flare/web/i18n.js; do node --check "$f"; done
+
+  ui:
+    # loads the app page in a real browser against Flare in demo mode and opens every view
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Start Flare (demo)
+        run: |
+          export FLARE_HOME="$RUNNER_TEMP/flare-home"
+          nohup python -m flare run --demo --ui none --no-update --port 8765 > "$RUNNER_TEMP/flare.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8765/api/ping && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/flare.log"; exit 1
+      - name: Smoke test
+        run: node tests/ui/smoke.js 8765
+      - name: Flare log
+        if: failure()
+        run: cat "$RUNNER_TEMP/flare.log"
