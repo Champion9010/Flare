@@ -94,3 +94,31 @@ def test_planned_flight_parks_new_aircraft(tmp_path):
     assert app.set_manual_flight({"origin": "LFPG", "destination": "EGLL", "registration": "G-EUPJ"})["flight"]["hangar_id"] == a["id"]
     assert app.set_manual_flight({"origin": "EGLL", "destination": "EGJJ"})["flight"]["hangar_id"] is None
     assert len(app.hangar.list()) == 1
+
+
+def test_planned_flight_fills_airline(tmp_path):
+    from flare.airlines import airline_name
+    from flare.app import AppContext, Settings
+    from flare.updater import Updater
+    assert airline_name("BAW") == "British Airways" and airline_name("ZZZ") == "ZZZ" and airline_name("ZZZ1", True) == ""
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
+    app.hangar = Hangar(Logbook(":memory:"))
+    app._park_aircraft({"registration": "G-EUPJ", "aircraft": "A319", "origin": "EGLL", "airline": "BAW"})
+    assert app.hangar.find("G-EUPJ")["airline"] == "British Airways"
+    # hand-planned: a known airline callsign names it; a registration-style callsign doesn't
+    app.set_manual_flight({"origin": "EGLL", "destination": "EGJJ", "registration": "G-EZAB", "callsign": "EZY12AB"})
+    app.set_manual_flight({"origin": "EGLL", "destination": "EGJJ", "registration": "G-ABCD", "callsign": "GABCD"})
+    assert app.hangar.find("G-EZAB")["airline"] == "easyJet" and app.hangar.find("G-ABCD")["airline"] == ""
+    # an existing aircraft gets a missing airline filled in, but one you typed is kept
+    app.hangar.save({"id": app.hangar.find("G-EUPJ")["id"], "airline": "BA retro livery"})
+    app._park_aircraft({"registration": "G-EUPJ", "airline": "BAW"})
+    app._park_aircraft({"registration": "G-ABCD", "airline": "AUR"})
+    assert app.hangar.find("G-EUPJ")["airline"] == "BA retro livery" and app.hangar.find("G-ABCD")["airline"] == "Aurigny"
+
+
+def test_simbrief_flight_has_airline_code():
+    ofp = {"general": {"icao_airline": "BAW", "flight_number": "12"},
+           "origin": {"icao_code": "EGLL", "pos_lat": "51.47", "pos_long": "-0.46"},
+           "destination": {"icao_code": "LFPG", "pos_lat": "49.0", "pos_long": "2.55"}, "navlog": {"fix": []}}
+    f = parse_ofp(ofp)
+    assert f["airline"] == "BAW" and f["flight"] == "BAW12"

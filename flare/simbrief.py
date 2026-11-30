@@ -59,6 +59,7 @@ def parse_ofp(ofp: dict) -> dict:
         "destination_name": _s(ofp, "destination", "name"),
         "destination_rwy": _s(ofp, "destination", "plan_rwy"),
         "alternate": _s(ofp, "alternate", "icao_code"),
+        "airline": airline,
         "aircraft": _s(ofp, "aircraft", "icaocode"),
         "aircraft_name": _s(ofp, "aircraft", "name"),
         "registration": _s(ofp, "aircraft", "reg"),
