@@ -25,6 +25,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
@@ -70,13 +72,13 @@ def _sha256(path: Path) -> str:
 class Updater:
     def __init__(self, current: str, home: Path, exe_path: Optional[Path] = None,
                  repo: str = REPO, api: str = API, asset_name: str = ASSET_NAME,
-                 relaunch: Optional[Callable[[Path], None]] = None):
+                 relaunch: Optional[Callable[[Path], None]] = None, site: str = "https://github.com"):
         self.current = current
         self.home = Path(home)
         self.dir = self.home / "updates"
         self.exe_path = Path(exe_path) if exe_path else (
             Path(sys.executable) if getattr(sys, "frozen", False) else None)
-        self.repo, self.api, self.asset_name = repo, api.rstrip("/"), asset_name
+        self.repo, self.api, self.asset_name, self.site = repo, api.rstrip("/"), asset_name, site.rstrip("/")
         self._relaunch = relaunch or self._default_relaunch
         self.beta: Callable[[], bool] = lambda: False   # early access (Flare Premium): also offer pre-releases
         self._lock = threading.RLock()
@@ -114,10 +116,49 @@ class Updater:
 
     # ----------------------------------------------------------------- check
     def _get_json(self, url: str) -> dict:
-        req = urllib.request.Request(url, headers={
-            "User-Agent": "Flare-updater", "Accept": "application/vnd.github+json"})
+        """GitHub API GET, remembering the last answer: when nothing changed GitHub replies 304, which doesn't count
+        against its limit of 60 requests an hour for apps that aren't signed in."""
+        cache_file = self.dir / "api-cache.json"
+        try:
+            cache = json.loads(cache_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cache = {}
+        hit = cache.get(url) or {}
+        headers = {"User-Agent": "Flare-updater", "Accept": "application/vnd.github+json"}
+        if hit.get("etag"):
+            headers["If-None-Match"] = hit["etag"]
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                body = json.load(r)
+                etag = r.headers.get("ETag")
+        except urllib.error.HTTPError as e:
+            if e.code == 304 and "body" in hit:
+                return hit["body"]
+            raise
+        if etag:
+            cache[url] = {"etag": etag, "body": body}
+            try:
+                self.dir.mkdir(parents=True, exist_ok=True)
+                cache_file.write_text(json.dumps(cache), encoding="utf-8")
+            except OSError:
+                pass
+        return body
+
+    def _latest_from_site(self) -> dict:
+        """When GitHub's API says no (e.g. its hourly limit), read the latest release from the normal website:
+        github.com/<repo>/releases/latest redirects to the release's page, whose address names the version."""
+        req = urllib.request.Request(f"{self.site}/{self.repo}/releases/latest", method="HEAD",
+                                     headers={"User-Agent": "Flare-updater"})
         with urllib.request.urlopen(req, timeout=20) as r:
-            return json.load(r)
+            final = r.geturl()
+        m = re.search(r"/releases/tag/([^/?#]+)$", final)
+        if not m:
+            raise IOError("couldn't read the latest version from GitHub")
+        tag = urllib.parse.unquote(m.group(1))
+        return {"tag_name": tag, "html_url": final, "assets": [{
+            "name": self.asset_name,
+            "browser_download_url": f"{self.site}/{self.repo}/releases/download/{tag}/{self.asset_name}"}]}
 
     def _newest(self, stable: dict) -> dict:
         """Early access: the newest release including pre-releases (a final release wins a tie)."""
@@ -136,9 +177,16 @@ class Updater:
             if self.beta():
                 rel = self._newest(rel)
         except Exception as e:
-            log.warning("Update check failed: %s", e)
-            self._set(status="error", error=f"Update check failed: {e}", checked_at=time.time())
-            return self.state
+            log.info("GitHub API update check failed (%s); asking the GitHub website instead", e)
+            try:
+                rel = self._latest_from_site()
+            except Exception as e2:
+                limited = "403" in str(e) or "429" in str(e) or "rate limit" in str(e).lower()
+                log.warning("Update check failed: %s / %s", e, e2)
+                self._set(status="error", checked_at=time.time(), error=(
+                    "GitHub is limiting update checks from your connection right now. Flare will try again later."
+                    if limited else f"Update check failed: {e2}"))
+                return self.state
         tag = rel.get("tag_name", "")
         asset = next((a for a in rel.get("assets", []) if a.get("name") == self.asset_name), None)
         self._release = rel
@@ -270,7 +318,9 @@ class Updater:
         def loop():
             time.sleep(first_delay_s)
             while True:
-                if self.state["status"] not in ("downloading", "ready"):
+                recent = self.state.get("checked_at") and time.time() - self.state["checked_at"] < 15 * 60 \
+                    and self.state["status"] != "error"
+                if self.state["status"] not in ("downloading", "ready") and not recent:   # the launch screen just checked
                     self.check(auto_download=auto_download())
                 time.sleep(interval_s)
         threading.Thread(target=loop, daemon=True, name="flare-updater").start()

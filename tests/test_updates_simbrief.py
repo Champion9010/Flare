@@ -22,12 +22,45 @@ class FakeGitHub:
         self.tag, self.body = tag, body
         self.digest = digest if digest is not None else "sha256:" + hashlib.sha256(body).hexdigest()
         self.simbrief_payload = simbrief_payload
+        self.repo, self.limited, self.api_calls, self.not_modified = "Champion9010/Flare", False, 0, 0
 
         class H(BaseHTTPRequestHandler):
             def log_message(self, *a):
                 pass
 
+            def do_HEAD(self):                        # github.com/<repo>/releases/latest -> the release page
+                if self.path == f"/{outer.repo}/releases/latest":
+                    self.send_response(302)
+                    self.send_header("Location", f"/{outer.repo}/releases/tag/{outer.tag}")
+                    self.end_headers()
+                elif "/releases/tag/" in self.path:
+                    self.send_response(200)
+                    self.end_headers()
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
             def do_GET(self):
+                outer.api_calls += self.path.startswith("/repos/")
+                if self.path.startswith("/repos/") and outer.limited:
+                    data = b'{"message": "API rate limit exceeded"}'
+                    self.send_response(403)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                if self.path.startswith("/repos/") and self.headers.get("If-None-Match") == f'"{outer.tag}"':
+                    outer.not_modified += 1
+                    self.send_response(304)
+                    self.end_headers()
+                    return
+                if self.path.endswith(f"/releases/download/{outer.tag}/Flare.exe"):
+                    data = outer.body
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if self.path.startswith("/repos/"):
                     base = f"http://127.0.0.1:{self.server.server_address[1]}"
                     data = json.dumps({"tag_name": outer.tag, "html_url": base + "/rel", "assets": [
@@ -49,6 +82,8 @@ class FakeGitHub:
                     return
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
+                if self.path.startswith("/repos/"):
+                    self.send_header("ETag", f'"{outer.tag}"')
                 self.end_headers()
                 self.wfile.write(data)
 
@@ -78,7 +113,7 @@ def make_updater(tmp_path, api, current="0.1.0"):
     exe.parent.mkdir()
     exe.write_bytes(b"MZ old build")
     launched = []
-    up = Updater(current, tmp_path / "home", exe_path=exe, api=api, relaunch=launched.append)
+    up = Updater(current, tmp_path / "home", exe_path=exe, api=api, relaunch=launched.append, site=api)
     return up, exe, launched
 
 
@@ -216,3 +251,22 @@ def test_settings_validation(tmp_path):
     s.update({"auto_update": "yes", "evil": 1, "simbrief_user": "abc"})
     assert s.get("auto_update") is True and "evil" not in s.data and s.get("simbrief_user") == "abc"
     assert json.loads(Path(tmp_path / "s.json").read_text(encoding="utf-8"))["simbrief_user"] == "abc"
+
+
+def test_repeat_checks_use_githubs_not_modified_reply(tmp_path, gh):
+    srv = gh(tag="v0.2.0")
+    up, _, _ = make_updater(tmp_path, srv.url)
+    assert up.check()["status"] == "available"
+    assert up.check()["status"] == "available" and srv.not_modified == 1     # answered from the saved copy
+
+
+def test_rate_limited_api_falls_back_to_the_website(tmp_path, gh):
+    srv = gh(tag="v0.2.0")
+    srv.limited = True
+    up, exe, launched = make_updater(tmp_path, srv.url)
+    st = up.check()
+    assert st["status"] == "available" and st["latest"] == "0.2.0"
+    assert up.download()["status"] == "ready"                                  # downloaded from the release page
+    up.repo = "nobody/nothing"                                                 # website can't help either
+    st = up.check()
+    assert st["status"] == "error" and "limiting update checks" in st["error"]
