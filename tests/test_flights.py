@@ -186,3 +186,18 @@ def test_live_landing_markers(tmp_path):
     assert abs(m["lat"] - 51.47) < 0.05
     eng.live._reset()
     assert eng.live.landings_snapshot() == []
+
+
+def test_live_trail_restarts_when_moving_off_after_a_logged_flight(tmp_path):
+    from flare.livetrack import LiveTrack
+    s0 = gate_to_gate()[0]
+    lt = LiveTrack()
+    for k in range(5):
+        lt.feed(replace(s0, t=s0.t + k * 5, gs_kt=20, on_ground=True))
+    lt.add_landing({"id": 1, "touchdown": {"lat": s0.lat, "lon": s0.lon, "vs_fpm": -150}})
+    gen = lt.gen
+    lt.flight_ended()
+    lt.feed(replace(s0, t=s0.t + 40, gs_kt=0))                 # parked after the flight: still on the map
+    assert lt.snapshot() and lt.landings_snapshot() and lt.gen == gen
+    lt.feed(replace(s0, t=s0.t + 60, gs_kt=10))                # pushing back for the next flight
+    assert lt.landings_snapshot() == [] and lt.gen == gen + 1 and len(lt.snapshot()) == 1

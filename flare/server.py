@@ -177,6 +177,7 @@ class Engine:
             self.premium.kick()
         log.info("Flight #%s logged: %s -> %s, %s min block, grade %s", rep["id"], rep.get("origin"),
                  rep.get("destination"), rep["times"]["block_min"], rep["score"]["grade"])
+        self.live.flight_ended()
         if self.flight_done is not None:
             try:
                 self.flight_done(rep)
@@ -426,7 +427,7 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                                    "plan": (app.flight or {}).get("route_points") if app else None,
                                    "procedures": (app.flight or {}).get("procedures") if app else None,
                                    "diversion": app.diversion if app else None, "paused": engine.paused,
-                                   "landings": engine.live.landings_snapshot()})
+                                   "landings": engine.live.landings_snapshot(), "trail_gen": engine.live.gen})
             if path == "/api/routes":
                 from .efb import airport_position
                 rows = logbook.query_all("""SELECT origin, destination, COUNT(*) AS n FROM flights

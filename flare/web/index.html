@@ -2373,10 +2373,18 @@ function drawTrail(group, pts, altIdx = 3) {
   flush();
 }
 const PROC_COLORS = { sid: "#2dd4bf", star: "#e879f9" };
+// the live flight's route stays out of the way: it shows while you hover your aircraft, stays on after you click it
+// (click the map to hide it again), and always shows for a logged flight or when there's no aircraft to hover
+function syncPlan() {
+  if (!MAP.plan) return;
+  const show = !!MAP.flight || !MAP.me || MAP.planPinned || MAP.planHover;
+  if (show && !MAP.map.hasLayer(MAP.plan)) MAP.plan.addTo(MAP.map);
+  else if (!show && MAP.map.hasLayer(MAP.plan)) MAP.map.removeLayer(MAP.plan);
+}
 function drawPlan(points, procs) {
   if (MAP.plan) { MAP.map.removeLayer(MAP.plan); MAP.plan = null; }
   if (!points || points.length < 2 || !$("ml-plan").checked) return;
-  MAP.plan = L.layerGroup().addTo(MAP.map);
+  MAP.plan = L.layerGroup();
   // SIDs and STARs: solid coloured legs under the waypoints, named where they start (SID) or begin (STAR)
   if ($("ml-procs").checked) (procs || []).forEach((pr) => {
     const ll = (pr.points || []).filter((p) => p && p[1] !== null && p[2] !== null).map((p) => [p[1], p[2]]);
@@ -2393,6 +2401,7 @@ function drawPlan(points, procs) {
     const m = L.circleMarker([p[1], p[2]], { radius: i === 0 || i === points.length - 1 ? 4 : 2, color: "#9b9ba3", weight: 1, fillOpacity: .9 }).addTo(MAP.plan);
     if (p[0]) m.bindTooltip(esc(p[0]), { permanent: true, direction: "right", className: "wpt-label", offset: [4, 0] });
   });
+  syncPlan();
 }
 async function openMap() {
   try { await loadLeaflet(); } catch (e) { $("map").innerHTML = `<div class="empty">${t("The map couldn't load.")}</div>`; return; }
@@ -2421,7 +2430,8 @@ async function openMap() {
     $("ml-trails").onchange = () => { try { localStorage.setItem("flare.trails", $("ml-trails").checked ? "1" : "0"); } catch (e) {}
       MAP.traffic.trails = $("ml-trails").checked; MAP.traffic._redraw(); };
     MAP.map.on("resize", fitMinZoom);
-    MAP.map.on("click", (e) => { if (!MAP.traffic.find(e.containerPoint)) clearAtcSel(); });
+    MAP.map.on("click", (e) => { if (!MAP.traffic.find(e.containerPoint)) clearAtcSel();
+      if (MAP.planPinned) { MAP.planPinned = false; syncPlan(); } });
     MAP.ground = L.layerGroup().addTo(MAP.map);
     MAP.groundTiles = {};
     MAP.map.on("moveend", drawGround);
@@ -2472,6 +2482,8 @@ async function pollLive(first) {
   try { d = await (await fetch("/api/live" + (MAP.lastT !== null ? `?since=${MAP.lastT}` : ""))).json(); } catch (e) { return; }
   const pts = d.trail || [];
   if (MAP.lastT !== null && pts.length && pts[0] && pts[0][0] < MAP.lastT) MAP.trailPts = [];      // new flight
+  if (d.trail_gen !== undefined && MAP.trailGen !== undefined && d.trail_gen !== MAP.trailGen) MAP.trailPts = [];   // trail restarted
+  MAP.trailGen = d.trail_gen;
   MAP.trailPts.push(...pts);
   const lastReal = [...MAP.trailPts].reverse().find(Boolean);
   if (lastReal) MAP.lastT = lastReal[0];
@@ -2493,7 +2505,13 @@ async function pollLive(first) {
   $("map-sub").textContent = s ? `${t(d.status)} · ${s.on_ground ? "GND" : Math.round(s.alt_ft).toLocaleString() + " ft"} · ${Math.round(s.gs_kt)} kt` : t(d.status || "Waiting for the simulator…");
   if (s) {
     const ll = [s.lat, s.lon];
-    if (!MAP.me) MAP.me = L.marker(ll, { icon: planeIcon(s.heading_deg, "#ff8a1f", 30), zIndexOffset: 1000 }).addTo(MAP.map);
+    if (!MAP.me) {
+      MAP.me = L.marker(ll, { icon: planeIcon(s.heading_deg, "#ff8a1f", 30), zIndexOffset: 1000 }).addTo(MAP.map);
+      MAP.me.on("mouseover", () => { MAP.planHover = true; syncPlan(); });
+      MAP.me.on("mouseout", () => { MAP.planHover = false; syncPlan(); });
+      MAP.me.on("click", (e) => { L.DomEvent.stopPropagation(e); MAP.planPinned = !MAP.planPinned; syncPlan(); });
+      syncPlan();
+    }
     MAP.me.setLatLng(ll); MAP.me.setIcon(planeIcon(s.heading_deg, "#ff8a1f", 30));
     MAP.me.bindTooltip(`${esc(s.aircraft || "You")} · ${Math.round(s.alt_ft).toLocaleString()} ft · ${Math.round(s.gs_kt)} kt`);
     if ($("ml-follow").checked) MAP.map.setView(ll, first ? Math.max(MAP.map.getZoom(), 8) : MAP.map.getZoom(), { animate: !first });
@@ -2503,6 +2521,7 @@ async function pollLive(first) {
 async function showFlightOnMap(f) {
   MAP.flight = f; clearInterval(MAP.liveTimer);
   if (MAP.me) { MAP.map.removeLayer(MAP.me); MAP.me = null; }
+  MAP.planPinned = MAP.planHover = false;
   MAP.trail.clearLayers(); MAP.fl.clearLayers();
   $("map-title").textContent = `${f.origin || "—"} → ${f.destination || "—"}`;
   $("flight-card").style.display = "none";
