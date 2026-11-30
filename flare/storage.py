@@ -136,6 +136,31 @@ class Logbook:
                 " fuel_lb, score, grade FROM flights ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
+    def logbook_entries(self, limit: int = 500) -> list[dict]:
+        """One list for the logbook: every flight (its departure and landing are inside it), plus any landing or
+        departure that never became part of a flight, so nothing goes missing. Newest first."""
+        with self._lock:
+            flights = [dict(r) for r in self._db.execute(
+                "SELECT 'flight' AS kind, id, created_at, origin, destination, flight_no, aircraft, block_min, air_min,"
+                " distance_nm, fuel_lb, score, grade, json_extract(report, '$.departure_id') AS departure_id,"
+                " json_extract(report, '$.landing_id') AS landing_id, json_extract(report, '$.air_start') AS air_start"
+                " FROM flights ORDER BY id DESC LIMIT ?", (limit,)).fetchall()]
+            used_l = {r[0] for r in self._db.execute(
+                "SELECT json_extract(report, '$.landing_id') FROM flights WHERE json_extract(report, '$.landing_id') IS NOT NULL")}
+            used_d = {r[0] for r in self._db.execute(
+                "SELECT json_extract(report, '$.departure_id') FROM flights WHERE json_extract(report, '$.departure_id') IS NOT NULL")}
+            lands = [dict(r) for r in self._db.execute(
+                "SELECT 'landing' AS kind, id, created_at, aircraft, airport AS destination, runway, score, grade,"
+                " json_extract(report, '$.flight.origin') AS origin, json_extract(report, '$.flight.flight') AS flight_no,"
+                " vs_fpm FROM landings WHERE COALESCE(kind, '') != 'touch_and_go' ORDER BY id DESC LIMIT ?", (limit,))
+                if r["id"] not in used_l]
+            deps = [dict(r) for r in self._db.execute(
+                "SELECT 'departure' AS kind, id, created_at, aircraft, airport AS origin, runway, score, grade,"
+                " json_extract(report, '$.flight.destination') AS destination,"
+                " json_extract(report, '$.flight.flight') AS flight_no FROM departures ORDER BY id DESC LIMIT ?", (limit,))
+                if r["id"] not in used_d]
+        return sorted(flights + lands + deps, key=lambda e: e["created_at"] or "", reverse=True)[:limit]
+
     def flight_routes(self, limit: int = 200, max_points: int = 150) -> list[dict]:
         """The routes of the latest flights, thinned for drawing many at once: [{id, origin, destination, pts}]."""
         with self._lock:

@@ -558,6 +558,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json(a) if a else self._json({"error": "not found"}, 404)
             if path == "/api/flights":
                 return self._json(logbook.list_flights())
+            if path == "/api/logbook":
+                return self._json(logbook.logbook_entries())
             if path == "/api/flights/routes":
                 return self._json({"routes": logbook.flight_routes()})
             if path == "/api/flights/stats":
@@ -703,6 +705,7 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     engine.end_requested = True
                 app.diversion = None
                 app.clear_flight()
+                engine.live.clear()                     # the flight is over: its trail goes, logged or not
                 return self._json(app.info())
             if path == "/api/hangar":
                 try:

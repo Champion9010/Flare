@@ -82,6 +82,8 @@ canvas { width: 100%; display: block; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 700px) { .row2 { grid-template-columns: 1fr; } .grid div { padding: 7px 8px; } }
 .log { grid-column: 1 / -1; }
+section.log .tabs { visibility: hidden; }
+#log tr.part td { color: var(--muted); }
 #log tr.maphi td { background: color-mix(in srgb, var(--brand) 12%, transparent); }
 .stats { display: flex; gap: 24px; margin-bottom: 12px; flex-wrap: wrap; }
 .stats div b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
@@ -1517,7 +1519,7 @@ function toastDeparture(r) {
 
 // ------------------------------------------------------------------ logbook
 let rows = [], deps = [], depStats = {}, sortK = "id", sortDir = -1, logTab = "flights", selectedDep = null;
-let flights = [], flightStats = {}, selectedFlight = null;
+let flights = [], flightStats = {}, selectedFlight = null, logEntries = [];
 const LOG_COLS = {
   flights: [["id", "#"], ["created_at", "Date"], ["flight_no", "Flight"], ["aircraft", "Aircraft"], ["origin", "From"],
     ["destination", "To"], ["block_min", "Block"], ["air_min", "Air"], ["distance_nm", "Distance"], ["fuel_lb", "Fuel"],
@@ -1532,6 +1534,7 @@ async function loadLog() {
     fetch("/api/landings").then((r) => r.json()), fetch("/api/departures").then((r) => r.json()),
     fetch("/api/departures/stats").then((r) => r.json()), fetch("/api/flights").then((r) => r.json()),
     fetch("/api/flights/stats").then((r) => r.json())]);
+  try { logEntries = await (await fetch("/api/logbook")).json(); } catch (e) { logEntries = flights.map((f) => ({ ...f, kind: "flight" })); }
   const st = (await (await fetch("/api/status")).json()).stats;
   homeStats = st;
   renderLog();
@@ -1576,13 +1579,23 @@ function renderLog() {
   renderStats();
   $("log-head").innerHTML = "<tr>" + LOG_COLS[logTab].map(([k, l]) => `<th ${k ? `data-k="${k}"` : ""}>${l}</th>`).join("") + "</tr>";
   if (logTab === "flights") {
-    const fsort = [...flights].sort((a, b) => ((a[sortK] ?? -1e9) > (b[sortK] ?? -1e9) ? 1 : (a[sortK] ?? -1e9) < (b[sortK] ?? -1e9) ? -1 : 0) * sortDir);
-    $("log").innerHTML = fsort.length ? fsort.map((r) => `<tr data-flight="${r.id}" class="${r.id === selectedFlight ? "sel" : ""}">
+    // one list: flights (their takeoff and landing are inside them), plus any landing or takeoff that never became
+    // part of a flight, so nothing goes missing
+    const key = (r) => sortK === "id" ? r.created_at : r[sortK];
+    const fsort = [...logEntries].sort((a, b) => ((key(a) ?? -1e9) > (key(b) ?? -1e9) ? 1 : (key(a) ?? -1e9) < (key(b) ?? -1e9) ? -1 : 0) * sortDir);
+    const grade = (r) => `<b style="color:${scoreColor(r.score)}">${r.grade}</b> ${r.score}`;
+    $("log").innerHTML = fsort.length ? fsort.map((r) => r.kind === "flight" ? `<tr data-flight="${r.id}" class="${r.id === selectedFlight ? "sel" : ""}">
       <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight_no || "—")}</td><td>${esc(r.aircraft || "—")}</td>
       <td>${esc(r.origin || "—")}</td><td>${esc(r.destination || "—")}</td><td>${hm(r.block_min)}</td><td>${hm(r.air_min)}</td>
       <td>${fmt(r.distance_nm)} nm</td><td>${r.fuel_lb ? Math.round(r.fuel_lb).toLocaleString() + " lb" : "—"}</td>
-      <td><b style="color:${scoreColor(r.score)}">${r.grade}</b> ${r.score}</td>
-      <td><button class="del" title="Delete" data-delflight="${r.id}">✕</button></td></tr>`).join("")
+      <td>${grade(r)}</td>
+      <td><button class="del" title="Delete" data-delflight="${r.id}">✕</button></td></tr>`
+      : `<tr ${r.kind === "landing" ? `data-id="${r.id}"` : `data-dep="${r.id}"`} class="part">
+      <td></td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight_no || "")} <span class="tag" title="${t("Flare saw this but not a whole flight around it (for example, it was started or restarted mid-flight)")}">${r.kind === "landing" ? t("Landing only") : t("Takeoff only")}</span></td>
+      <td>${esc(r.aircraft || "—")}</td><td>${esc(r.origin || "—")}</td><td>${esc(r.destination || "—")}${r.kind === "landing" && r.runway ? " " + esc(r.runway) : ""}</td>
+      <td>—</td><td>—</td><td>—</td><td>${r.kind === "landing" && r.vs_fpm !== null ? `<span style="color:${vsColor(r.vs_fpm)}">${fmt(r.vs_fpm)} fpm</span>` : "—"}</td>
+      <td>${grade(r)}</td>
+      <td><button class="del" title="Delete" ${r.kind === "landing" ? `data-del="${r.id}"` : `data-deldep="${r.id}"`}>✕</button></td></tr>`).join("")
       : `<tr><td colspan="12" class="empty">No flights yet — a flight is logged from block-off to block-on (or from the air if you spawn on approach).</td></tr>`;
     return;
   }

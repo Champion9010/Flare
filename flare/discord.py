@@ -119,10 +119,11 @@ class DiscordPresence:
         plan = self.flight() or {}
         sim_on = s is not None and time.time() - getattr(self.engine, "last_sample_wall", 0) <= 30
         rep = getattr(self.engine, "last_report", None) or {}
-        if rep.get("kind") == "final" and rep.get("type") != "departure" and rep.get("vs_fpm") is not None:
+        td = rep.get("touchdown") or {}
+        if rep.get("kind") == "full_stop" and td.get("vs_fpm") is not None:      # a landing report (not a takeoff)
             tid = rep.get("id")
             if not self.last_landing or self.last_landing.get("id") != tid:
-                self.last_landing = {"id": tid, "fpm": rep.get("vs_fpm"), "grade": (rep.get("score") or {}).get("grade", ""),
+                self.last_landing = {"id": tid, "fpm": td.get("vs_fpm"), "grade": (rep.get("score") or {}).get("grade", ""),
                                      "at": time.time()}
         recent_landing = self.last_landing and time.time() - self.last_landing.get("at", 0) < 600
         parked = sim_on and s.on_ground and s.gs_kt < 3 and s.engines_running is not True
