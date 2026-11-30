@@ -93,3 +93,43 @@ def test_a_logged_flights_trail_is_not_restored(tmp_path):
     eng.live.points = [[1, 0, 0, 0, 0, 0]]
     eng.live.clear()
     assert eng.live.snapshot() == []
+
+
+def test_trail_waits_for_the_sim_and_a_trail_on_its_own_is_dropped(tmp_path):
+    before, after = split_flight()
+    lb = Logbook(tmp_path / "l.db")
+    eng = engine(lb)
+    feed(eng, before)
+    n = len(eng.live.snapshot())
+    Resume(tmp_path / "inflight.json", eng, app()).save()
+    eng2 = engine(lb)
+    r = Resume(tmp_path / "inflight.json", eng2, SimpleNamespace(flight=None, diversion=None))
+    assert r.restore()
+    assert eng2.live.snapshot() == []                                   # sim not connected yet: nothing on the map
+    assert r.check(after[0]) and len(eng2.live.snapshot()) == n          # same flight: the trail comes back
+
+    # a cancelled flight under 0.31: the trail was saved but no flight or plan
+    import json
+    snap = json.loads((tmp_path / "inflight.json").read_text())
+    snap.update(flight=None, plan=None)
+    (tmp_path / "inflight.json").write_text(json.dumps(snap))
+    eng3 = engine(lb)
+    r3 = Resume(tmp_path / "inflight.json", eng3, SimpleNamespace(flight=None, diversion=None))
+    r3.restore()
+    r3.check(after[0])
+    assert eng3.live.snapshot() == []
+
+
+def test_ending_the_flight_before_the_sim_connects_discards_the_saved_one(tmp_path):
+    before, after = split_flight()
+    lb = Logbook(tmp_path / "l.db")
+    eng = engine(lb)
+    feed(eng, before)
+    Resume(tmp_path / "inflight.json", eng, app()).save()
+    eng2 = engine(lb)
+    r = Resume(tmp_path / "inflight.json", eng2, SimpleNamespace(flight=None, diversion=None))
+    r.restore()
+    eng2.on_first_sample = r.check
+    r.discard()                                                          # End flight / Cancel / Clear map
+    assert eng2.on_first_sample is None and not (tmp_path / "inflight.json").exists()
+    assert r.check(after[0]) and eng2.live.snapshot() == []              # nothing comes back when the sim connects

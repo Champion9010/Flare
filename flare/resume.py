@@ -97,11 +97,13 @@ class Resume:
         fb.taxi_start = _sample(snap.get("taxi_start"))
         fb.still_since = snap.get("still_since")
         lv = snap.get("live") or {}
-        if lv.get("ended"):                       # that flight was already logged: don't put its trail back
+        if lv.get("ended") or not (snap.get("flight") or snap.get("plan")):
+            # that flight was logged, cancelled or ended: there's nothing to carry on, so its trail stays gone
             lv = {"gen": lv.get("gen")}
-        with live._lock:
-            live.points, live.landings = lv.get("points") or [], lv.get("landings") or []
+        with live._lock:                          # the trail goes back on the map once the sim confirms the flight
+            live.points, live.landings = [], []
             live.gen, live._ended = int(lv.get("gen") or 0) + 1, False
+        self._live = lv
         self.pending = snap
         log.info("Resumed the flight in progress from %s ago%s", f"{(now - snap['saved_at']) / 60:.0f} min",
                  f" ({(snap.get('plan') or {}).get('origin')} → {(snap.get('plan') or {}).get('destination')})"
@@ -122,6 +124,11 @@ class Resume:
             same = away_nm <= reach_nm and s.t >= last["t"] - 5        # the sim's clock kept running
         if same:
             log.info("Same flight: carrying on")
+            lv, live = getattr(self, "_live", {}) or {}, self.engine.live
+            with live._lock:                      # now put the trail and landing markers back
+                live.points = (lv.get("points") or []) + live.points
+                live.landings = (lv.get("landings") or []) + live.landings
+                live.gen += 1
             return True
         log.info("A different flight (or the sim restarted): the saved progress is dropped")
         fb, live = self.engine.flights, self.engine.live
@@ -131,6 +138,14 @@ class Resume:
         fb.taxi_start = fb.still_since = None
         live._reset()
         return False
+
+    def discard(self) -> None:
+        """The flight was ended, cancelled or the map cleared: nothing saved is put back, and the file goes."""
+        with self._lock:
+            self.pending, self._live = None, {}
+            if self.engine.on_first_sample == self.check:
+                self.engine.on_first_sample = None
+            self.path.unlink(missing_ok=True)
 
     # ------------------------------------------------------------------ running
     def run(self) -> None:

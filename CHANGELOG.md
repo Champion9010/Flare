@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.32.2] - 2026-11-30
+
+### Fixed
+- **An old route showing on the map when Flare opens.** After a flight cancelled in 0.31, the route could come back when Flare started, even with no simulator running. Flare now only brings back a route when there's a flight to carry on, and only once the simulator confirms it's the same flight. Ending or cancelling a flight, or Clear map, also throws away anything saved, so nothing comes back later.
+
 ## [0.32.1] - 2026-11-30
 
 ### Fixed

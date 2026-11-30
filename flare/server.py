@@ -73,6 +73,7 @@ class Engine:
         from .flights import FlightBuilder
         self.flights = FlightBuilder()
         self.on_first_sample = None     # set when a flight in progress was restored at startup
+        self.resume = None              # Resume (saves the flight in progress), set by the app
         self.end_requested = False      # "End flight" pressed: finish it on the engine thread
         self.flight_done = None         # called after a flight is logged (the app clears the finished plan)
         from .livetrack import LiveTrack
@@ -696,6 +697,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json({**r, **app.info()} if r.get("ok") else r, 200 if r.get("ok") else 400)
             if path == "/api/live/clear":
                 engine.live.clear()
+                if engine.resume is not None:
+                    engine.resume.discard()
                 return self._json({"ok": True})
             if path == "/api/flight/end":
                 # finish the flight now: log it if it has a landing, and clear the plan either way
@@ -706,6 +709,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 app.diversion = None
                 app.clear_flight()
                 engine.live.clear()                     # the flight is over: its trail goes, logged or not
+                if engine.resume is not None:
+                    engine.resume.discard()             # and a saved one isn't put back later
                 return self._json(app.info())
             if path == "/api/hangar":
                 try:
