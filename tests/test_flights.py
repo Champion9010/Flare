@@ -151,3 +151,38 @@ def test_summarise_handles_missing_parts():
                    "touch_and_gos": 0, "distance_flown_ft": 0.0, "slewed": False, "max_alt_ft": 0, "max_gs_kt": 0,
                    "track": []})
     assert s["times"]["air_min"] is None and s["fuel"]["block_lb"] is None and s["score"]["grade"] == "B"
+
+
+def test_engine_shutdown_ends_flight(tmp_path):
+    """With engine data, a stop on the taxiway doesn't end the flight; shutting the engines down does."""
+    samples = [replace(s, engines_running=True) for s in gate_to_gate(parked_after=60.0)]
+    lb = Logbook(tmp_path / "l.db")
+    eng = run_engine(samples, lb)
+    assert lb.list_flights() == [] and eng.flights.flight is not None      # stopped 60 s, engines still on
+    done = []
+    eng.flight_done = done.append
+    last = samples[-1]
+    for k in range(3):
+        for fl in eng.flights.feed(replace(last, t=last.t + 1 + k, engines_running=False)):
+            eng._on_flight(fl)
+    assert len(lb.list_flights()) == 1 and len(done) == 1 and eng.flights.flight is None
+
+
+def test_end_flight_now_logs_a_landed_flight(tmp_path):
+    samples = [replace(s, engines_running=True) for s in gate_to_gate(parked_after=5.0)]
+    lb = Logbook(tmp_path / "l.db")
+    eng = run_engine(samples, lb)
+    assert lb.list_flights() == []
+    eng.end_requested = True
+    eng.end_flight_now()
+    assert len(lb.list_flights()) == 1 and eng.end_requested is False
+
+
+def test_live_landing_markers(tmp_path):
+    lb = Logbook(tmp_path / "l.db")
+    eng = run_engine(gate_to_gate(), lb)
+    [m] = eng.live.landings_snapshot()
+    assert m["id"] and m["vs_fpm"] < 0 and m["runway"] == "EGLL 27L" and m["score"] is not None
+    assert abs(m["lat"] - 51.47) < 0.05
+    eng.live._reset()
+    assert eng.live.landings_snapshot() == []

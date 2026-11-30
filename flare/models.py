@@ -38,6 +38,7 @@ class Sample:
     qnh_hpa: Optional[float] = None
     precip: Optional[int] = None         # MSFS precip state mask: 2 none, 4 rain, 8 snow
     in_cloud: Optional[bool] = None
+    engines_running: Optional[bool] = None   # any engine running; None when the sim doesn't say
 
     def to_dict(self) -> dict:
         return asdict(self)

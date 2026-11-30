@@ -50,7 +50,9 @@ DATAREFS: list[tuple[str, str, float]] = [
     ("visibility_m", "sim/weather/aircraft/visibility_reported_sm", 1609.34),
     ("temp_c", "sim/weather/aircraft/temperature_ambient_deg_c", 1.0),
     ("qnh_pa", "sim/weather/aircraft/barometer_current_pas", 0.01),
-] + [(f"icao{i}", f"sim/aircraft/view/acf_ICAO[{i}]", 1.0) for i in range(6)]
+    ("engines", "sim/aircraft/engine/acf_num_engines", 1.0),
+] + [(f"icao{i}", f"sim/aircraft/view/acf_ICAO[{i}]", 1.0) for i in range(6)] \
+  + [(f"eng{i}", f"sim/flightmodel/engine/ENGN_running[{i}]", 1.0) for i in range(4)]
 
 INDEX = {i: d for i, d in enumerate(DATAREFS)}
 
@@ -123,8 +125,15 @@ class XPlaneSource(Controllable):
             gear_down=v.get("gear", 1.0) > 0.5, flaps_pct=v.get("flaps", 0.0), beta_deg=v.get("beta_deg", 0.0),
             aircraft=icao, weight_lb=v.get("weight_lb") or None, fuel_lb=v.get("fuel_lb") or None,
             visibility_m=min(vis, 9999.0) if vis else None, temp_c=v.get("temp_c"),
-            qnh_hpa=v.get("qnh_pa") or None,
+            qnh_hpa=v.get("qnh_pa") or None, engines_running=self._engines(v),
         )
+
+    @staticmethod
+    def _engines(v: dict) -> Optional[bool]:
+        n = int(round(v.get("engines", 0) or 0))
+        if n <= 0 or "eng0" not in v:
+            return None
+        return any(v.get(f"eng{i}", 0.0) > 0.5 for i in range(min(n, 4)))
 
     def __iter__(self) -> Iterator[Sample]:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

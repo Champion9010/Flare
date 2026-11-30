@@ -303,6 +303,13 @@ class AppContext:
         except Exception:
             log.exception("Couldn't add the aircraft to the hangar")
 
+    def flight_finished(self, rep: dict) -> None:
+        """A flight was logged: its plan is done, so the next flight starts clean."""
+        if self.flight is not None or self.diversion is not None:
+            log.info("Flight finished: clearing the plan")
+            self.diversion = None
+            self.clear_flight()
+
     def clear_flight(self) -> None:
         self.flight = None
         (self.home / "simbrief.json").unlink(missing_ok=True)

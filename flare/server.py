@@ -72,6 +72,8 @@ class Engine:
         self.profile_override = lambda: None   # aircraft class chosen in Settings ("auto" = detect)
         from .flights import FlightBuilder
         self.flights = FlightBuilder()
+        self.end_requested = False      # "End flight" pressed: finish it on the engine thread
+        self.flight_done = None         # called after a flight is logged (the app clears the finished plan)
         from .livetrack import LiveTrack
         self.live = LiveTrack()
         self.networks = None            # Networks service (online traffic/ATC), set by the app
@@ -121,6 +123,8 @@ class Engine:
                         self._on_event(ev, rep)
                     for fl in self.flights.feed(s):
                         self._on_flight(fl)
+                    if self.end_requested:
+                        self.end_flight_now()
                     self.live.feed(s)
                     now = time.monotonic()
                     if now >= next_pub:
@@ -130,6 +134,12 @@ class Engine:
             except Exception:
                 log.exception("Data source failed; restarting in 5 s")
                 time.sleep(5)
+
+    def end_flight_now(self) -> None:
+        """Finish the flight in progress: logged if it has a landing, dropped otherwise."""
+        self.end_requested = False
+        for fl in self.flights.flush():
+            self._on_flight(fl)
 
     def _on_flight(self, rep: dict) -> None:
         rep["type"] = "flight"
@@ -167,6 +177,11 @@ class Engine:
             self.premium.kick()
         log.info("Flight #%s logged: %s -> %s, %s min block, grade %s", rep["id"], rep.get("origin"),
                  rep.get("destination"), rep["times"]["block_min"], rep["score"]["grade"])
+        if self.flight_done is not None:
+            try:
+                self.flight_done(rep)
+            except Exception:
+                log.exception("Couldn't close the finished flight's plan")
 
     def _bests(self, kind: str, rep: dict) -> None:
         try:
@@ -230,6 +245,7 @@ class Engine:
             self._badges("landing", rep)
             for fl in self.flights.on_landing(rep):
                 self._on_flight(fl)
+            self.live.add_landing(rep)
             self.hub.publish("landing", rep)
             log.info("Landing #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
@@ -409,7 +425,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                                    "trail": engine.live.snapshot(float(since) if since else None),
                                    "plan": (app.flight or {}).get("route_points") if app else None,
                                    "procedures": (app.flight or {}).get("procedures") if app else None,
-                                   "diversion": app.diversion if app else None, "paused": engine.paused})
+                                   "diversion": app.diversion if app else None, "paused": engine.paused,
+                                   "landings": engine.live.landings_snapshot()})
             if path == "/api/routes":
                 from .efb import airport_position
                 rows = logbook.query_all("""SELECT origin, destination, COUNT(*) AS n FROM flights
@@ -649,6 +666,15 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     return self._json({"error": "bad json"}, 400)
                 spy = engine.networks.vatspy() if engine.networks is not None else None
                 return self._json(app.set_manual_flight(data, engine.detector.runways, spy))
+            if path == "/api/flight/end":
+                # finish the flight now: log it if it has a landing, and clear the plan either way
+                if time.time() - engine.last_sample_wall > 5:
+                    engine.end_flight_now()             # no sim data coming: the engine thread won't pick it up
+                else:
+                    engine.end_requested = True
+                app.diversion = None
+                app.clear_flight()
+                return self._json(app.info())
             if path == "/api/hangar":
                 try:
                     data = json.loads(body or b"{}")

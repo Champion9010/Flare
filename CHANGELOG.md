@@ -2,6 +2,17 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.25.0] - 2026-11-30
+
+### Added
+- **Landing markers on the map.** Every touchdown on your current flight gets a marker on the live map, coloured by its score. Hover it for the landing rate, speed, G, wind, bounces, runway and grade; click it to open the landing report. Touch-and-goes get one too.
+
+### Changed
+- **Shutting down the engines ends the flight.** After you land and stop, Flare logs the flight as soon as every engine is off (MSFS and X-Plane). A pause on the taxiway no longer ends it early; if you leave the engines running, it ends after 10 minutes parked. The finished flight's plan is cleared so the flight card starts fresh.
+
+### Fixed
+- **"End flight" after landing.** Once you've landed, the button says "End flight" (not "Cancel flight") and really ends it: the flight is logged straight away and the plan is cleared.
+
 ## [0.24.1] - 2026-11-30
 
 ### Fixed
