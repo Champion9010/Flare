@@ -5,15 +5,16 @@
 // redeploy doesn't wipe everyone's history.
 
 export const FEEDS = {
-  vatsim: { url: "https://data.vatsim.net/v3/vatsim-data.json", every: 30_000 },
+  vatsim: { url: "https://data.vatsim.net/v3/vatsim-data.json", every: 15_000 },          // the feed regenerates every 15 s
   ivao: { url: "https://api.ivao.aero/v2/tracker/whazzup", every: 60_000 },
 };
-const MAX_POINTS = 720;            // 6 h at 30 s
+const MAX_POINTS = 1440;           // 6 h at 15 s
 const FORGET_MS = 15 * 60_000;     // gone for 15 minutes: the flight is over
 const MIN_MOVE = 0.02;             // degrees (~2 km) unless 2 minutes have passed
 const JUMP = 3;                    // degrees: reconnected somewhere else, start a new trail
+const TICK = Math.min(...Object.values(FEEDS).map((f) => f.every));
 const SAVE_EVERY = 5 * 60_000;     // checkpoint to storage this often
-const CHUNK = 100;                 // aircraft per stored row (keeps each row well under 2 MB)
+const CHUNK = 40;                  // aircraft per stored row (keeps each row well under 2 MB)
 
 /** [{key, lat, lon, alt}] from a feed. */
 export function positions(net, data) {
@@ -147,7 +148,7 @@ export class Tracks {
       }
     }
     await this.maybeSave();
-    await this.state.storage.setAlarm(Date.now() + 30_000);
+    await this.state.storage.setAlarm(Date.now() + TICK);
   }
 
   async ensureRunning() {

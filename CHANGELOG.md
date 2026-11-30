@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.21.4] - 2026-11-30
+
+### Changed
+- Smoother VATSIM trails: the Flare live service now records VATSIM traffic every 15 seconds, as often as VATSIM updates it, and keeps up to 6 hours of each flight.
+
 ## [0.21.3] - 2026-11-30
 
 ### Changed
