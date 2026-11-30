@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.29.0] - 2026-11-30
+
+### Added
+- **Choose your departure runway and SID.** When your plan has no departure runway or SID (a flight planned in Flare, or a SimBrief plan without them), the flight card on the map asks for them before you depart, and the EFB's flight form has the same choice. Pick the runway from the airport's list (with its length, and which one is into wind when you're on the ground there) and type the SID from your chart or clearance; Flare suggests one from your route. Change them any time with ✎ on the flight card. Your takeoff report then checks the runway you used against the one you chose.
+
 ## [0.28.1] - 2026-11-30
 
 ### Fixed

@@ -313,6 +313,31 @@ class AppContext:
         except Exception:
             log.exception("Couldn't add the aircraft to the hangar")
 
+    def set_departure(self, data: dict, runways=None) -> dict:
+        """Pick the departure runway and SID for the current plan (when SimBrief didn't give them, or to change them)."""
+        import re
+        if not self.flight:
+            return {"error": "Plan a flight first"}
+        rwy = re.sub(r"[^0-9LRC]", "", str(data.get("origin_rwy") or "").upper())[:3]
+        sid = re.sub(r"[^A-Z0-9]", "", str(data.get("sid") or "").upper())[:8]
+        if rwy and not re.fullmatch(r"(0[1-9]|[12][0-9]|3[0-6])[LRC]?", rwy):
+            return {"error": "That isn't a runway (e.g. 27L)"}
+        if sid and not re.fullmatch(r"[A-Z]{2,6}[0-9][A-Z]?", sid):
+            return {"error": "That doesn't look like a SID (e.g. MAXI1F)"}
+        origin = self.flight.get("origin") or ""
+        known = sorted({e.ident for e in (runways.ends if runways is not None else []) if e.airport == origin})
+        if rwy and known and rwy not in known:
+            return {"error": f"Runway {rwy} isn't at {origin} ({', '.join(known)})"}
+        procs = [p for p in (self.flight.get("procedures") or []) if p.get("kind") != "sid"]
+        if sid:
+            same = next((p for p in (self.flight.get("procedures") or []) if p.get("kind") == "sid" and p.get("name") == sid), None)
+            procs.insert(0, same or {"kind": "sid", "name": sid, "points": [], "manual": True})
+        self.flight = {**self.flight, "origin_rwy": rwy, "procedures": procs}
+        (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
+        log.info("Departure set: %s runway %s, SID %s", origin, rwy or "—", sid or "—")
+        self.publish("app", self.info())
+        return {"ok": True, "flight": self.flight}
+
     def flight_finished(self, rep: dict) -> None:
         """A flight was logged: its plan is done, so the next flight starts clean."""
         if self.flight is not None or self.diversion is not None:
