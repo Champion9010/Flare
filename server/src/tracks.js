@@ -105,7 +105,16 @@ export class Tracks {
   }
 
   async fetch(request) {
-    await this.ensureRunning();
+    try { await this.ensureRunning(); } catch { /* alarms unavailable: requests keep the data fresh instead */ }
+    // if the timer hasn't run recently, collect now so trails never go stale
+    const now = Date.now();
+    for (const net of Object.keys(FEEDS)) {
+      const last = this.book.updated[net] || 0;
+      if (now - last > FEEDS[net].every * 2 && (!this.next[net] || now >= this.next[net])) {
+        this.next[net] = now + FEEDS[net].every - 2000;
+        await this.collect(net);
+      }
+    }
     const url = new URL(request.url), net = url.searchParams.get("net") || "vatsim";
     const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json",
       "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });

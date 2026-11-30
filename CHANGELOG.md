@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.21.1] - 2026-11-30
+
+### Fixed
+- Online traffic trails from the Flare live service now fill in reliably, even if its background recorder hasn't run yet.
+
 ## [0.21.0] - 2026-11-30
 
 ### Added
