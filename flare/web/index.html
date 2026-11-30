@@ -2530,6 +2530,10 @@ function nmBetween(a, b) {
   const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * R) * Math.cos(b[0] * R) * Math.sin(dLo / 2) ** 2;
   return 2 * 3440.065 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
+// the card's live numbers, also refreshed from every telemetry sample so they match the top bar
+const fcAlt = (s) => s ? (s.on_ground ? "GND" : Math.round(s.alt_ft).toLocaleString() + " ft") : "—";
+const fcGs = (s) => s ? Math.round(s.gs_kt) + " kt" : "—";
+const fcVs = (s) => s ? Math.round(s.vs_fpm) + " fpm" : "—";
 function renderFlightCard(force) {
   const card = $("flight-card");
   if (!card || MAP.flight) return;
@@ -2606,7 +2610,7 @@ function renderFlightCard(force) {
   const destId = dv ? dv.icao : f ? f.destination : "";
   const title = f ? esc(f.callsign || f.flight || t("Your flight")) : t("Free flight");
   const sub = f ? esc([f.aircraft, f.registration].filter(Boolean).join(" · ")) : t("Tracking without a plan");
-  const stat = (k, v) => `<div><b>${v}</b><small>${t(k)}</small></div>`;
+  const stat = (k, v, id) => `<div><b${id ? ` id="${id}"` : ""}>${v}</b><small>${t(k)}</small></div>`;
   const net = ((appInfo || {}).settings || {}).network;
   const notStarted = !connected || (s.on_ground && s.gs_kt < 30);   // still at the gate (or the sim isn't running)
   const procs = f ? planProcs(f) : [];
@@ -2617,9 +2621,9 @@ function renderFlightCard(force) {
       <div class="ap" style="text-align:right">${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
     ${procs.length ? `<div class="fc-procs">${procs.map((p) => `<span class="${p.kind}" title="${p.kind === "sid" ? t("Departure procedure (SID)") : t("Arrival procedure (STAR)")}">${p.kind.toUpperCase()} ${esc(p.name)}</span>`).join("")}</div>` : ""}
     <div class="fc-stats">
-      ${stat("Altitude", s ? (s.on_ground ? "GND" : Math.round(s.alt_ft).toLocaleString() + " ft") : "—")}
-      ${stat("Ground speed", s ? Math.round(s.gs_kt) + " kt" : "—")}
-      ${stat("V/S", s ? Math.round(s.vs_fpm) + " fpm" : "—")}
+      ${stat("Altitude (MSL)", fcAlt(s), "fc-alt")}
+      ${stat("Ground speed", fcGs(s), "fc-gs")}
+      ${stat("V/S", fcVs(s), "fc-vs")}
       ${stat("To go", toGo !== null ? Math.round(toGo).toLocaleString() + " nm" : "—")}
       ${stat("Time to go", ete !== null ? fmtMin(ete) : "—")}
       ${stat("Top of descent", tod === null ? "—" : tod > 0 ? Math.round(tod) + " nm" : t("Descend"))}</div>
@@ -4074,6 +4078,7 @@ function connect() {
     $("l-vs").textContent = fmt(s.vs_fpm); $("l-ias").textContent = fmt(s.ias_kt); $("l-gs").textContent = fmt(s.gs_kt);
     $("l-g").textContent = fmt(s.g_force, 2);
     $("l-wind").textContent = `${fmt(s.wind_dir_deg).padStart(3, "0")}/${fmt(s.wind_kt)}`;
+    if ($("fc-alt")) { $("fc-alt").textContent = fcAlt(s); $("fc-gs").textContent = fcGs(s); $("fc-vs").textContent = fcVs(s); }
   });
   const onMap = () => document.body.classList.contains("view-map");
   es.addEventListener("touchdown", (e) => { const r = JSON.parse(e.data); toast(r); if (onMap()) return; selectedId = null; showView("report"); renderReport(r); });

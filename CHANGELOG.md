@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.24.1] - 2026-11-30
+
+### Fixed
+- **Flight card numbers now match the top bar.** The card's altitude, ground speed and V/S were refreshed only every few seconds, so they lagged the live readouts at the top. They now update with every sample. The card's altitude is labelled "Altitude (MSL)" — it's height above sea level, while the top bar shows height above the ground (AGL), so the two differ over high terrain.
+
 ## [0.24.0] - 2026-11-30
 
 ### Added

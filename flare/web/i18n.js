@@ -761,19 +761,19 @@ Object.assign(I18N.es, {
 Object.assign(I18N.de, { "🗺 Map": "🗺 Karte", "Live map": "Live-Karte", "Follow my aircraft": "Meinem Flugzeug folgen", "SimBrief route": "SimBrief-Route",
   "Online networks": "Online-Netzwerke", "VATSIM traffic": "VATSIM-Verkehr", "VATSIM ATC": "VATSIM-Lotsen", "IVAO traffic": "IVAO-Verkehr", "IVAO ATC": "IVAO-Lotsen",
   "Map style": "Kartenstil", "Match the theme": "Wie das Design", "Dark": "Dunkel", "Light": "Hell",
-  "OpenStreetMap": "OpenStreetMap", "Altitude": "Höhe", "Elapsed": "Vergangen", "Back to live": "Zurück zu live", "🗺 Map & playback": "🗺 Karte & Wiedergabe",
+  "OpenStreetMap": "OpenStreetMap", "Altitude": "Höhe", "Altitude (MSL)": "Höhe (MSL)", "Elapsed": "Vergangen", "Back to live": "Zurück zu live", "🗺 Map & playback": "🗺 Karte & Wiedergabe",
   "pilots": "Piloten", "offline": "offline", "The map couldn't load.": "Die Karte konnte nicht geladen werden.",
   "Theme: automatic": "Design: automatisch", "Theme: light": "Design: hell", "Theme: dark": "Design: dunkel" });
 Object.assign(I18N.fr, { "🗺 Map": "🗺 Carte", "Live map": "Carte en direct", "Follow my aircraft": "Suivre mon avion", "SimBrief route": "Route SimBrief",
   "Online networks": "Réseaux en ligne", "VATSIM traffic": "Trafic VATSIM", "VATSIM ATC": "ATC VATSIM", "IVAO traffic": "Trafic IVAO", "IVAO ATC": "ATC IVAO",
   "Map style": "Style de carte", "Match the theme": "Selon le thème", "Dark": "Sombre", "Light": "Clair",
-  "Altitude": "Altitude", "Elapsed": "Écoulé", "Back to live": "Retour au direct", "🗺 Map & playback": "🗺 Carte & lecture",
+  "Altitude": "Altitude", "Altitude (MSL)": "Altitude (MSL)", "Elapsed": "Écoulé", "Back to live": "Retour au direct", "🗺 Map & playback": "🗺 Carte & lecture",
   "pilots": "pilotes", "offline": "hors ligne", "The map couldn't load.": "La carte n'a pas pu se charger.",
   "Theme: automatic": "Thème : automatique", "Theme: light": "Thème : clair", "Theme: dark": "Thème : sombre" });
 Object.assign(I18N.es, { "🗺 Map": "🗺 Mapa", "Live map": "Mapa en directo", "Follow my aircraft": "Seguir mi avión", "SimBrief route": "Ruta de SimBrief",
   "Online networks": "Redes en línea", "VATSIM traffic": "Tráfico VATSIM", "VATSIM ATC": "ATC VATSIM", "IVAO traffic": "Tráfico IVAO", "IVAO ATC": "ATC IVAO",
   "Map style": "Estilo de mapa", "Match the theme": "Según el tema", "Dark": "Oscuro", "Light": "Claro",
-  "Altitude": "Altitud", "Elapsed": "Transcurrido", "Back to live": "Volver al directo", "🗺 Map & playback": "🗺 Mapa y reproducción",
+  "Altitude": "Altitud", "Altitude (MSL)": "Altitud (MSL)", "Elapsed": "Transcurrido", "Back to live": "Volver al directo", "🗺 Map & playback": "🗺 Mapa y reproducción",
   "pilots": "pilotos", "offline": "sin conexión", "The map couldn't load.": "No se pudo cargar el mapa.",
   "Theme: automatic": "Tema: automático", "Theme: light": "Tema: claro", "Theme: dark": "Tema: oscuro" });
 
