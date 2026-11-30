@@ -11,6 +11,7 @@ All notable changes to Flare. Newest first.
 - **No plan until you choose one.** Flare no longer imports your SimBrief plan, or reloads the last one, when it starts. The flight card waits for you to press SimBrief, plan it here, or just fly.
 
 ### Fixed
+- Trails follow taxiways. Every 15-second position from VATSIM is now kept to about a metre; before, positions were rounded to about 100 m and anything closer than 2 km apart was dropped, so ground movement showed as straight lines across the airfield.
 - Traffic trails now record continuously. The Flare live service was being unloaded by Cloudflare between its 15-second updates and losing recent points; it now stays loaded, so trails grow every 15 seconds and are there when you reopen Flare.
 
 ## [0.22.0] - 2026-11-30

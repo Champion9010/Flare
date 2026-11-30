@@ -13,7 +13,7 @@ test("trails grow, thin, restart and expire", () => {
   const b = new TrackBook();
   let t = 1_000_000;
   for (let i = 0; i < 10; i++) { b.add("vatsim", [{ key: "BAW1", id: "1", lat: 50 + i * 0.05, lon: 0, alt: 35000 }], t); t += 30_000; }
-  b.add("vatsim", [{ key: "BAW1", id: "1", lat: 50.451, lon: 0, alt: 35000 }], t);          // barely moved: skipped
+  b.add("vatsim", [{ key: "BAW1", id: "1", lat: 50.4501, lon: 0, alt: 35000 }], t);         // barely moved (~10 m): skipped
   assert.equal(b.track("vatsim", "BAW1").length, 10);
   assert.deepEqual(b.track("vatsim", "BAW1")[0], [50, 0, 35000]);
   assert.equal(b.recent("vatsim", 4).BAW1.length, 4);
@@ -55,4 +55,13 @@ test("long trails stay compact and capped", async () => {
   assert.equal(p.last()[3], 1_800_000_000_000 + 1999 * 15_000);
   const q = new Path(p.flat());
   assert.equal(q.length, 1440);
+});
+
+test("taxiing aircraft keep every point, to about a metre", () => {
+  const b = new TrackBook();
+  let t = 1_800_000_000_000;
+  for (let i = 0; i < 10; i++) b.add("vatsim", [{ key: "EZY1", id: "1", lat: 51.27 + i * 0.0006, lon: -0.77 + i * 0.0004, alt: 200 }], t += 15_000);
+  const tr = b.track("vatsim", "EZY1");
+  assert.equal(tr.length, 10);
+  assert.deepEqual(tr[3], [51.2718, -0.7688, 200]);
 });

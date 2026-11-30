@@ -10,7 +10,7 @@ export const FEEDS = {
 };
 const MAX_POINTS = 1440;           // 6 h at 15 s
 const FORGET_MS = 15 * 60_000;     // gone for 15 minutes: the flight is over
-const MIN_MOVE = 0.02;             // degrees (~2 km) unless 2 minutes have passed
+const MIN_MOVE = 0.0002;           // degrees (~20 m): keep every taxi movement, skip parked aircraft for 2 minutes
 const JUMP = 3;                    // degrees: reconnected somewhere else, start a new trail
 // Cloudflare unloads a Durable Object that's idle for ~10 s, which would throw away everything held in
 // memory; ticking every 5 s keeps the recorder loaded (feeds are still only fetched when they're due).
@@ -36,11 +36,12 @@ export function positions(net, data) {
   return out;
 }
 
-// One aircraft's path, packed as four 32-bit integers per point (lat and lon in thousandths of a degree,
+// One aircraft's path, packed as four 32-bit integers per point (lat and lon in 1e-5 degrees,
 // altitude in hundreds of feet, seconds since 2020): 16 bytes a point instead of ~80 for nested arrays,
 // so six hours of the whole network fits comfortably in a Durable Object's memory.
+const SCALE = 100_000;                             // 1e-5 degrees, about a metre: enough to follow taxiways
 const EPOCH = 1_577_836_800;                       // 2020-01-01, in seconds
-const pack = (lat, lon, alt, t) => [Math.round(lat * 1000), Math.round(lon * 1000), alt, Math.round(t / 1000) - EPOCH];
+const pack = (lat, lon, alt, t) => [Math.round(lat * SCALE), Math.round(lon * SCALE), alt, Math.round(t / 1000) - EPOCH];
 export class Path {
   constructor(flat) {
     this.n = flat ? Math.floor(flat.length / 4) : 0;
@@ -51,7 +52,7 @@ export class Path {
   last() {
     if (!this.n) return null;
     const i = (this.n - 1) * 4, b = this.buf;
-    return [b[i] / 1000, b[i + 1] / 1000, b[i + 2], (b[i + 3] + EPOCH) * 1000];
+    return [b[i] / SCALE, b[i + 1] / SCALE, b[i + 2], (b[i + 3] + EPOCH) * 1000];
   }
   clear() { this.n = 0; }
   push(lat, lon, alt, t) {
@@ -65,7 +66,7 @@ export class Path {
   /** [[lat, lon, alt_ft], ...] for the last n points (all by default) */
   points(n = this.n) {
     const out = [];
-    for (let i = Math.max(0, this.n - n); i < this.n; i++) out.push([this.buf[i * 4] / 1000, this.buf[i * 4 + 1] / 1000, this.buf[i * 4 + 2] * 100]);
+    for (let i = Math.max(0, this.n - n); i < this.n; i++) out.push([this.buf[i * 4] / SCALE, this.buf[i * 4 + 1] / SCALE, this.buf[i * 4 + 2] * 100]);
     return out;
   }
   flat() { return Array.from(this.buf.subarray(0, this.n * 4)); }
@@ -81,7 +82,7 @@ export class TrackBook {
       if (!t || t.id !== p.id) { t = { id: p.id, pts: new Path() }; m.set(p.key, t); }
       t.seen = now;
       const last = t.pts.last();
-      const lat = Math.round(p.lat * 1000) / 1000, lon = Math.round(p.lon * 1000) / 1000, alt = Math.round((p.alt || 0) / 100);
+      const lat = Math.round(p.lat * SCALE) / SCALE, lon = Math.round(p.lon * SCALE) / SCALE, alt = Math.round((p.alt || 0) / 100);
       if (last) {
         const moved = Math.max(Math.abs(lat - last[0]), Math.abs(lon - last[1]));
         if (moved > JUMP) t.pts.clear();
@@ -141,12 +142,12 @@ export class Tracks {
   }
 
   async restore() {
-    this.saved = (await this.state.storage.get("snap:at")) || 0;
-    const n = await this.state.storage.get("snap:n");
+    this.saved = (await this.state.storage.get("snap2:at")) || 0;
+    const n = await this.state.storage.get("snap2:n");
     if (!n) return;
     const rows = [];
     for (let i = 0; i < n; i++) {
-      const b = await this.state.storage.get(`snap:${i}`);
+      const b = await this.state.storage.get(`snap2:${i}`);
       if (b) rows.push(...JSON.parse(await gunzip(b)));
     }
     this.book.load(rows);
@@ -155,12 +156,12 @@ export class Tracks {
   async save() {
     const rows = this.book.dump(), puts = {};
     let n = 0;
-    for (let i = 0; i < rows.length; i += CHUNK) puts[`snap:${n++}`] = await gzip(JSON.stringify(rows.slice(i, i + CHUNK)));
-    const old = (await this.state.storage.get("snap:n")) || 0;
-    puts["snap:n"] = n;
-    puts["snap:at"] = Date.now();
+    for (let i = 0; i < rows.length; i += CHUNK) puts[`snap2:${n++}`] = await gzip(JSON.stringify(rows.slice(i, i + CHUNK)));
+    const old = (await this.state.storage.get("snap2:n")) || 0;
+    puts["snap2:n"] = n;
+    puts["snap2:at"] = Date.now();
     await this.state.storage.put(puts);
-    if (old > n) await this.state.storage.delete(Array.from({ length: old - n }, (_, i) => `snap:${n + i}`));
+    if (old > n) await this.state.storage.delete(Array.from({ length: old - n }, (_, i) => `snap2:${n + i}`));
     this.saved = Date.now();
   }
 

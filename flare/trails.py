@@ -14,7 +14,7 @@ from typing import Optional
 MAX_POINTS = 480           # ~2 h at one point every 15 s
 SHORT = 24                 # points sent with every aircraft (~6-12 min)
 FORGET_S = 600             # drop aircraft not seen for 10 minutes
-MIN_MOVE_DEG = 0.004       # ~400 m: closer points are skipped unless 2 minutes have passed
+MIN_MOVE_DEG = 0.0002      # ~20 m: keeps taxiing, skips parked aircraft unless 2 minutes have passed
 JUMP_DEG = 3.0             # a jump this big (reconnect, slew) starts a new trail
 
 
@@ -41,7 +41,7 @@ class TrailStore:
                     d.clear()
                 elif moved < MIN_MOVE_DEG and t - pt < 120:
                     return
-            d.append((t, round(lat, 4), round(lon, 4), round(alt or 0)))
+            d.append((t, round(lat, 5), round(lon, 5), round(alt or 0)))
 
     def feed(self, prefix: str, pilots: list, key: str = "callsign") -> None:
         for p in pilots:
@@ -57,7 +57,7 @@ class TrailStore:
                 self._t.pop(k, None)
                 self._seen.pop(k, None)
 
-    def seed(self, key: str, pts: list, spacing_s: float = 30.0) -> bool:
+    def seed(self, key: str, pts: list, spacing_s: float = 15.0) -> bool:
         """Take a longer history recorded by the Flare live service (oldest first: [[lat, lon, alt], ...])."""
         if not pts:
             return False
@@ -66,7 +66,7 @@ class TrailStore:
             d = self._t.get(key)
             if d is not None and len(d) >= len(pts):
                 return False
-            nd = deque(((now - (len(pts) - i) * spacing_s, round(p[0], 4), round(p[1], 4), round(p[2] or 0)) for i, p in enumerate(pts)),
+            nd = deque(((now - (len(pts) - i) * spacing_s, round(p[0], 5), round(p[1], 5), round(p[2] or 0)) for i, p in enumerate(pts)),
                        maxlen=MAX_POINTS)
             if d:                                          # keep what we've seen since, if it's newer
                 nd.append(d[-1])

@@ -6,7 +6,7 @@ def test_trails_thin_break_and_forget():
     ts = TrailStore(now=lambda: t[0])
     ts.add("vatsim:BAW1", 51.0, 0.0, 30000)
     t[0] += 15
-    ts.add("vatsim:BAW1", 51.001, 0.0, 30000)          # barely moved: skipped
+    ts.add("vatsim:BAW1", 51.0001, 0.0, 30000)         # barely moved (~10 m): skipped
     assert len(ts.full("vatsim:BAW1")) == 1
     for i in range(1, 40):
         t[0] += 15
@@ -49,3 +49,13 @@ def test_seed_from_service_and_full_track(tmp_path, monkeypatch):
     assert tr[0] == [48, -2, 10000] and tr[-1] == [50.5, 0.2, 31000] and "cs=EZY9" in calls[-1]
     n.fetch = lambda url: (_ for _ in ()).throw(OSError("offline"))
     assert n.trail("vatsim", "EZY9") == [[50.5, 0.2, 31000]]                           # service down: what we saw
+
+
+def test_taxiing_is_kept_to_the_metre():
+    t = [0.0]
+    ts = TrailStore(now=lambda: t[0])
+    for i in range(10):                                  # ~70 m every 15 s, like a taxiing aircraft
+        t[0] += 15
+        ts.add("vatsim:EZY1", 51.27 + i * 0.0006, -0.77 + i * 0.0004, 200)
+    tr = ts.full("vatsim:EZY1")
+    assert len(tr) == 10 and tr[3] == [51.2718, -0.7688, 200]
