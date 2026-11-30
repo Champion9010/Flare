@@ -359,6 +359,12 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                                   "application/json", {"Access-Control-Allow-Origin": "*"})
             if path == "/stream":
                 return self._send(200, (WEB / "stream.html").read_bytes(), "text/html; charset=utf-8")
+            if path == "/splash":
+                return self._send(200, (WEB / "splash.html").read_bytes(), "text/html; charset=utf-8")
+            if path == "/api/startup":
+                st = dict(getattr(app, "startup", None) or {}) if app else {}
+                st.update({"version": __version__, "lang": app.settings.get("language") if app else "auto"})
+                return self._json(st)
             if path == "/overlay":
                 return self._send(200, (WEB / "overlay.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/status":

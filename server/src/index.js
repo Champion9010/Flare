@@ -23,6 +23,7 @@ import { Board, clean } from "./presence.js";
 import * as stats from "./stats.js";
 import * as premium from "./premium.js";
 import { profilePage } from "./pages.js";
+export { Tracks } from "./tracks.js";
 
 const HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, DELETE",
@@ -223,6 +224,9 @@ export default {
     if (url.pathname === "/v1/health") return json({ ok: true, service: "flare-live" });
     if (url.pathname === "/") return json({ service: "flare-live", docs: "https://github.com/Champion9010/Flare" });
     if (!url.pathname.startsWith("/v1/") && !/^\/p\/\d{8}$/.test(url.pathname)) return json({ error: "not found" }, 404);
+    if (url.pathname === "/v1/track" || url.pathname === "/v1/trails" || url.pathname === "/v1/tracks/status") {
+      return env.TRACKS.get(env.TRACKS.idFromName("global")).fetch(request);
+    }
     return env.PRESENCE.get(env.PRESENCE.idFromName("global")).fetch(request);
   },
 };

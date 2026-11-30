@@ -13,6 +13,7 @@ import logging
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -261,6 +262,7 @@ class Networks:
         self._lock = threading.Lock()
         from .trails import TrailStore
         self.trails = TrailStore()
+        self._seeded: dict[str, float] = {}
 
     def _cached_file(self, name: str, url: str) -> Optional[bytes]:
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -319,10 +321,39 @@ class Networks:
         self._cache[network] = (now, out)
         return out
 
+    def _seed(self, network: str) -> None:
+        """Recent trails of everyone online, recorded around the clock by the Flare live service."""
+        from .presence import server_url
+        base = server_url()
+        if not base:
+            return
+        try:
+            d = json.loads(self.fetch(f"{base}/v1/trails?net={network}&n=24"))
+        except Exception as e:
+            log.debug("Couldn't load %s trails from the Flare service: %s", network, e)
+            return
+        for cs, pts in (d.get("trails") or {}).items():
+            self.trails.seed(f"{network}:{cs}", pts)
+
     def with_trails(self, network: str) -> dict:
         """online(), with each pilot's recent trail attached."""
+        now = time.time()
+        if now - self._seeded.get(network, 0) > 300:
+            self._seeded[network] = now
+            threading.Thread(target=self._seed, args=(network,), daemon=True).start()
         d = self.online(network)
         return {**d, "pilots": self.trails.attach(network, d.get("pilots") or [])}
 
     def trail(self, network: str, callsign: str) -> Optional[list]:
-        return self.trails.full(f"{network}:{callsign}")
+        """The whole flight so far: from the Flare live service if it has more than we've seen."""
+        local = self.trails.full(f"{network}:{callsign}") or []
+        from .presence import server_url
+        base = server_url()
+        if base:
+            try:
+                remote = json.loads(self.fetch(f"{base}/v1/track?net={network}&cs={urllib.parse.quote(callsign)}")).get("track") or []
+                if len(remote) > len(local):
+                    return remote + local[-1:]
+            except Exception as e:
+                log.debug("Couldn't load the %s track from the Flare service: %s", callsign, e)
+        return local or None

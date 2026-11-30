@@ -58,7 +58,7 @@ jobs:
           Get-Content flare/__init__.py
 
       - name: Test the Flare live service
-        run: node --test server/test/presence.test.js server/test/stats.test.js server/test/premium.test.js
+        run: node --test server/test/presence.test.js server/test/stats.test.js server/test/premium.test.js server/test/tracks.test.js
 
       # The Flare live service (other Flare pilots on the map) runs on Cloudflare Workers. On main it is
       # deployed from server/ and its address is built into the app. Needs the CLOUDFLARE_API_TOKEN secret
@@ -108,6 +108,10 @@ jobs:
             Start-Sleep -Seconds 5
             try { "Health check: " + (Invoke-RestMethod "$($m.Value)/v1/health" | ConvertTo-Json -Compress) }
             catch { "::warning::Flare live service deployed but the health check failed: $_" }
+            # the traffic-trail recorder polls VATSIM/IVAO on its own; give it a minute, then report
+            try { Invoke-RestMethod "$($m.Value)/v1/trails?net=vatsim&n=2" | Out-Null; Start-Sleep -Seconds 75
+                  "Trail recorder: " + (Invoke-RestMethod "$($m.Value)/v1/tracks/status" | ConvertTo-Json -Compress) }
+            catch { "::warning::Trail recorder status unavailable: $_" }
           }
           else { "::warning::Deployed, but couldn't find the workers.dev address in wrangler's output" }
 

@@ -2,6 +2,18 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.21.0] - 2026-11-30
+
+### Added
+- **Launch screen.** Flare opens with a small launch window that shows its progress and checks for updates. If there's a new version, it downloads and installs it before opening, so you're always up to date. Starting minimised with Windows skips it.
+- **Start a flight from the map.** The live map has a new flight card with four ways to begin: import from SimBrief, plan the flight right there, just fly without a plan, or join a flight party with a code.
+- **Follow your flight from the map.** Once you're flying, the card shows your route with a progress bar, altitude, speed, vertical speed, distance and time to go, and distance to top of descent. It has quick buttons for the EFB, diverting, prefiling, notes and ending the flight, and you can minimise it.
+- **Full trails for online traffic.** The Flare live service now records VATSIM and IVAO traffic around the clock. Trails appear as soon as you open the map, and clicking an aircraft shows its whole flight since it connected, not just what Flare has seen since you started it.
+
+### Changed
+- **Full-width pages.** Every page now uses the whole window instead of a centred column.
+- **Map layers on the right.** The map's layer and traffic controls moved to a collapsible "Layers" panel on the right, and the zoom buttons moved to the bottom right.
+
 ## [0.20.0] - 2026-11-29
 
 ### Added

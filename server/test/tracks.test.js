@@ -1,0 +1,25 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { TrackBook, positions } from "../src/tracks.js";
+
+test("feeds become positions", () => {
+  const v = positions("vatsim", { pilots: [{ callsign: "BAW1", cid: 1, latitude: 51, longitude: 0, altitude: 35000 }, { callsign: "X", latitude: null }] });
+  assert.deepEqual(v, [{ key: "BAW1", id: "1", lat: 51, lon: 0, alt: 35000 }]);
+  const i = positions("ivao", { clients: { pilots: [{ callsign: "EZY2", userId: 5, lastTrack: { latitude: 50, longitude: 1, altitude: 9000 } }] } });
+  assert.equal(i[0].key, "EZY2");
+});
+
+test("trails grow, thin, restart and expire", () => {
+  const b = new TrackBook();
+  let t = 1_000_000;
+  for (let i = 0; i < 10; i++) { b.add("vatsim", [{ key: "BAW1", id: "1", lat: 50 + i * 0.05, lon: 0, alt: 35000 }], t); t += 30_000; }
+  b.add("vatsim", [{ key: "BAW1", id: "1", lat: 50.451, lon: 0, alt: 35000 }], t);          // barely moved: skipped
+  assert.equal(b.track("vatsim", "BAW1").length, 10);
+  assert.deepEqual(b.track("vatsim", "BAW1")[0], [50, 0, 35000]);
+  assert.equal(b.recent("vatsim", 4).BAW1.length, 4);
+  b.add("vatsim", [{ key: "BAW1", id: "2", lat: 10, lon: 10, alt: 0 }], t += 30_000);       // someone else now uses the callsign
+  assert.equal(b.track("vatsim", "BAW1").length, 1);
+  b.add("vatsim", [], t + 16 * 60_000);
+  assert.equal(b.track("vatsim", "BAW1"), null);
+  assert.equal(b.status().vatsim.aircraft, 0);
+});

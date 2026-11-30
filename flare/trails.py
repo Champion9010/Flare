@@ -57,6 +57,23 @@ class TrailStore:
                 self._t.pop(k, None)
                 self._seen.pop(k, None)
 
+    def seed(self, key: str, pts: list, spacing_s: float = 30.0) -> bool:
+        """Take a longer history recorded by the Flare live service (oldest first: [[lat, lon, alt], ...])."""
+        if not pts:
+            return False
+        now = self.now()
+        with self._lock:
+            d = self._t.get(key)
+            if d is not None and len(d) >= len(pts):
+                return False
+            nd = deque(((now - (len(pts) - i) * spacing_s, round(p[0], 4), round(p[1], 4), round(p[2] or 0)) for i, p in enumerate(pts)),
+                       maxlen=MAX_POINTS)
+            if d:                                          # keep what we've seen since, if it's newer
+                nd.append(d[-1])
+            self._t[key] = nd
+            self._seen[key] = now
+        return True
+
     def short(self, key: str, n: int = SHORT) -> list:
         with self._lock:
             d = self._t.get(key)
