@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.25.1] - 2026-11-30
+
+### Added
+- **Profile button.** The bottom of the left-hand bar has a Profile button with your initials. With Flare Premium it gets a gold ring and the Premium badge, so you can see at a glance whether Premium is on. Click it to open your Account settings.
+
 ## [0.25.0] - 2026-11-30
 
 ### Added
