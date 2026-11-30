@@ -52,7 +52,7 @@ def _overpass(query: str, timeout: float = 60) -> bytes:
 
 def simplify(data: dict) -> dict:
     """Overpass JSON -> the few shapes the map draws."""
-    out = {"taxiways": [], "aprons": [], "terminals": [], "runways": [], "stands": [], "gates": []}
+    out: dict[str, list] = {"taxiways": [], "aprons": [], "terminals": [], "runways": [], "stands": [], "gates": []}
     for el in data.get("elements", []):
         tags = el.get("tags") or {}
         kind = tags.get("aeroway")

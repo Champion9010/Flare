@@ -14,7 +14,7 @@ import sys
 import time
 from ctypes import POINTER, byref, c_char_p, c_double, c_float, c_uint32, c_void_p
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Any, Iterator, Optional
 
 from ..models import Sample
 from .control import Command, Controllable
@@ -120,16 +120,17 @@ class SimConnectSource(Controllable):
     def __init__(self, dll_path: Optional[Path] = None, retry_s: float = 5.0):
         if sys.platform != "win32":
             raise RuntimeError("SimConnect is only available on Windows (use --demo elsewhere)")
-        self.dll_path = dll_path or find_dll()
-        if not self.dll_path:
+        found = dll_path or find_dll()
+        if not found:
             raise RuntimeError("SimConnect.dll not found. Install the MSFS SDK, `pip install SimConnect`, "
                                "or set FLARE_SIMCONNECT_DLL to its path.")
-        self.dll = ctypes.WinDLL(str(self.dll_path))
+        self.dll_path: Path = Path(found)
+        self.dll: Any = getattr(ctypes, "WinDLL")(str(self.dll_path))   # Windows only (checked above)
         self._proto()
-        self.retry_s = retry_s
-        self.h = c_void_p()
-        self.status = "Waiting for simulator"
-        self.title = ""
+        self.retry_s: float = retry_s
+        self.h: Any = c_void_p()
+        self.status: str = "Waiting for simulator"
+        self.title: str = ""
 
     def _proto(self) -> None:
         d = self.dll

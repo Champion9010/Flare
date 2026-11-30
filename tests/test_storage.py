@@ -103,3 +103,51 @@ def test_hangar_from_before_photos_gets_the_photo_columns(tmp_path):
     assert a["registration"] == "G-EUPT" and a["location"] == "EGLL" and a["flights"] == 7
     Hangar(lb)                                         # opening again changes nothing
     assert len(h.list()) == 1
+
+
+def _summary(lb, kind, rid):
+    row = lb.query_one("SELECT summary FROM summaries WHERE kind = ? AND id = ?", (kind, rid))
+    return json.loads(row["summary"]) if row else None
+
+
+def test_slim_summaries_follow_adds_and_deletes(tmp_path):
+    lb = Logbook(tmp_path / "l.db")
+    rep = _landing()
+    assert rep.get("profile")
+    lid = lb.add(rep)
+    s = _summary(lb, "landing", lid)
+    assert "profile" not in s and s["touchdown"]["vs_fpm"] == rep["touchdown"]["vs_fpm"]
+    assert lb.get(lid)["profile"] == rep["profile"]                       # the full report is untouched
+    fid = lb.add_flight({"created_at": "2026-01-01T10:00:00", "landing_id": lid, "track": [[0, 51, 0, 0, 0, 0]] * 50,
+                         "times": {"block_min": 1, "air_min": 1}, "distance": {"flown_nm": 1}, "fuel": {"block_lb": 1},
+                         "score": {"total": 1, "grade": "F"}})
+    assert "track" not in _summary(lb, "flight", fid) and _summary(lb, "flight", fid)["landing_id"] == lid
+    assert lb.delete(lid) and _summary(lb, "landing", lid) is None
+    assert lb.delete_flight(fid) and _summary(lb, "flight", fid) is None
+
+
+def test_summaries_filled_in_for_an_older_logbook_and_repaired(tmp_path):
+    p = tmp_path / "l.db"
+    lb = Logbook(p)
+    ids = [lb.add(_landing()) for _ in range(3)]
+    lb._db.execute("DROP TABLE summaries")                               # as saved by a version before summaries
+    lb._db.commit()
+    lb._db.close()
+
+    lb = Logbook(p)
+    assert all(_summary(lb, "landing", i) for i in ids)
+    assert "profile" not in _summary(lb, "landing", ids[0])
+    assert [e["id"] for e in lb.logbook_entries()] == list(reversed(ids))
+    lb._db.execute("INSERT INTO summaries VALUES ('landing', 999, '{}')")  # left behind by something else
+    lb._db.execute("DELETE FROM summaries WHERE id = ?", (ids[1],))
+    lb._db.commit()
+    assert lb.sync_summaries() == 1
+    assert _summary(lb, "landing", 999) is None and _summary(lb, "landing", ids[1])
+
+
+def test_wipe_clears_summaries(tmp_path):
+    from flare.account import wipe_logbook
+    lb = Logbook(tmp_path / "l.db")
+    lb.add(_landing())
+    wipe_logbook(lb)
+    assert lb.query_one("SELECT COUNT(*) AS n FROM summaries")["n"] == 0 and lb.logbook_entries() == []

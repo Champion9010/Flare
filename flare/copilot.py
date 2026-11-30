@@ -12,7 +12,7 @@ import logging
 import math
 import threading
 import time
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +50,7 @@ class Copilot:
         self.tod_done = False
         self._prefetched: set = set()
         self._located: set = set()
-        self.logbook = None                 # set by the app: for "where did I leave this aircraft?"
+        self.logbook: Any = None            # set by the app: for "where did I leave this aircraft?"
 
     def dest_elevation(self, icao: str) -> float:
         db = getattr(self.engine.detector, "runways", None)

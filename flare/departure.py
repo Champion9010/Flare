@@ -164,7 +164,9 @@ def analyze_departure(samples: Sequence[Sample], lift_idx: int, runways: Optiona
     }
     if rwy:
         e = rwy.end
-        devs, lift_along, rot_along = [], None, None
+        devs: list[float] = []
+        lift_along = 0.0                                 # set by the loop, which always reaches liftoff
+        rot_along: Optional[float] = None
         for k, s in enumerate(samples[start:lift_idx + 1], start):
             al, cr = along_cross(e.lat, e.lon, e.heading, s.lat, s.lon)
             devs.append(abs(cr))
@@ -193,7 +195,7 @@ def _profile(samples, start, lift_idx, rwy, max_points: int = 400) -> dict:
     seg = samples[max(0, start - 30):]
     step = max(1, len(seg) // max_points)
     pts = [s for i, s in enumerate(seg) if i % step == 0 or s is lift]
-    out = {k: [] for k in ("t", "hab", "vs", "ias", "gs", "pitch", "bank", "along", "cross")}
+    out: dict = {k: [] for k in ("t", "hab", "vs", "ias", "gs", "pitch", "bank", "along", "cross")}
     for s in pts:
         out["t"].append(round(s.t - lift.t, 2))
         out["hab"].append(round(s.alt_ft - lift.alt_ft, 1))

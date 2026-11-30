@@ -244,7 +244,7 @@ def build_package(dest: Path, version: str, port: int = 8765) -> Path:
             min_size=(14, 14), default_size=(22, 30), top=25, right=2),
     }
     now = _filetime(time.time())
-    content = []
+    content: list[dict] = []
     for rel, data in files.items():
         p = tmp / rel
         p.parent.mkdir(parents=True, exist_ok=True)

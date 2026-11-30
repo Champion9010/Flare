@@ -69,7 +69,7 @@ def fly(end: RunwayEnd, sc: Scenario, hz: float = 30.0, t0: float = 0.0,
     g = 1.0
     pitch = 2.5
     td_latched = rng.uniform(0.5, 3.0)       # stale value from a "previous" landing
-    on_ground_t = None
+    on_ground_t = t0                 # set at touchdown, before the roll uses it
     turb = 0.0
 
     while True:
@@ -177,7 +177,8 @@ def fly_departure(end: RunwayEnd, sc: TakeoffScenario, hz: float = 30.0, t0: flo
     elev = end.elevation_ft or 0.0
     head, _ = wind_components(sc.wind_dir, sc.wind_kt, end.heading)
     x, y, h, gs, vs, pitch = sc.start_ft, 0.0, 0.0, 0.0, 0.0, 0.0
-    t, lift_t, phase = t0, None, "hold"
+    t, phase = t0, "hold"
+    lift_t: Optional[float] = None
     drift_dir = rng.choice((-1, 1))
     while True:
         ias = max(0.0, gs + head) if gs > 0 else 0.0
@@ -194,7 +195,7 @@ def fly_departure(end: RunwayEnd, sc: TakeoffScenario, hz: float = 30.0, t0: flo
                 phase, lift_t = "climb", t
         if phase == "climb":
             pitch = min(sc.target_pitch, pitch + sc.rotation_rate * dt)
-            gs += max(0.0, 1.5 - (t - lift_t) * 0.1) * dt
+            gs += max(0.0, 1.5 - (t - (lift_t or t)) * 0.1) * dt
             vs += ((2200 / 60) - vs) * 0.8 * dt
             h += vs * dt
             y += (0 - y) * 0.2 * dt
@@ -245,7 +246,7 @@ def with_fuel(samples: Iterator[Sample], rng: random.Random) -> Iterator[Sample]
     """Adds a fuel quantity that burns slowly on the ground and faster in the air, and simple weather
     (visibility, temperature, QNH, sometimes rain and gusts)."""
     fuel, last_t = None, None
-    wx = {"visibility_m": 9999.0, "temp_c": 12.0, "qnh_hpa": 1013.0, "precip": 2, "gust": 0.0}
+    wx: dict = {"visibility_m": 9999.0, "temp_c": 12.0, "qnh_hpa": 1013.0, "precip": 2, "gust": 0.0}
     for s in samples:
         if last_t is None or s.t - last_t > 2.0:
             wx = {"visibility_m": rng.choice([9999.0, 9999.0, 6000.0, 3500.0]), "temp_c": rng.uniform(-5, 28),
@@ -313,6 +314,8 @@ class DemoSource(Controllable):
             for s in fly(end, sc, hz=self.hz, t0=t, rng=self.rng):
                 last = s
                 yield s
+            if last is None:
+                continue
             # parked at the gate (block-on), then the next flight starts at another airport
             for _ in range(int(self.hz * 20)):
                 last = replace(last, t=last.t + 1.0 / self.hz)

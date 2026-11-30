@@ -89,9 +89,12 @@ class RunwayDB:
             if not length:
                 continue
             width = _f(row.get("width_ft", "")) or 100.0
-            coords = {p: (_f(row.get(f"{p}_latitude_deg", "")), _f(row.get(f"{p}_longitude_deg", "")))
-                      for p in ("le", "he")}
-            if None in coords["le"] or None in coords["he"]:
+            raw = {p: (_f(row.get(f"{p}_latitude_deg", "")), _f(row.get(f"{p}_longitude_deg", ""))) for p in ("le", "he")}
+            coords: dict[str, tuple[float, float]] = {}
+            for p, (la_, lo_) in raw.items():
+                if la_ is not None and lo_ is not None:
+                    coords[p] = (la_, lo_)
+            if len(coords) < 2:
                 continue
             for p, q in (("le", "he"), ("he", "le")):
                 (la, lo), (qa, qo) = coords[p], coords[q]

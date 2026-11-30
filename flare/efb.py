@@ -73,14 +73,16 @@ def airport_position(runways, icao: str, spy=None) -> Optional[tuple[float, floa
 def hangar(logbook) -> list[dict]:
     """Your aircraft (by registration where known), with hours, flights and where each was left."""
     rows = logbook.query_all("""
-        SELECT COALESCE(NULLIF(json_extract(report, '$.flight.registration'), ''), aircraft) AS k,
-               json_extract(report, '$.flight.registration') AS reg, aircraft,
-               COUNT(*) AS flights, COALESCE(SUM(block_min), 0) AS minutes, MAX(id) AS last_id
-        FROM flights GROUP BY k ORDER BY MAX(id) DESC LIMIT 200""")
+        SELECT COALESCE(NULLIF(json_extract(s.summary, '$.flight.registration'), ''), aircraft) AS k,
+               json_extract(s.summary, '$.flight.registration') AS reg, aircraft,
+               COUNT(*) AS flights, COALESCE(SUM(block_min), 0) AS minutes, MAX(f.id) AS last_id
+        FROM flights f LEFT JOIN summaries s ON s.kind = 'flight' AND s.id = f.id
+        GROUP BY k ORDER BY MAX(f.id) DESC LIMIT 200""")
     out = []
     for r in rows:
-        last = logbook.query_one("""SELECT destination, created_at, json_extract(report, '$.stand_in') AS stand,
-            json_extract(report, '$.flight.aircraft') AS type FROM flights WHERE id = ?""", (r["last_id"],))
+        last = logbook.query_one("""SELECT destination, created_at, json_extract(s.summary, '$.stand_in') AS stand,
+            json_extract(s.summary, '$.flight.aircraft') AS type FROM flights f
+            LEFT JOIN summaries s ON s.kind = 'flight' AND s.id = f.id WHERE f.id = ?""", (r["last_id"],))
         out.append({"key": r["k"] or "", "registration": r["reg"] or "", "aircraft": r["aircraft"] or "",
                     "type": (last["type"] if last else "") or "", "flights": r["flights"], "minutes": round(r["minutes"] or 0),
                     "last_airport": (last["destination"] if last else "") or "", "last_stand": (last["stand"] if last else "") or "",

@@ -20,7 +20,7 @@ def _s(d: Any, *path: str) -> str:
     return str(d).strip()
 
 
-def _num(v: str) -> Optional[float]:
+def _num(v: Any) -> Optional[float]:
     try:
         return float(v)
     except (TypeError, ValueError):
@@ -37,6 +37,7 @@ def parse_ofp(ofp: dict) -> dict:
     airline = _s(ofp, "general", "icao_airline")
     number = _s(ofp, "general", "flight_number")
     units = _s(ofp, "params", "units") or "kgs"
+    block_s = _num(_s(ofp, "times", "est_block"))
     ete = next((v for v in (_num(_s(ofp, "times", k)) for k in
                             ("est_time_enroute", "sched_time_enroute", "est_block")) if v), None)
     gen = _s(ofp, "params", "time_generated")
@@ -72,7 +73,7 @@ def parse_ofp(ofp: dict) -> dict:
         "max_tow": _num(_s(ofp, "weights", "max_tow")),
         "plan_burn": _num(_s(ofp, "fuel", "enroute_burn")),
         "plan_ramp": _num(_s(ofp, "fuel", "plan_ramp")),
-        "block_min": round(_num(_s(ofp, "times", "est_block")) / 60) if _num(_s(ofp, "times", "est_block")) else None,
+        "block_min": round(block_s / 60) if block_s else None,
         "distance_nm": _num(_s(ofp, "general", "route_distance")) or _num(_s(ofp, "general", "air_distance")),
         "ete_min": round(ete / 60) if ete else None,
         "route_points": _route_points(ofp),
@@ -108,7 +109,7 @@ def _prefile(ofp: dict) -> dict:
 
 def _route_points(ofp: dict) -> list:
     """[[ident, lat, lon], ...] from the OFP navlog, plus origin/destination airports."""
-    pts = []
+    pts: list = []
 
     def add(ident, lat, lon):
         la, lo = _num(lat), _num(lon)
@@ -274,7 +275,7 @@ def flight_context(flight: Optional[dict], rep: dict) -> Optional[dict]:
 def on_time(flight: dict, rep: dict) -> dict:
     """On-time performance against the SimBrief schedule (an arrival within 15 minutes counts as on time)."""
     from datetime import datetime
-    out = {}
+    out: dict = {}
     try:
         started = datetime.strptime(rep.get("created_at") or "", "%Y-%m-%dT%H:%M:%S").timestamp()
     except ValueError:

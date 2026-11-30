@@ -113,7 +113,8 @@ class Hangar:
     # ------------------------------------------------------------------ photos
     def start_photos(self, get: Callable[[str], dict] = _get_json) -> None:
         """Look up photos in the background for aircraft without one of your own (Planespotters.net)."""
-        self._photo_get, self._photo_q = get, queue.Queue()
+        self._photo_q: queue.Queue = queue.Queue()
+        self._photo_get = get
         threading.Thread(target=self._photo_worker, daemon=True, name="flare-hangar-photos").start()
         for a in self.list():
             self.want_photo(a["id"])
