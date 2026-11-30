@@ -479,6 +479,9 @@ body.view-hangar #home, body.view-hangar .rview, body.view-hangar #badges, body.
 .fc-depbtn { font: 600 11px/1 system-ui; padding: 4px 7px; border-radius: 5px; border: 1px dashed var(--line); background: none; color: var(--muted); cursor: pointer; }
 .fc-depbtn:hover { color: var(--text); border-color: var(--accent); }
 .dep-ed { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 0 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.pe-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; flex-basis: 100%; }
+.pe-apt { flex-basis: 100%; font-size: 12px; letter-spacing: .04em; }
+.pe-act { display: flex; gap: 8px; }
 .dep-ed label { display: grid; gap: 4px; font-size: 11px; color: var(--muted); }
 .dep-ed select.wiz-input { min-width: 150px; } .dep-ed input.wiz-input { width: 110px; text-transform: uppercase; }
 .fc-procs .star { color: #e879f9; border-color: color-mix(in srgb, #e879f9 50%, transparent); }
@@ -2703,8 +2706,14 @@ function renderFlightCard(force) {
   const landed = (MAP.landings || []).length > 0;                    // touched down on this trail: there's a flight to log
   const notStarted = !connected || (s.on_ground && s.gs_kt < 30 && !landed);   // still at the gate (or the sim isn't running)
   const procs = f ? planProcs(f) : [];
+  // which rows the card asks for: departure while you're still on the ground, arrival as you get near
+  // (within 250 nm, or descending); ✎ opens both
   const preDeparture = !s || (s.on_ground && s.gs_kt < 40);
-  const depOpen = !!(f && f.origin && (FC.depEdit || (preDeparture && FC.depClosed !== f.id && (!f.origin_rwy || !sidOf(f)))));
+  const nearArrival = s && !s.on_ground && ((toGo !== null && toGo < 250) || s.vs_fpm < -800);
+  FC.closed = FC.closed || {};
+  const peSides = !f || !f.origin ? [] : FC.procEdit ? ["dep", "arr"]
+    : [preDeparture && FC.closed.dep !== f.id && sideMissing(f, "dep") ? "dep" : null,
+       nearArrival && FC.closed.arr !== f.id && sideMissing(f, "arr") ? "arr" : null].filter(Boolean);
   // your aircraft's photo across the top of the card (from the hangar)
   const acPh = f ? (HG.list || []).find((a) => (f.hangar_id && a.id === f.hangar_id) || (f.registration && a.registration === f.registration)) : null;
   // load the hangar once, then look again every 15 s while the photo is still being fetched
@@ -2717,9 +2726,9 @@ function renderFlightCard(force) {
     ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
       <div class="ap" style="text-align:right">${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
-    ${f && f.origin ? `<div class="fc-procs">${f.origin_rwy ? `<span class="rwy" title="${t("Departure runway")}">RWY ${esc(f.origin_rwy)}</span>` : ""}${procs.map((p) => `<span class="${p.kind}" title="${p.kind === "sid" ? t("Departure procedure (SID)") : t("Arrival procedure (STAR)")}">${p.kind.toUpperCase()} ${esc(p.name)}</span>`).join("")}
-      ${depOpen ? "" : `<button class="fc-depbtn" id="fc-dep-edit" title="${t("Choose the departure runway and SID")}">${f.origin_rwy && sidOf(f) ? "✎" : "+ " + t("Runway & SID")}</button>`}</div>` : ""}
-    ${depOpen ? depEditor(f, "fc") : ""}
+    ${f && f.origin ? `<div class="fc-procs">${f.origin_rwy ? `<span class="rwy" title="${t("Departure runway")}">RWY ${esc(f.origin_rwy)}</span>` : ""}${procs.map((p) => `<span class="${p.kind}" title="${p.kind === "sid" ? t("Departure procedure (SID)") : t("Arrival procedure (STAR)")}">${p.kind.toUpperCase()} ${esc(p.name)}</span>`).join("")}${f.destination_rwy ? `<span class="rwy" title="${t("Arrival runway")}">RWY ${esc(f.destination_rwy)}</span>` : ""}
+      ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}
+    ${peSides.length ? procEditor(f, "fc", peSides) : ""}
     <div class="fc-stats">
       ${stat("Altitude (MSL)", fcAlt(s), "fc-alt")}
       ${stat("Ground speed", fcGs(s), "fc-gs")}
@@ -2745,8 +2754,8 @@ function renderFlightCard(force) {
   if ($("fc-prefile")) $("fc-prefile").onclick = () => prefile(f, net, $("fc-msg"));
   if ($("fc-addplan")) $("fc-addplan").onclick = () => { FC.mode = "plan"; renderFlightCard(); };
   $("fc-notes").onclick = () => $("btn-notes").click();
-  if ($("fc-dep-edit")) $("fc-dep-edit").onclick = () => { FC.depEdit = true; renderFlightCard(true); };
-  if ($("fc-rwy")) wireDepEditor(f, "fc", () => renderFlightCard(true));
+  if ($("fc-pe-edit")) $("fc-pe-edit").onclick = () => { FC.procEdit = true; renderFlightCard(true); };
+  if ($("fc-pe-go")) wireProcEditor(f, "fc", peSides, () => renderFlightCard(true));
   $("fc-end").onclick = async () => {
     if (!confirm(notStarted ? t("Cancel this flight? Flare clears the plan.")
       : landed ? t("End this flight? Flare logs it now and clears the plan.")
@@ -3606,41 +3615,61 @@ async function prefile(f, net, msgEl) {
   if (PREFILE_PAGES[net]) openUrl(PREFILE_PAGES[net]);
   msgEl.textContent = t("Your flight details are copied — paste them into the prefile form that just opened.");
 }
-// ---- departure runway and SID: pick them when the plan doesn't have them (or change them)
+// ---- runways and procedures: departure runway + SID, arrival runway + STAR, when the plan doesn't have them
 const RWYS = {};                                   // icao -> {runways, wind}, fetched once per airport
-function sidOf(f) { const p = ((f && f.procedures) || []).find((x) => x.kind === "sid"); return p ? p.name : ""; }
-function sidGuess(f) { const w = ((f && f.route) || "").trim().split(/\s+/)[0] || ""; return /^[A-Z]{2,6}\d[A-Z]?$/.test(w) ? w : ""; }
-function depEditor(f, px) {
-  const d = FC.depDraft && FC.depDraft.px === px ? FC.depDraft : { rwy: f.origin_rwy || "", sid: sidOf(f) };
-  const info = RWYS[f.origin], s = MAP.lastSample;
+const SIDES = {
+  dep: { apt: "origin", rwy: "origin_rwy", kind: "sid", label: "SID", rlabel: "Departure runway", eg: "MAXI1F" },
+  arr: { apt: "destination", rwy: "destination_rwy", kind: "star", label: "STAR", rlabel: "Arrival runway", eg: "NISA8R" },
+};
+function procOf(f, kind) { const p = ((f && f.procedures) || []).find((x) => x.kind === kind); return p ? p.name : ""; }
+function sidOf(f) { return procOf(f, "sid"); }
+function procGuess(f, side) {             // a SID is usually the route's first word, a STAR its last
+  const w = ((f && f.route) || "").trim().split(/\s+/).filter(Boolean), x = side === "dep" ? w[0] : w[w.length - 1];
+  return /^[A-Z]{2,6}\d[A-Z]?$/.test(x || "") ? x : "";
+}
+function sideMissing(f, side) { const c = SIDES[side]; return !!(f && f[c.apt] && (!f[c.rwy] || !procOf(f, c.kind))); }
+function procRow(f, px, side) {
+  const c = SIDES[side], apt = f[c.apt], info = RWYS[apt], s = MAP.lastSample;
+  const dr = (FC.procDraft && FC.procDraft.px === px && FC.procDraft[side]) || { rwy: f[c.rwy] || "", proc: procOf(f, c.kind) };
   // into wind: the end whose heading is closest to the wind, when you're on the ground at this airport
   let best = null;
   if (info && s && s.on_ground && s.wind_kt >= 3 && info.runways.some((r) => Math.hypot(r.lat - s.lat, r.lon - s.lon) < 0.08)) {
-    best = info.runways.reduce((a, r) => { const dd = Math.abs(((r.heading - s.wind_dir_deg + 540) % 360) - 180);
-      return !a || dd < a.d ? { id: r.ident, d: dd } : a; }, null);
+    best = info.runways.reduce((a, r) => { const d = Math.abs(((r.heading - s.wind_dir_deg + 540) % 360) - 180);
+      return !a || d < a.d ? { id: r.ident, d } : a; }, null);
   }
-  const opts = info ? info.runways.map((r) => `<option value="${esc(r.ident)}" ${r.ident === d.rwy ? "selected" : ""}>${esc(r.ident)} · ${r.length_ft.toLocaleString()} ft${best && best.id === r.ident ? " · " + t("into wind") : ""}</option>`).join("")
-    : (d.rwy ? `<option selected>${esc(d.rwy)}</option>` : "");
-  const guess = sidGuess(f);
-  return `<div class="dep-ed" data-px="${px}">
-    <label>${t("Departure runway")}<select class="wiz-input" id="${px}-rwy"><option value="">${info ? (info.runways.length ? t("Choose…") : t("No runways found")) : t("Loading…")}</option>${opts}</select></label>
-    <label>${t("SID")}<input class="wiz-input" id="${px}-sid" maxlength="8" list="${px}-sidl" value="${esc(d.sid)}" placeholder="${guess || t("e.g. MAXI1F")}" autocomplete="off">
-      <datalist id="${px}-sidl">${guess ? `<option value="${esc(guess)}">` : ""}</datalist></label>
-    <button class="btn primary" id="${px}-dep-go">${t("Set")}</button>${px === "fc" ? `<button class="btn" id="fc-dep-later">${t("Later")}</button>` : ""}
-    <div class="msg" id="${px}-dep-msg" style="flex-basis:100%;margin:0">${t("SIDs aren't in Flare's data: type it from your chart or the ATC clearance.")}</div></div>`;
+  const opts = info ? info.runways.map((r) => `<option value="${esc(r.ident)}" ${r.ident === dr.rwy ? "selected" : ""}>${esc(r.ident)} · ${r.length_ft.toLocaleString()} ft${best && best.id === r.ident ? " · " + t("into wind") : ""}</option>`).join("")
+    : (dr.rwy ? `<option selected>${esc(dr.rwy)}</option>` : "");
+  const guess = procGuess(f, side);
+  return `<div class="pe-row" data-side="${side}"><b class="pe-apt">${esc(apt)}</b>
+    <label>${t(c.rlabel)}<select class="wiz-input" id="${px}-${side}-rwy"><option value="">${info ? (info.runways.length ? t("Choose…") : t("No runways found")) : t("Loading…")}</option>${opts}</select></label>
+    <label>${t(c.label)}<input class="wiz-input" id="${px}-${side}-proc" maxlength="8" list="${px}-${side}-l" value="${esc(dr.proc)}" placeholder="${guess || t("e.g.") + " " + c.eg}" autocomplete="off">
+      <datalist id="${px}-${side}-l">${guess ? `<option value="${esc(guess)}">` : ""}</datalist></label></div>`;
 }
-function wireDepEditor(f, px, after) {
-  if (!RWYS[f.origin] && !RWYS["_" + f.origin]) {
-    RWYS["_" + f.origin] = true;
-    fetch(`/api/airport/${encodeURIComponent(f.origin)}/runways`).then((r) => r.json()).then((d) => { RWYS[f.origin] = d; after(); }).catch(() => {});
+function procEditor(f, px, sides) {
+  return `<div class="dep-ed" data-px="${px}">${sides.map((sd) => procRow(f, px, sd)).join("")}
+    <div class="pe-act"><button class="btn primary" id="${px}-pe-go">${t("Set")}</button>${px === "fc" ? `<button class="btn" id="fc-pe-later">${t("Later")}</button>` : ""}</div>
+    <div class="msg" id="${px}-pe-msg" style="flex-basis:100%;margin:0">${t("SIDs and STARs aren't in Flare's data: type them from your chart or ATC clearance.")}</div></div>`;
+}
+function wireProcEditor(f, px, sides, after) {
+  for (const sd of sides) {
+    const apt = f[SIDES[sd].apt];
+    if (apt && !RWYS[apt] && !RWYS["_" + apt]) {
+      RWYS["_" + apt] = true;
+      fetch(`/api/airport/${encodeURIComponent(apt)}/runways`).then((r) => r.json()).then((d) => { RWYS[apt] = d; after(); }).catch(() => {});
+    }
   }
-  const draft = () => (FC.depDraft = { px, rwy: $(`${px}-rwy`).value, sid: $(`${px}-sid`).value.toUpperCase().trim() });
-  $(`${px}-rwy`).onchange = draft; $(`${px}-sid`).oninput = draft;
-  if ($("fc-dep-later") && px === "fc") $("fc-dep-later").onclick = () => { FC.depClosed = f.id; FC.depEdit = false; FC.depDraft = null; after(); };
-  $(`${px}-dep-go`).onclick = async () => {
-    const r = await post("/api/flight/departure", { origin_rwy: $(`${px}-rwy`).value, sid: $(`${px}-sid`).value });
-    if (r.error) { const m = $(`${px}-dep-msg`); m.classList.add("err"); m.textContent = t(r.error); return; }
-    FC.depDraft = null; FC.depEdit = false; renderApp(r); after();
+  const draft = () => { FC.procDraft = { px };
+    for (const sd of sides) FC.procDraft[sd] = { rwy: $(`${px}-${sd}-rwy`).value, proc: $(`${px}-${sd}-proc`).value.toUpperCase().trim() }; };
+  for (const sd of sides) { $(`${px}-${sd}-rwy`).onchange = draft; $(`${px}-${sd}-proc`).oninput = draft; }
+  if (px === "fc" && $("fc-pe-later")) $("fc-pe-later").onclick = () => {
+    for (const sd of sides) FC.closed[sd] = f.id;
+    FC.procEdit = false; FC.procDraft = null; after(); };
+  $(`${px}-pe-go`).onclick = async () => {
+    const body = {};
+    for (const sd of sides) { const c = SIDES[sd]; body[c.rwy] = $(`${px}-${sd}-rwy`).value; body[c.kind] = $(`${px}-${sd}-proc`).value; }
+    const r = await post("/api/flight/procedures", body);
+    if (r.error) { const m = $(`${px}-pe-msg`); m.classList.add("err"); m.textContent = t(r.error); return; }
+    FC.procDraft = null; FC.procEdit = false; renderApp(r); after();
   };
 }
 function flightForm(f) {
@@ -3657,7 +3686,7 @@ function flightForm(f) {
       <input class="wiz-input" id="mf-registration" style="width:110px" maxlength="10" placeholder="${t("Registration")}" value="${v("registration")}">
       <input class="wiz-input" id="mf-cruise" style="width:100px" maxlength="5" placeholder="${t("Cruise")} (FL360)" value="${f.cruise_alt ? "FL" + Math.round(f.cruise_alt / 100) : ""}"></div>
     <input class="wiz-input" id="mf-route" style="width:100%;margin-top:8px" placeholder="${t("Route (optional)")}" value="${v("route")}">
-    ${f.origin ? depEditor(f, "efb") : ""}
+    ${f.origin && f.destination ? procEditor(f, "efb", ["dep", "arr"]) : ""}
     <div class="row" style="margin-top:8px;flex-wrap:wrap">
       <button class="btn primary" id="mf-save">${f.origin ? t("Update flight") : t("Set flight")}</button>
       <label class="row" style="margin:0">${t("Network")} <select id="mf-net" class="wiz-input" style="width:auto">
@@ -3675,7 +3704,7 @@ function wireFlightForm(f) {
   };
   $("mf-net").onchange = async () => { renderApp(await post("/api/settings", { network: $("mf-net").value })); renderEfb(); };
   $("mf-prefile").onclick = () => f && prefile(f, $("mf-net").value, $("mf-msg"));
-  if (f && f.origin && $("efb-rwy")) wireDepEditor(f, "efb", () => renderEfb());
+  if (f && $("efb-pe-go")) wireProcEditor(f, "efb", ["dep", "arr"], () => renderEfb());
 }
 function bookmarksCard() {
   const list = (((appInfo && appInfo.settings) || {}).bookmarks || "").split("\n").map((l) => l.split("|")).filter((x) => x.length === 2 && x[1].startsWith("https://"));

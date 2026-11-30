@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.30.0] - 2026-11-30
+
+### Added
+- **Choose your arrival runway and STAR.** Alongside the departure runway and SID, you can now set the arrival runway (from the destination's runway list) and the STAR (typed from your chart or clearance; Flare suggests one from the end of your route). The flight card asks for them as you get near your destination (within 250 nm, or once you start descending) if your plan doesn't have them; ✎ on the flight card and the EFB's flight form let you set all four at any time. Your landing report then checks the runway you landed on against the one you chose.
+
 ## [0.29.0] - 2026-11-30
 
 ### Added
