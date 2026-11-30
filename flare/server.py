@@ -489,6 +489,15 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     return self._json(engine.ground.tile(int(parts[0]), int(parts[1])))
                 except ValueError:
                     return self._json({"error": "bad tile"}, 400)
+            if path.startswith("/api/airport/") and path.endswith("/runways"):
+                import re
+                icao = re.sub(r"[^A-Z0-9]", "", urllib.parse.unquote(path.split("/")[3]).upper())[:4]
+                ends = [e for e in engine.detector.runways.ends if e.airport == icao] if icao else []
+                s = engine.last_sample
+                return self._json({"icao": icao, "runways": [
+                    {"ident": e.ident, "length_ft": round(e.length_ft), "heading": round(e.heading),
+                     "lat": round(e.lat, 6), "lon": round(e.lon, 6)} for e in sorted(ends, key=lambda e: e.ident)],
+                    "wind": {"dir": round(s.wind_dir_deg), "kt": round(s.wind_kt)} if s and s.on_ground else None})
             if path.startswith("/api/airport/"):
                 import re
                 from .efb import airport_position
@@ -674,6 +683,13 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     return self._json({"error": "bad json"}, 400)
                 spy = engine.networks.vatspy() if engine.networks is not None else None
                 return self._json(app.set_manual_flight(data, engine.detector.runways, spy))
+            if path == "/api/flight/departure":
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                r = app.set_departure(data, engine.detector.runways)
+                return self._json({**r, **app.info()} if r.get("ok") else r, 200 if r.get("ok") else 400)
             if path == "/api/flight/end":
                 # finish the flight now: log it if it has a landing, and clear the plan either way
                 if time.time() - engine.last_sample_wall > 5:

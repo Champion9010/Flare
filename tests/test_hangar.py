@@ -166,3 +166,25 @@ def test_photo_lookup_not_repeated_too_often():
         raise OSError("offline")
     b = h.save({"registration": "G-WXYZ"})["aircraft"]
     assert h.fill_photo(b["id"], offline)["photo_checked"] == 0   # failed: retried next time
+
+
+def test_set_departure_runway_and_sid(tmp_path):
+    from flare.app import AppContext, Settings
+    from flare.runways import BUNDLED_DEMO, RunwayDB
+    from flare.updater import Updater
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
+    db = RunwayDB.load(BUNDLED_DEMO)
+    assert app.set_departure({"origin_rwy": "27L"}, db)["error"] == "Plan a flight first"
+    app.set_manual_flight({"origin": "EGLL", "destination": "LFMN", "route": "MAXI1F MAXIT DCT"})
+    r = app.set_departure({"origin_rwy": "27l", "sid": "maxi1f"}, db)
+    f = r["flight"]
+    assert f["origin_rwy"] == "27L" and f["procedures"] == [{"kind": "sid", "name": "MAXI1F", "points": [], "manual": True}]
+    assert "isn't at EGLL" in app.set_departure({"origin_rwy": "04"}, db)["error"]
+    assert app.set_departure({"sid": "HELLO"}, db)["error"].startswith("That doesn't look like a SID")
+    # a SimBrief SID with its drawn legs is kept when you pick the same one; STARs are left alone
+    app.flight["procedures"] = [{"kind": "sid", "name": "DET2J", "points": [["EGLL", 51.4, -0.4], ["DET", 51.3, 0.6]]},
+                                {"kind": "star", "name": "BOGN6E", "points": []}]
+    f = app.set_departure({"origin_rwy": "09R", "sid": "DET2J"}, db)["flight"]
+    assert len(f["procedures"][0]["points"]) == 2 and f["procedures"][1]["kind"] == "star"
+    f = app.set_departure({"origin_rwy": "", "sid": ""}, db)["flight"]
+    assert f["origin_rwy"] == "" and [p["kind"] for p in f["procedures"]] == ["star"]
