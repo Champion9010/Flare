@@ -394,6 +394,12 @@ body.view-stats #home, body.view-stats .rview, body.view-stats #badges { display
 .rail .rb.on { color: var(--text); background: color-mix(in srgb, var(--brand) 16%, transparent); border-left-color: var(--brand); }
 .rail .rb.on span { color: var(--accent); }
 .rail-sp { flex: 1; min-height: 8px; }
+.rail .rb-me { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+.rail .rb .me-av { position: relative; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font: 700 14px/1 system-ui;
+  letter-spacing: 0; color: #fff; background: linear-gradient(180deg, var(--brand2), var(--brand)); box-shadow: 0 0 0 2px var(--line); }
+.rail .rb .me-av.prem-on { box-shadow: 0 0 0 2px #e6b422, 0 0 10px rgba(230,180,34,.45); }
+.me-badge { position: absolute; right: -6px; bottom: -6px; line-height: 0; }
+.me-badge:empty { display: none; }
 body { padding-left: 72px; }
 @media (max-width: 700px) {
   body { padding-left: 0; padding-bottom: 60px; }
@@ -569,6 +575,7 @@ body.view-map { overflow: hidden; }
   <button class="rb" id="btn-notes" title="Scratchpad notes for this flight">📝<span>Notes</span></button>
   <button class="rb" id="btn-settings" title="Settings, SimBrief and updates">⚙<span>Settings</span></button>
   <button class="rb" id="btn-theme" title="Theme: automatic / light / dark">🌓<span>Theme</span></button>
+  <button class="rb rb-me" id="btn-me" title="Profile"><span class="me-av" id="me-av">✈<span class="me-badge" id="me-badge"></span></span><span>Profile</span></button>
 </nav>
 <header>
   <div class="brand" id="brand" title="Map"><img src="/assets/wordmark.png" alt="Flare"></div>
@@ -1682,6 +1689,7 @@ $("banner-btn").onclick = () => {
 };
 $("banner-later").onclick = () => { bannerHidden = appInfo.update.latest; $("banner").classList.remove("show"); };
 $("btn-settings").onclick = () => { $("modal").classList.add("show"); loadApp(); loadPremium(); };
+$("btn-me").onclick = () => { $("btn-settings").onclick(); setTimeout(() => $("acct-section").scrollIntoView({ block: "start" }), 0); };
 $("set-close").onclick = () => $("modal").classList.remove("show");
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("saves-modal").classList.remove("show"); $("notes-modal").classList.remove("show"); } });
 $("modal").onclick = (e) => { if (e.target === $("modal")) $("modal").classList.remove("show"); };
@@ -1706,6 +1714,12 @@ function renderAccount(info) {
   const name = (info.settings.pilot_name || "").trim();
   $("acct-avatar").textContent = name ? name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() : "✈";
   const p = PREM || {};
+  // the Profile button at the bottom of the left rail: initials, with the Premium badge when you have it
+  const av = $("me-av");
+  av.firstChild.nodeValue = $("acct-avatar").textContent;
+  av.classList.toggle("prem-on", !!p.active);
+  $("me-badge").innerHTML = p.active ? premiumBadge(18) : "";
+  $("btn-me").title = `${name || t("Profile")} · ${p.active ? t("Flare Premium") : t("Free account")}`;
   $("acct-sum").innerHTML = p.active ? `${premiumBadge(14)} ${t("Flare Premium")}${p.until ? ` · ${t("until")} ${fmtDate(p.until)}` : ""}`
     : t("Free account");
 }
