@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.31.2] - 2026-11-30
+
+### Fixed
+- **"Update check failed: rate limit exceeded".** GitHub allows 60 update checks an hour from one internet connection for apps that aren't signed in, shared with anything else on that connection that uses GitHub. Flare now uses far fewer: it remembers GitHub's last answer (a "nothing has changed" reply doesn't count towards the limit), and it no longer checks twice when it starts. If GitHub still says no, Flare reads the latest version from the GitHub releases page instead, so updates keep working. If both fail, Settings says GitHub is limiting checks and Flare tries again later.
+
 ## [0.31.1] - 2026-11-30
 
 ### Added
