@@ -78,6 +78,7 @@ def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> 
         overlay["w"] = w
 
     def on_main_closed():
+        app.before_quit()                       # save the flight in progress before the windows go
         for w in list(webview.windows):
             try:
                 w.destroy()

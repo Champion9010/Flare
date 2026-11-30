@@ -108,6 +108,13 @@ def cmd_run(a: argparse.Namespace) -> int:
             return 0
         _error_box(f"Port {a.port} is in use by another program.")
         return 3
+    from .resume import Resume
+    resume = Resume((HOME / "demo" if a.demo else HOME) / "inflight.json", engine, app)
+    resume.path.parent.mkdir(parents=True, exist_ok=True)
+    if resume.restore():                       # Flare was closed mid-flight (e.g. to update): carry on
+        engine.on_first_sample = resume.check
+    resume.start()
+    app.quit_hooks.append(resume.save)
     engine.start()
     engine.presence.start()
     from .leaderboard import Leaderboard
@@ -159,6 +166,7 @@ def cmd_run(a: argparse.Namespace) -> int:
         from . import gui
         try:
             gui.run_window(url, app, title=f"Flare {__version__}", minimized=a.minimized)
+            app.before_quit()
             return 0
         except Exception as e:  # e.g. WebView2 runtime missing
             log.exception("Desktop window failed; falling back to the browser")
@@ -171,6 +179,7 @@ def cmd_run(a: argparse.Namespace) -> int:
         threading.Event().wait()
     except KeyboardInterrupt:
         pass
+    app.before_quit()
     return 0
 
 

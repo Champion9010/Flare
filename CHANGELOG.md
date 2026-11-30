@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.28.0] - 2026-11-30
+
+### Added
+- **Restart Flare without losing your flight.** If you close Flare mid-flight (to install an update, by accident, or after a crash), it now picks up where it left off when you open it again: your plan and any diversion, the flight so far (block-off, departure, track, fuel, distance) and the trail and landing markers on the map. Flare saves this every 10 seconds and as it closes. When the simulator reconnects, Flare checks it's the same flight (the aircraft is where it could be by now and the sim kept running); if it isn't, the old progress is dropped, and a flight that had already landed is logged instead of lost.
+
 ## [0.27.1] - 2026-11-30
 
 ### Fixed

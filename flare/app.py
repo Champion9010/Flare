@@ -74,8 +74,16 @@ class AppContext:
         self.discord = None                       # DiscordPresence, set by the app (its status shows in Settings)
         self.hangar = None                        # Hangar, set by the app (manual flights pick an aircraft from it)
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
-        self.quit: Callable[[], None] = lambda: os._exit(0)
+        self.quit_hooks: list[Callable[[], None]] = []   # run before Flare closes (e.g. save the flight in progress)
+        self.quit: Callable[[], None] = lambda: (self.before_quit(), os._exit(0))
         updater.listeners.append(lambda st: self.publish("app", self.info()))
+
+    def before_quit(self) -> None:
+        for hook in self.quit_hooks:
+            try:
+                hook()
+            except Exception:
+                log.exception("Quit hook failed")
 
     def info(self) -> dict:
         return {
