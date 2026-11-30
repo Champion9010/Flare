@@ -1,6 +1,8 @@
 // Network traffic trails, recorded around the clock like Volanta does: the VATSIM and IVAO feeds
 // only give each aircraft's current position, so this Durable Object polls them on an alarm and
-// remembers every flight's path (in memory, up to 6 hours) for the Flare app to draw.
+// remembers every flight's path (up to 6 hours) for the Flare app to draw. The paths live in memory
+// and are checkpointed to storage every few minutes (gzipped, a handful of rows), so an eviction or
+// redeploy doesn't wipe everyone's history.
 
 export const FEEDS = {
   vatsim: { url: "https://data.vatsim.net/v3/vatsim-data.json", every: 30_000 },
@@ -10,6 +12,8 @@ const MAX_POINTS = 720;            // 6 h at 30 s
 const FORGET_MS = 15 * 60_000;     // gone for 15 minutes: the flight is over
 const MIN_MOVE = 0.02;             // degrees (~2 km) unless 2 minutes have passed
 const JUMP = 3;                    // degrees: reconnected somewhere else, start a new trail
+const SAVE_EVERY = 5 * 60_000;     // checkpoint to storage this often
+const CHUNK = 100;                 // aircraft per stored row (keeps each row well under 2 MB)
 
 /** [{key, lat, lon, alt}] from a feed. */
 export function positions(net, data) {
@@ -65,6 +69,22 @@ export class TrackBook {
     return out;
   }
 
+  /** Serialisable copy: [[net, key, id, seen, pts], ...] */
+  dump() {
+    const out = [];
+    for (const net of Object.keys(this.nets)) for (const [k, t] of this.nets[net]) out.push([net, k, t.id, t.seen, t.pts]);
+    return out;
+  }
+
+  load(rows, now = Date.now()) {
+    for (const [net, k, id, seen, pts] of rows || []) {
+      if (!this.nets[net] || now - seen > FORGET_MS || !Array.isArray(pts)) continue;
+      const cur = this.nets[net].get(k);
+      if (cur && cur.pts.length >= pts.length) continue;
+      this.nets[net].set(k, { id, seen, pts: pts.slice(-MAX_POINTS) });
+    }
+  }
+
   status() {
     return Object.fromEntries(Object.keys(this.nets).map((n) => [n, { aircraft: this.nets[n].size,
       updated: this.updated[n] || null, error: this.errors[n] || null }]));
@@ -76,6 +96,35 @@ export class Tracks {
     this.state = state;
     this.book = new TrackBook();
     this.next = {};
+    this.saved = Date.now();
+    state.blockConcurrencyWhile(() => this.restore().catch(() => {}));
+  }
+
+  async restore() {
+    const n = await this.state.storage.get("snap:n");
+    if (!n) return;
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const b = await this.state.storage.get(`snap:${i}`);
+      if (b) rows.push(...JSON.parse(await gunzip(b)));
+    }
+    this.book.load(rows);
+  }
+
+  async save() {
+    const rows = this.book.dump(), puts = {};
+    let n = 0;
+    for (let i = 0; i < rows.length; i += CHUNK) puts[`snap:${n++}`] = await gzip(JSON.stringify(rows.slice(i, i + CHUNK)));
+    const old = (await this.state.storage.get("snap:n")) || 0;
+    puts["snap:n"] = n;
+    await this.state.storage.put(puts);
+    if (old > n) await this.state.storage.delete(Array.from({ length: old - n }, (_, i) => `snap:${n + i}`));
+    this.saved = Date.now();
+  }
+
+  async maybeSave() {
+    if (Date.now() - this.saved < SAVE_EVERY) return;
+    try { await this.save(); } catch { /* storage hiccup: try again next time */ }
   }
 
   async collect(net) {
@@ -97,6 +146,7 @@ export class Tracks {
         await this.collect(net);
       }
     }
+    await this.maybeSave();
     await this.state.storage.setAlarm(Date.now() + 30_000);
   }
 
@@ -115,6 +165,7 @@ export class Tracks {
         await this.collect(net);
       }
     }
+    await this.maybeSave();
     const url = new URL(request.url), net = url.searchParams.get("net") || "vatsim";
     const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json",
       "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
@@ -131,3 +182,9 @@ export class Tracks {
     return json({ error: "not found" }, 404);
   }
 }
+
+async function pipe(data, stream) {
+  return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer());
+}
+export const gzip = (text) => pipe(new TextEncoder().encode(text), new CompressionStream("gzip"));
+export const gunzip = async (bytes) => new TextDecoder().decode(await pipe(bytes, new DecompressionStream("gzip")));

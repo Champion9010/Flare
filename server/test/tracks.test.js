@@ -23,3 +23,24 @@ test("trails grow, thin, restart and expire", () => {
   assert.equal(b.track("vatsim", "BAW1"), null);
   assert.equal(b.status().vatsim.aircraft, 0);
 });
+
+test("trails survive a restart through a gzipped checkpoint", async () => {
+  const { Tracks } = await import("../src/tracks.js");
+  const store = new Map();
+  const state = {
+    blockConcurrencyWhile: (f) => f(),
+    storage: {
+      get: async (k) => store.get(k), delete: async (ks) => ks.forEach((k) => store.delete(k)),
+      put: async (o) => Object.entries(o).forEach(([k, v]) => store.set(k, v)),
+      getAlarm: async () => 1, setAlarm: async () => {},
+    },
+  };
+  const a = new Tracks(state, {});
+  const now = Date.now();
+  for (let i = 0; i < 5; i++) a.book.add("vatsim", [{ key: "BAW1", id: "1", lat: 50 + i * 0.1, lon: 0, alt: 30000 }], now - (5 - i) * 30_000);
+  await a.save();
+  const b = new Tracks(state, {});
+  await b.restore();
+  assert.equal(b.book.track("vatsim", "BAW1").length, 5);
+  assert.deepEqual(b.book.track("vatsim", "BAW1")[0], [50, 0, 30000]);
+});

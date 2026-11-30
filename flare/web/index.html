@@ -490,7 +490,7 @@ body.view-map { overflow: hidden; }
         <label class="mrow"><input type="checkbox" id="ml-follow" checked> Follow my aircraft</label>
         <label class="mrow"><input type="checkbox" id="ml-plan" checked> SimBrief route</label>
         <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
-        <label class="mrow"><input type="checkbox" id="ml-trails" checked> Traffic trails</label>
+        <label class="mrow"><input type="checkbox" id="ml-trails"> All traffic trails</label>
         <label class="mrow"><input type="checkbox" id="ml-radar"> Weather radar</label>
         <label class="mrow"><input type="checkbox" id="ml-routes"> My routes</label>
         <label class="mrow"><input type="checkbox" id="ml-busy" checked> Busy airports</label>
@@ -2148,7 +2148,7 @@ async function openMap() {
         id === "ml-routes" ? drawMyRoutes() : pollNetworks(); };
     }
     drawMyRoutes();
-    $("ml-trails").checked = localStorage.getItem("flare.trails") !== "0";
+    $("ml-trails").checked = localStorage.getItem("flare.trails") === "1";      // off: only the aircraft you click
     MAP.traffic.trails = $("ml-trails").checked;
     $("ml-trails").onchange = () => { try { localStorage.setItem("flare.trails", $("ml-trails").checked ? "1" : "0"); } catch (e) {}
       MAP.traffic.trails = $("ml-trails").checked; MAP.traffic._redraw(); };
@@ -2383,6 +2383,7 @@ function renderFlightCard() {
   const sub = f ? esc([f.aircraft, f.registration].filter(Boolean).join(" · ")) : t("Tracking without a plan");
   const stat = (k, v) => `<div><b>${v}</b><small>${t(k)}</small></div>`;
   const net = ((appInfo || {}).settings || {}).network;
+  const notStarted = !connected || (s.on_ground && s.gs_kt < 30);   // still at the gate (or the sim isn't running)
   card.innerHTML = head(title, sub) + `<div class="fc-body">
     ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
@@ -2398,7 +2399,7 @@ function renderFlightCard() {
       ${f ? `<button class="btn" id="fc-efb">📋 EFB</button><button class="btn" id="fc-divert">${t("Divert")}</button>` : `<button class="btn primary" id="fc-addplan">${t("Add a plan")}</button>`}
       ${f && net ? `<button class="btn" id="fc-prefile">${t("Prefile")} ${NETWORKS[net]}</button>` : ""}
       <button class="btn" id="fc-notes">📝 ${t("Notes")}</button>
-      <button class="btn" id="fc-end">${t("End flight")}</button></div>
+      <button class="btn" id="fc-end">${notStarted ? "✕ " + t("Cancel flight") : t("End flight")}</button></div>
     <div class="msg" id="fc-msg">${connected ? "" : t("Waiting for the simulator — your flight is logged automatically from block-off to block-on.")}</div></div>`;
   if ($("fc-min")) $("fc-min").onclick = () => { lsSet("flare.fcmin", card.classList.contains("mini") ? "0" : "1"); renderFlightCard(); };
   if ($("fc-efb")) $("fc-efb").onclick = () => showView("efb");
@@ -2412,7 +2413,8 @@ function renderFlightCard() {
   if ($("fc-addplan")) $("fc-addplan").onclick = () => { FC.mode = "plan"; renderFlightCard(); };
   $("fc-notes").onclick = () => $("btn-notes").click();
   $("fc-end").onclick = async () => {
-    if (!confirm(t("End this flight? Flare clears the plan; anything already flown is still logged."))) return;
+    if (!confirm(notStarted ? t("Cancel this flight? Flare clears the plan.")
+      : t("End this flight? Flare clears the plan; anything already flown is still logged."))) return;
     lsSet("flare.free", "0");
     if (f) { renderApp(await post("/api/simbrief/clear", {})); await post("/api/efb/divert", { icao: "" }); }
     renderFlightCard();
@@ -2577,7 +2579,7 @@ async function setFriend(id, on) {
 const PLANE_PATH = new Path2D("M12 1.5c.8 0 1.3.9 1.3 2v5.6l8.2 4.6v2l-8.2-2.4v4.9l2.3 1.7V21L12 20l-3.6 1v-1.6l2.3-1.7v-4.9l-8.2 2.4v-2l8.2-4.6V3.5c0-1.1.5-2 1.3-2z");
 let TrafficLayer = null;          // built once Leaflet has loaded
 function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.extend({
-  initialize() { this.items = []; this._pts = []; this.trails = true; },
+  initialize() { this.items = []; this._pts = []; this.trails = false; },
   onAdd(map) {
     this._c = L.DomUtil.create("canvas", "traffic-canvas leaflet-zoom-animated");
     map.getPanes().overlayPane.appendChild(this._c);
@@ -2671,9 +2673,18 @@ async function showSelectedTrail(p) {
   MAP.selTrail.clearLayers();
   const who = p.net === "flare" ? p.uid : p.callsign;
   if (!who) return;
+  MAP.selWho = who;
   let d;
-  try { d = await (await fetch(`/api/net/${p.net}/trail/${encodeURIComponent(who)}`)).json(); } catch (e) { return; }
+  const q = p.dep ? `?dep=${encodeURIComponent(p.dep)}` : "";
+  try { d = await (await fetch(`/api/net/${p.net}/trail/${encodeURIComponent(who)}${q}`)).json(); } catch (e) { return; }
+  if (MAP.selWho !== who) return;                       // another aircraft was clicked meanwhile
+  MAP.selTrail.clearLayers();
   const pts = (d.trail || []).concat([[p.lat, p.lon, p.alt]]);
+  // recording started after take-off: join the departure airport to the first point we have
+  if (d.dep && nmBetween(d.dep, pts[0]) > 15) {
+    L.polyline([d.dep, [pts[0][0], pts[0][1]]], { color: altColor(pts[0][2]), weight: 2.5, opacity: .7, dashArray: "6 7", interactive: false })
+      .addTo(MAP.selTrail);
+  }
   for (let i = 1; i < pts.length; i++) {
     L.polyline([[pts[i - 1][0], pts[i - 1][1]], [pts[i][0], pts[i][1]]], { color: altColor(pts[i][2]), weight: 3.5, opacity: .95, interactive: false })
       .addTo(MAP.selTrail);

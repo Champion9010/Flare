@@ -2,6 +2,15 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.21.2] - 2026-11-30
+
+### Changed
+- **Trails only for the aircraft you click.** Other traffic no longer draws trails all over the map; click an aircraft to see its path. Switch "All traffic trails" on in Layers if you want them for everyone.
+
+### Fixed
+- Clicking an aircraft shows its whole flight again. The Flare live service now saves the tracks it records, so they survive restarts, and if recording began after take-off a dashed line joins the departure airport to the first recorded point.
+- There's now a **Cancel flight** button on the flight card while you're still at the gate or the simulator isn't running.
+
 ## [0.21.1] - 2026-11-30
 
 ### Fixed

@@ -460,7 +460,13 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                         tr = engine.presence.trails.full(f"flare:{who}") if engine.presence else None
                     else:
                         tr = engine.networks.trail(net, who) if engine.networks else None
-                    return self._json({"trail": tr or []})
+                    out = {"trail": tr or []}
+                    dep = (urllib.parse.parse_qs(self.path.partition("?")[2]).get("dep") or [""])[0].upper()[:4]
+                    if dep and engine.networks is not None:
+                        ap = engine.networks.vatspy().airports.get(dep)
+                        if ap:
+                            out["dep"] = [ap[0], ap[1]]
+                    return self._json(out)
                 if net == "flare":
                     if engine.presence is None:
                         return self._json({"error": "not available"}, 404)
