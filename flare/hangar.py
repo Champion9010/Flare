@@ -8,12 +8,42 @@ block time.
 from __future__ import annotations
 
 import json
+import logging
+import queue
 import re
+import threading
 import time
-from typing import Optional
+import urllib.request
+from typing import Callable, Optional
+
+log = logging.getLogger(__name__)
 
 FIELDS = ("registration", "type", "name", "airline", "home_base", "location", "image", "notes")
 KEEP_FLIGHTS = 200
+PHOTO_API = "https://api.planespotters.net/pub/photos/reg/"
+PHOTO_RETRY_S = 7 * 86400          # no photo found: look again a week later
+PHOTO_COLS = (("photo_auto", "TEXT"), ("photo_credit", "TEXT"), ("photo_link", "TEXT"), ("photo_checked", "REAL DEFAULT 0"))
+
+
+def _get_json(url: str, timeout: float = 15) -> dict:
+    from . import __version__
+    req = urllib.request.Request(url, headers={"User-Agent": f"Flare/{__version__} (flight simulator logbook)"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def fetch_photo(registration: str, get: Callable[[str], dict] = _get_json) -> Optional[dict]:
+    """A photo of this airframe from Planespotters.net's public API, with the photographer's credit, or None."""
+    reg = _reg(registration)
+    if not reg:
+        return None
+    d = get(PHOTO_API + reg)
+    for ph in (d or {}).get("photos") or []:
+        src = ((ph.get("thumbnail_large") or {}).get("src") or (ph.get("thumbnail") or {}).get("src") or "")
+        link = str(ph.get("link") or "")
+        if src.startswith("https://") and link.startswith("https://www.planespotters.net/"):
+            return {"photo_auto": src[:1000], "photo_credit": str(ph.get("photographer") or "")[:80], "photo_link": link[:1000]}
+    return None
 
 
 def _reg(v) -> str:
@@ -52,6 +82,10 @@ class Hangar:
                 distance_nm REAL DEFAULT 0, last_flown TEXT, created_at TEXT, flight_ids TEXT DEFAULT '[]')""")
             fresh = logbook._db.execute("SELECT COUNT(*) FROM hangar").fetchone()[0] == 0 and \
                 logbook._db.execute("SELECT name FROM sqlite_master WHERE name='hangar_seeded'").fetchone() is None
+            have = {r[1] for r in logbook._db.execute("PRAGMA table_info(hangar)").fetchall()}
+            for col, typ in PHOTO_COLS:
+                if col not in have:
+                    logbook._db.execute(f"ALTER TABLE hangar ADD COLUMN {col} {typ}")
             logbook._db.execute("CREATE TABLE IF NOT EXISTS hangar_seeded (at TEXT)")
             logbook._db.commit()
         if fresh:
@@ -76,12 +110,60 @@ class Hangar:
             self.lb._db.commit()
 
     # ------------------------------------------------------------------ reads
+    # ------------------------------------------------------------------ photos
+    def start_photos(self, get: Callable[[str], dict] = _get_json) -> None:
+        """Look up photos in the background for aircraft without one of your own (Planespotters.net)."""
+        self._photo_get, self._photo_q = get, queue.Queue()
+        threading.Thread(target=self._photo_worker, daemon=True, name="flare-hangar-photos").start()
+        for a in self.list():
+            self.want_photo(a["id"])
+
+    def want_photo(self, aid: int) -> None:
+        q = getattr(self, "_photo_q", None)
+        if q is not None:
+            q.put(aid)
+
+    def fill_photo(self, aid: int, get: Optional[Callable[[str], dict]] = None, now: Optional[float] = None) -> Optional[dict]:
+        """Fetch an automatic photo if the aircraft has no photo of its own and hasn't been looked up lately."""
+        a = self.get(aid)
+        now = time.time() if now is None else now
+        checked = a.get("photo_checked") if a else 0
+        if not a or a.get("image") or a.get("photo_auto") or (checked and now - checked < PHOTO_RETRY_S):
+            return a
+        try:
+            ph = fetch_photo(a["registration"], get or self._photo_get) or {}
+        except Exception as e:                       # offline or the service is down: try again next start
+            log.debug("No photo for %s: %s", a["registration"], e)
+            return a
+        vals = {"photo_auto": ph.get("photo_auto", ""), "photo_credit": ph.get("photo_credit", ""),
+                "photo_link": ph.get("photo_link", ""), "photo_checked": now}
+        with self.lb._lock:
+            self.lb._db.execute(f"UPDATE hangar SET {', '.join(k + '=?' for k in vals)} WHERE id=?", (*vals.values(), aid))
+            self.lb._db.commit()
+        if ph:
+            log.info("Photo of %s from Planespotters.net (%s)", a["registration"], ph.get("photo_credit") or "unknown photographer")
+        return self.get(aid)
+
+    def _photo_worker(self) -> None:
+        while True:
+            aid = self._photo_q.get()
+            try:
+                self.fill_photo(aid)
+            except Exception:
+                log.exception("Hangar photo lookup failed")
+            time.sleep(1.5)                           # gentle on the free API
+
     @staticmethod
     def _row(r) -> dict:
         d = dict(r)
         d["flight_ids"] = json.loads(d.get("flight_ids") or "[]")
         d["minutes"] = round(d.get("minutes") or 0, 1)
         d["distance_nm"] = round(d.get("distance_nm") or 0, 1)
+        # the photo to show: your own wins; otherwise the automatic one, which must carry its credit
+        own = d.get("image") or ""
+        d["photo"] = own or d.get("photo_auto") or ""
+        d["photo_by"] = None if own or not d.get("photo_auto") else {"name": d.get("photo_credit") or "",
+                                                                      "link": d.get("photo_link") or ""}
         return d
 
     def list(self) -> list[dict]:
@@ -134,11 +216,15 @@ class Hangar:
             other = self.find(vals.get("registration", ""))
             if other and other["id"] != cur["id"]:
                 return {"error": f"{vals['registration']} is already in your hangar"}
+            if vals.get("registration") and vals["registration"] != cur["registration"]:
+                # another airframe: its old automatic photo no longer fits
+                vals.update({"photo_auto": "", "photo_credit": "", "photo_link": "", "photo_checked": 0})
             if vals:
                 with self.lb._lock:
                     self.lb._db.execute(f"UPDATE hangar SET {', '.join(k + '=?' for k in vals)} WHERE id=?",
                                         (*vals.values(), cur["id"]))
                     self.lb._db.commit()
+            self.want_photo(cur["id"])
             return {"ok": True, "aircraft": self.get(cur["id"])}
         if not vals.get("registration"):
             return {"error": "Enter a registration"}
@@ -152,6 +238,7 @@ class Hangar:
                 f"INSERT INTO hangar ({', '.join(FIELDS)}, created_at) VALUES ({', '.join('?' * len(FIELDS))}, ?)",
                 (*row.values(), time.strftime("%Y-%m-%dT%H:%M:%S")))
             self.lb._db.commit()
+        self.want_photo(cur.lastrowid)
         return {"ok": True, "aircraft": self.get(cur.lastrowid)}
 
     def delete(self, aid: int) -> bool:

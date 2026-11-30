@@ -122,3 +122,47 @@ def test_simbrief_flight_has_airline_code():
            "destination": {"icao_code": "LFPG", "pos_lat": "49.0", "pos_long": "2.55"}, "navlog": {"fix": []}}
     f = parse_ofp(ofp)
     assert f["airline"] == "BAW" and f["flight"] == "BAW12"
+
+
+PS = {"photos": [{"id": "1", "thumbnail": {"src": "https://t.plnspttrs.net/1_t.jpg"},
+                  "thumbnail_large": {"src": "https://t.plnspttrs.net/1_280.jpg"},
+                  "link": "https://www.planespotters.net/photo/1/g-euyy", "photographer": "A. Spotter"}]}
+
+
+def test_automatic_photo_and_your_own_wins():
+    from flare.hangar import fetch_photo
+    asked = []
+    get = lambda url: asked.append(url) or PS
+    assert fetch_photo("g-euyy", get)["photo_auto"] == "https://t.plnspttrs.net/1_280.jpg"
+    assert asked == ["https://api.planespotters.net/pub/photos/reg/G-EUYY"]
+    assert fetch_photo("G-EUYY", lambda u: {"photos": []}) is None
+    assert fetch_photo("G-EUYY", lambda u: {"photos": [{**PS["photos"][0], "link": "https://evil.example/x"}]}) is None
+
+    h = Hangar(Logbook(":memory:"))
+    a = h.save({"registration": "G-EUYY", "type": "A320"})["aircraft"]
+    assert a["photo"] == "" and a["photo_by"] is None
+    a = h.fill_photo(a["id"], get, now=1000.0)
+    assert a["photo"] == "https://t.plnspttrs.net/1_280.jpg"
+    assert a["photo_by"] == {"name": "A. Spotter", "link": "https://www.planespotters.net/photo/1/g-euyy"}
+    a = h.save({"id": a["id"], "image": "https://example.com/mine.jpg"})["aircraft"]
+    assert a["photo"] == "https://example.com/mine.jpg" and a["photo_by"] is None          # yours overrides
+    a = h.save({"id": a["id"], "image": ""})["aircraft"]
+    assert a["photo"] == "https://t.plnspttrs.net/1_280.jpg"                                 # back to the automatic one
+    a = h.save({"id": a["id"], "registration": "G-EUYZ"})["aircraft"]
+    assert a["photo"] == "" and a["photo_checked"] == 0                                    # another airframe: look again
+
+
+def test_photo_lookup_not_repeated_too_often():
+    h = Hangar(Logbook(":memory:"))
+    a = h.save({"registration": "G-ABCD"})["aircraft"]
+    calls = []
+    none = lambda u: calls.append(u) or {"photos": []}
+    h.fill_photo(a["id"], none, now=1000.0)
+    h.fill_photo(a["id"], none, now=2000.0)                    # nothing found an hour ago: don't ask again yet
+    h.fill_photo(a["id"], none, now=1000.0 + 8 * 86400)        # a week later: try again
+    assert len(calls) == 2
+
+    def offline(u):
+        raise OSError("offline")
+    b = h.save({"registration": "G-WXYZ"})["aircraft"]
+    assert h.fill_photo(b["id"], offline)["photo_checked"] == 0   # failed: retried next time

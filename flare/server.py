@@ -636,7 +636,7 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     url = ""
                 host = urllib.parse.urlparse(url).hostname or ""
                 allowed = ("github.com", "www.simbrief.com", "my.vatsim.net", "fpl.ivao.aero", "www.ivao.aero", "pilotedge.net",
-                           "www.pilotedge.net")
+                           "www.pilotedge.net", "www.planespotters.net")
                 bookmarks = [b.rsplit("|", 1)[-1].strip() for b in (app.settings.get("bookmarks") or "").splitlines()]
                 if not url.startswith("https://") or not (host.endswith("lemonsqueezy.com") or host.endswith("workers.dev")
                                                          or host in allowed or url in bookmarks):
