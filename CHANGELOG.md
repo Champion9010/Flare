@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.23.1] - 2026-11-30
+
+### Fixed
+- **"Add to hangar" doing nothing.** If saving an aircraft failed, the button silently did nothing. Flare now answers every failed request with an error instead of dropping it, logs the cause, and the aircraft form shows what went wrong ("Saving…", the error, or that Flare can't be reached). The button can't be pressed twice while a save is in progress.
+
 ## [0.23.0] - 2026-11-30
 
 ### Added

@@ -2776,8 +2776,14 @@ async function openAircraft(id, onSaved) {
     const body = { registration: $("hg-reg").value, type: $("hg-type").value, airline: $("hg-airline").value, name: $("hg-name").value,
       home_base: $("hg-home").value, location: $("hg-loc").value, image: $("hg-img").value, notes: $("hg-notes").value };
     if (id) body.id = id;
-    const r = await post("/api/hangar", body);
-    if (r.error) { $("hg-msg").textContent = t(r.error); return; }
+    const btn = $("hg-save"), msg = $("hg-msg");
+    msg.classList.remove("err"); msg.textContent = t("Saving…"); btn.disabled = true;
+    let r;
+    try { r = await post("/api/hangar", body); }
+    catch (e) { r = { error: t("Couldn't reach Flare — is it still running?") }; }
+    finally { btn.disabled = false; }
+    if (!r || r.error) { msg.classList.add("err"); msg.textContent = t((r && r.error) || "Couldn't save the aircraft"); return; }
+    msg.textContent = "";
     close(); HG.list = null;
     if (onSaved) onSaved(r.aircraft);
     if (document.body.classList.contains("view-hangar")) renderHangar();
