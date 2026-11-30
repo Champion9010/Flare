@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.32.1] - 2026-11-30
+
+### Fixed
+- **Releases 0.31.2 and 0.32.0 were never built.** A test of the new update-check fallback failed on the Windows build machine (Python 3.12 follows a redirect differently), so those versions were never published and Flare kept saying 0.31.1 was the latest. The fallback now works the same on every Python version, and this release includes everything from 0.31.2 and 0.32.0.
+
 ## [0.32.0] - 2026-11-30
 
 ### Changed

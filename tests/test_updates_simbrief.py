@@ -28,7 +28,7 @@ class FakeGitHub:
             def log_message(self, *a):
                 pass
 
-            def do_HEAD(self):                        # github.com/<repo>/releases/latest -> the release page
+            def site(self):                           # github.com/<repo>/releases/latest -> the release page
                 if self.path == f"/{outer.repo}/releases/latest":
                     self.send_response(302)
                     self.send_header("Location", f"/{outer.repo}/releases/tag/{outer.tag}")
@@ -41,6 +41,8 @@ class FakeGitHub:
                     self.end_headers()
 
             def do_GET(self):
+                if self.path == f"/{outer.repo}/releases/latest" or "/releases/tag/" in self.path:
+                    return self.site()
                 outer.api_calls += self.path.startswith("/repos/")
                 if self.path.startswith("/repos/") and outer.limited:
                     data = b'{"message": "API rate limit exceeded"}'
