@@ -141,3 +141,23 @@ test("cloud flight saves: premium only, newest five kept", { skip }, async () =>
   premium.saveDelete(sql, fid, "20261129-120006");
   assert.equal(premium.saveList(sql, fid, now).saves.length, 4);
 });
+
+test("deleting an account wipes its data but not other pilots'", { skip }, async () => {
+  const sql = db(), fa = await flareId(A), fb = await flareId(B), now = Date.now();
+  stats.upsertUser(sql, fa, { name: "Alice" }); stats.upsertUser(sql, fb, { name: "Bobby" });
+  sql.exec("INSERT INTO flights (fid, uid, ended, block_min) VALUES (?, 'x', ?, 60), (?, 'y', ?, 30)", fa, now, fb, now);
+  sql.exec("INSERT INTO cloud_flights (fid, uid, ended, data) VALUES (?, 'x', ?, '{}')", fa, now);
+  sql.exec("INSERT INTO parties (code, owner, name, created) VALUES ('ABCDEF', ?, 'p', ?)", fa, now);
+  sql.exec("UPDATE users SET party = 'ABCDEF'");
+  sql.exec("INSERT INTO subscriptions (sub_id, fid, status, until) VALUES ('s1', ?, 'active', ?)", fa, now + 1e9);
+  assert.match(premium.deleteAccount(sql, fa).error, /Cancel your Premium subscription/);
+  sql.exec("UPDATE subscriptions SET status = 'cancelled'");
+  assert.deepEqual(premium.deleteAccount(sql, fa), { ok: true, deleted: fa });
+  for (const t of ["users", "flights", "cloud_flights", "subscriptions"]) {
+    assert.equal(sql.exec(`SELECT COUNT(*) AS c FROM ${t} WHERE fid = ?`, fa).one().c, 0, t);
+  }
+  assert.equal(sql.exec("SELECT COUNT(*) AS c FROM parties").one().c, 0);
+  const b = premium.user(sql, fb);
+  assert.equal(b.name, "Bobby"); assert.equal(b.party, null);
+  assert.equal(sql.exec("SELECT COUNT(*) AS c FROM flights WHERE fid = ?", fb).one().c, 1);
+});

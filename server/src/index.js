@@ -9,6 +9,7 @@
 //   POST   /v1/profile      {key, name?, hidden?}           -> profile
 //   POST   /v1/me           {key, period, sort}             -> own totals, rank, premium
 //   GET    /v1/leaderboard?board=users|airports|aircraft&period=&sort=&limit=&offset=
+//   POST   /v1/account/delete {key, confirm: "DELETE"}  -> {ok, deleted}   (wipes the account)
 //   POST   /v1/admin/premium  {fid, premium, until}  (Authorization: Bearer <ADMIN_TOKEN secret>)
 //   POST   /v1/billing/lemonsqueezy     Lemon Squeezy webhook (X-Signature, LS_WEBHOOK_SECRET)
 //   POST   /v1/premium/status {key}      premium state, checkout links, profile, party
@@ -208,6 +209,16 @@ export class Presence {
     if (path === "/v1/saves/delete") return json(premium.saveDelete(this.sql, fid, b.sid));
     if (path === "/v1/cloud/put") { const r = premium.cloudPut(this.sql, fid, b.flights); return json(r, r.error ? 402 : 200); }
     if (path === "/v1/cloud/list") { const r = premium.cloudList(this.sql, fid, b.offset, b.limit); return json(r, r.error ? 402 : 200); }
+    if (path === "/v1/account/delete") {
+      if (b.confirm !== "DELETE") return json({ error: "confirm with DELETE" }, 400);
+      const r = premium.deleteAccount(this.sql, fid);
+      if (r.error) return json(r, 409);
+      this.board.leave(id);
+      for (const [pid, e] of this.board.pilots) if (e.pilot && e.pilot.fid === fid) this.board.leave(pid);
+      this._boardCache.clear();
+      this.dirty();
+      return json(r);
+    }
     if (path === "/v1/party") {
       const r = premium.party(this.sql, fid, b.action, b);
       this.dirty();

@@ -129,6 +129,16 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .sheet .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sheet .msg { color: var(--muted); font-size: 12px; margin-top: 6px; }
 .sheet .msg.err { color: var(--bad); }
+.acct-head { display: flex; gap: 14px; align-items: center; }
+.acct-avatar { width: 56px; height: 56px; border-radius: 50%; flex: none; display: grid; place-items: center; font: 700 20px/1 system-ui;
+  color: #fff; background: var(--accent, #ff7a00); }
+.acct-fields { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.acct-fields .wiz-input { width: 100%; max-width: 280px; display: block; margin-top: 4px; }
+.acct-label { color: var(--muted); font-size: 12px; }
+.acct-danger { margin-top: 14px; border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent); border-radius: 10px; padding: 12px; }
+.acct-list { margin: 10px 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
+.btn.danger:disabled { opacity: .45; cursor: not-allowed; }
 .fplan { margin-top: 10px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 16px; font-size: 13px; }
 .fplan small { color: var(--muted); display: block; font-size: 11px; }
 .plancheck { margin-top: 10px; padding: 8px 10px; background: var(--panel2); border-radius: 8px; font-size: 13px; }
@@ -759,6 +769,36 @@ body.view-map { overflow: hidden; }
 
 <div class="modal" id="modal"><div class="sheet" role="dialog" aria-labelledby="set-title">
   <div class="flex"><h2 class="grow" id="set-title">Settings</h2><button class="btn" id="set-close">Close</button></div>
+  <section id="acct-section">
+    <h3>Account</h3>
+    <div class="acct-head">
+      <div class="acct-avatar" id="acct-avatar">✈</div>
+      <div class="acct-fields">
+        <label class="acct-label">Pilot name<input type="text" id="pilot-name" class="wiz-input" maxlength="20" placeholder="Shown on the leaderboard and live map"></label>
+        <div class="row"><span class="acct-label" style="margin:0">Flare ID</span> <b id="my-fid">—</b>
+          <button class="btn" id="copy-fid" style="padding:2px 8px">Copy</button><span id="prem-status"></span></div>
+      </div>
+    </div>
+    <div class="msg" id="acct-sum"></div>
+    <div class="msg">Flare doesn't need a login: this PC has its own private key, and your Flare ID is what friends add to see you.
+      To move to a new PC, save a backup below and restore it there.</div>
+    <div class="acct-danger">
+      <div class="row"><div class="grow"><b>Delete account</b><div class="msg" style="margin:2px 0 0">Removes your profile, leaderboard
+        flights, cloud logbook, saved flights and parties from Flare's service, and gives this PC a new Flare ID.</div></div>
+        <button class="btn danger" id="acct-del-open">Delete account…</button></div>
+      <div id="acct-del" style="display:none">
+        <ul class="acct-list">
+          <li>Your logbook on this PC is kept unless you tick the box below.</li>
+          <li>Paying for Premium? Cancel the subscription first in Flare Premium ▸ Manage billing — deleting can't stop payments.</li>
+          <li>This can't be undone.</li>
+        </ul>
+        <label class="row" style="flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" id="acct-wipe" style="margin-top:3px"> Also delete my logbook, badges and hangar on this PC (a backup is saved to Documents\Flare Backups first)</label>
+        <div class="row" style="margin-top:8px"><input type="text" id="acct-confirm" class="wiz-input" style="width:200px" placeholder="Type DELETE to confirm" autocomplete="off">
+          <button class="btn danger" id="acct-del-go" disabled>Delete my account</button><button class="btn" id="acct-del-cancel">Cancel</button></div>
+      </div>
+      <div class="msg" id="acct-msg"></div>
+    </div>
+  </section>
   <section id="prem-section">
     <h3>Flare Premium</h3>
     <div id="prem-box"><div class="msg">Loading…</div></div>
@@ -797,12 +837,8 @@ body.view-map { overflow: hidden; }
     <div class="msg">While your simulator is connected, Flare shares your position, altitude, speed, callsign, aircraft type and planned
       airports with other Flare users. Nothing else is sent, and you disappear from the map a minute after you stop flying.
       Leave the callsign empty to use the one from your SimBrief plan.</div>
-    <div class="row" style="margin-top:10px"><span>Your Flare ID:</span> <b id="my-fid">—</b>
-      <button class="btn" id="copy-fid" style="padding:2px 8px">Copy</button></div>
     <h3 style="margin-top:14px">Leaderboard</h3>
     <label class="row"><input type="checkbox" id="lb-on"> Show my flights on the Flare leaderboard</label>
-    <div class="row"><input type="text" id="pilot-name" class="wiz-input" style="width:220px" maxlength="20" placeholder="Pilot name (shown on the leaderboard)">
-      <span id="prem-status"></span></div>
     <div class="msg">Completed flights (block time, distance, landing score and touchdown rate, aircraft and airports) count towards
       the rankings. Flights where you slewed or teleported don't count. Turning this off hides you from every board.</div>
     <h3 style="margin-top:14px">Friends</h3>
@@ -1592,6 +1628,7 @@ function renderApp(info) {
   $("my-fid").textContent = info.flare_id || "—";
   $("lb-on").checked = info.settings.leaderboard !== false;
   if (document.activeElement !== $("pilot-name")) $("pilot-name").value = info.settings.pilot_name || "";
+  renderAccount(info);
   const fl = [...friendSet()];
   $("friend-list").innerHTML = fl.length ? fl.map((f) => `<span class="friend-chip">★ ${esc(f)} <button data-unfriend="${esc(f)}" title="Remove">✕</button></span>`).join("")
     : `<span class="msg">${t("No friends added yet.")}</span>`;
@@ -1653,6 +1690,30 @@ $("friend-add-btn").onclick = () => {
   if (v.length >= 4) { $("friend-add").value = ""; setFriend(v, true); }
 };
 $("friend-add").onkeydown = (e) => { if (e.key === "Enter") $("friend-add-btn").click(); };
+function renderAccount(info) {
+  const name = (info.settings.pilot_name || "").trim();
+  $("acct-avatar").textContent = name ? name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() : "✈";
+  const p = PREM || {};
+  $("acct-sum").innerHTML = p.active ? `${premiumBadge(14)} ${t("Flare Premium")}${p.until ? ` · ${t("until")} ${fmtDate(p.until)}` : ""}`
+    : t("Free account");
+}
+$("acct-del-open").onclick = () => { $("acct-del").style.display = ""; $("acct-del-open").style.display = "none"; $("acct-confirm").focus(); };
+$("acct-del-cancel").onclick = () => { $("acct-del").style.display = "none"; $("acct-del-open").style.display = "";
+  $("acct-confirm").value = ""; $("acct-wipe").checked = false; $("acct-del-go").disabled = true; $("acct-msg").textContent = ""; };
+$("acct-confirm").oninput = () => { $("acct-del-go").disabled = $("acct-confirm").value.trim() !== "DELETE"; };
+$("acct-del-go").onclick = async () => {
+  const msg = $("acct-msg"), btn = $("acct-del-go");
+  msg.classList.remove("err"); msg.textContent = t("Deleting…"); btn.disabled = true;
+  let r;
+  try { r = await post("/api/account/delete", { confirm: "DELETE", wipe_local: $("acct-wipe").checked }); }
+  catch (e) { r = { error: t("Couldn't reach Flare — is it still running?") }; }
+  if (!r || r.error) { msg.classList.add("err"); msg.textContent = t((r && r.error) || "Couldn't delete the account"); btn.disabled = false; return; }
+  $("acct-del-cancel").onclick();
+  msg.textContent = `${t("Your account was deleted. This PC now has a new Flare ID.")}${r.backup ? ` ${t("Logbook backup saved to")} ${r.backup}` : ""}`;
+  PREM = { active: false }; HG.list = null;
+  renderApp(r); loadPremium(true);
+  if (r.wiped) setTimeout(() => location.reload(), 6000);     // the logbook is empty now: start the page afresh
+};
 $("copy-fid").onclick = () => { try { navigator.clipboard.writeText($("my-fid").textContent); } catch (e) {} };
 function renderVisibility(visible) {
   $("private-pill").style.display = visible ? "none" : "";
@@ -3300,6 +3361,7 @@ async function loadPremium(force) {
 }
 function fmtDate(ms) { return ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : ""; }
 function renderPremium() {
+  if (appInfo && appInfo.settings) renderAccount(appInfo);
   const p = PREM || {}, box = $("prem-box");
   if (!box) return;
   const feats = `<ul class="prem-feats">${(p.features || []).map((f) => `<li>${esc(t(f))}</li>`).join("")}</ul>`;
