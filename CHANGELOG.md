@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.28.1] - 2026-11-30
+
+### Fixed
+- **Flare pilots count includes you.** In Layers, the Flare pilots count left you out (your aircraft is drawn as your own plane, not in the traffic), so it read 0 while you were flying and visible. It now counts you whenever you're visible to other Flare pilots.
+
 ## [0.28.0] - 2026-11-30
 
 ### Added
