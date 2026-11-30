@@ -71,6 +71,7 @@ class AppContext:
         self.flight: Optional[dict] = None
         self.diversion: Optional[dict] = None     # {icao, lat, lon}: set from the EFB, cleared when the flight is logged
         (home / "simbrief.json").unlink(missing_ok=True)   # each session starts without a plan until you pick one
+        self.discord = None                       # DiscordPresence, set by the app (its status shows in Settings)
         self.hangar = None                        # Hangar, set by the app (manual flights pick an aircraft from it)
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
         self.quit: Callable[[], None] = lambda: os._exit(0)
@@ -91,6 +92,7 @@ class AppContext:
             "map": self.map_info(),
             "flare_id": self.flare_id(),
             "discord_available": self._discord(),
+            "discord_status": getattr(self.discord, "status", "") if self._discord() else "",
             "simbrief_status": self.simbrief_status,
             "msfs_panel": self.msfs_panel_info(),
         }

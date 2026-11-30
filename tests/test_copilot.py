@@ -1,3 +1,4 @@
+import pytest
 import json
 import random
 import time
@@ -140,3 +141,37 @@ def test_discord_activity_idle_and_flying():
     assert a["details"] == "BAW123 · EGJB → EGLL" and a["state"] == "At the gate" and a["assets"]["large_text"] == "A319 · Flare"
     eng.last_sample = _r(s, on_ground=False, alt_ft=24000, agl_ft=23700, gs_kt=420)
     assert d.activity()["state"].startswith("Cruising · FL240")
+
+
+class _FakePipe:
+    """Discord's IPC pipe: replies come back in small chunks, like a real pipe can."""
+    def __init__(self, replies):
+        import json as _j, struct as _s
+        self.buf = b"".join(_s.pack("<II", op, len(_j.dumps(r))) + _j.dumps(r).encode() for op, r in replies)
+        self.sent = []
+
+    def write(self, b): self.sent.append(b)
+    def flush(self): pass
+    def close(self): pass
+
+    def read(self, n):
+        out, self.buf = self.buf[:min(n, 7)], self.buf[min(n, 7):]
+        return out
+
+
+def test_discord_ipc_reads_chunked_replies_and_reports_errors():
+    from types import SimpleNamespace
+    from flare.discord import DiscordPresence
+    d = DiscordPresence({"discord": True}, SimpleNamespace(last_sample=None, last_sample_wall=0, last_report=None))
+    d.pipe = _FakePipe([(1, {"cmd": "DISPATCH", "evt": "READY", "data": {"user": {"username": "champ"}}}),
+                        (1, {"cmd": "SET_ACTIVITY", "evt": None, "data": {}})])
+    assert d._send(0, {"v": 1})["evt"] == "READY"
+    d.connected = True
+    d.update("1")
+    assert d.status == "Showing on Discord: Idle · Between flights"
+    d.pipe = _FakePipe([(1, {"cmd": "SET_ACTIVITY", "evt": "ERROR", "data": {"code": 4000, "message": "bad asset"}})])
+    with pytest.raises(ValueError, match="bad asset"):
+        d.update("1")
+    d.pipe = _FakePipe([(2, {"code": 4000, "message": "Invalid Client ID"})])
+    with pytest.raises(OSError, match="Invalid Client ID"):
+        d._send(0, {"v": 1})
