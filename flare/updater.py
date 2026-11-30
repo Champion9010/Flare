@@ -148,8 +148,8 @@ class Updater:
     def _latest_from_site(self) -> dict:
         """When GitHub's API says no (e.g. its hourly limit), read the latest release from the normal website:
         github.com/<repo>/releases/latest redirects to the release's page, whose address names the version."""
-        req = urllib.request.Request(f"{self.site}/{self.repo}/releases/latest", method="HEAD",
-                                     headers={"User-Agent": "Flare-updater"})
+        # a plain GET (Python 3.12 turns a redirected HEAD into a GET anyway); only the final address is read
+        req = urllib.request.Request(f"{self.site}/{self.repo}/releases/latest", headers={"User-Agent": "Flare-updater"})
         with urllib.request.urlopen(req, timeout=20) as r:
             final = r.geturl()
         m = re.search(r"/releases/tag/([^/?#]+)$", final)
