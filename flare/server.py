@@ -581,7 +581,26 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
             # browsers won't send cross-site without a CORS preflight we never grant).
             return self.client_address[0] in ("127.0.0.1", "::1") and self.headers.get("X-Flare") == "1"
 
+        def _guarded(self, fn):
+            # an unexpected error answers with JSON instead of dropping the connection, so the page can say what went wrong
+            try:
+                return fn()
+            except (BrokenPipeError, ConnectionResetError):
+                raise
+            except Exception as e:
+                log.exception("%s %s failed", self.command, self.path)
+                try:
+                    return self._json({"error": f"Something went wrong: {e}"}, 500)
+                except Exception:
+                    pass
+
         def do_POST(self):
+            return self._guarded(self._do_post)
+
+        def do_DELETE(self):
+            return self._guarded(self._do_delete)
+
+        def _do_post(self):
             path = self.path.split("?", 1)[0]
             length = int(self.headers.get("Content-Length") or 0)
             if length > 150_000_000:
@@ -791,7 +810,7 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 return self._json({"error": "no desktop window"}, 400)
             self._json({"error": "not found"}, 404)
 
-        def do_DELETE(self):
+        def _do_delete(self):
             if not self._trusted():
                 return self._json({"error": "forbidden"}, 403)
             tail = self.path.rsplit("/", 1)[1]
