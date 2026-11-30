@@ -2,6 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.26.2] - 2026-11-30
+
+### Changed
+- **Your route stays out of the way.** On the live map, your planned route, waypoints and SID/STAR labels are hidden while you fly. Hover your aircraft to see them; click it to keep them shown, and click anywhere on the map to hide them again. With no simulator connected (while you plan), the route still shows.
+
+### Fixed
+- **Last flight's markers no longer sit under your aircraft.** Once a flight is logged, its trail and landing markers stay on the map until you start moving again; then the map starts fresh for the new flight. The map now also drops the old trail whenever it restarts (after a teleport, or parked for 10 minutes), not only when the sim's clock resets.
+
 ## [0.26.1] - 2026-11-30
 
 ### Fixed
