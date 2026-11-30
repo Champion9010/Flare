@@ -2,6 +2,12 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.24.0] - 2026-11-30
+
+### Added
+- **Account settings.** Settings now opens with an Account section: your pilot name and initials, your Flare ID, and whether you have Premium. Flare still needs no login; the section explains how your identity works and how to move to another PC.
+- **Delete account.** Removes your profile, leaderboard flights, cloud logbook, saved flights and flight parties from Flare's service, and gives this PC a new Flare ID, so nothing links the old data to you. Your logbook on this PC is kept unless you choose to delete it too (a backup is saved to Documents\Flare Backups first). Type DELETE to confirm. If you pay for Premium, cancel the subscription first; Flare won't delete an account that can still be charged.
+
 ## [0.23.3] - 2026-11-30
 
 ### Changed

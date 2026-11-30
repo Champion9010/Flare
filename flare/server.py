@@ -760,6 +760,39 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                 p = folder / f"flare-backup-{time.strftime('%Y%m%d-%H%M%S')}.zip"
                 p.write_bytes(make_backup(Path(logbook.path).parent, Path(logbook.path)))
                 return self._json({"path": str(p), "folder": str(folder), "can_open": sys.platform == "win32"})
+            if path == "/api/account/delete":
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                if data.get("confirm") != "DELETE":
+                    return self._json({"error": "Type DELETE to confirm"}, 400)
+                from .account import delete_account
+                from .insights import make_backup
+
+                def backup() -> str:
+                    folder = backup_dir()
+                    folder.mkdir(parents=True, exist_ok=True)
+                    p = folder / f"flare-backup-before-delete-{time.strftime('%Y%m%d-%H%M%S')}.zip"
+                    p.write_bytes(make_backup(Path(logbook.path).parent, Path(logbook.path)))
+                    return str(p)
+                prem = engine.premium
+                from .presence import server_url
+                call = prem._call if prem is not None and prem.enabled and server_url() else None
+                r = delete_account(app.settings, logbook, call, bool(data.get("wipe_local")), backup)
+                if r.get("error"):
+                    return self._json(r, 409)
+                if prem is not None:
+                    prem.state, prem.updated, prem.error = {}, 0.0, None
+                if engine.leaderboard is not None:
+                    engine.leaderboard._cache.clear()
+                if r["wiped"] and engine.achievements is not None:
+                    from .achievements import Tracker
+                    engine.achievements.unlocked, engine.achievements.tracker = {}, Tracker()
+                if engine.presence is not None:
+                    engine.presence.key()             # the new identity, so Settings shows the new Flare ID
+                app.publish("app", app.info())
+                return self._json({**r, **app.info()})
             if path == "/api/backup/open-folder":
                 folder = backup_dir()
                 folder.mkdir(parents=True, exist_ok=True)

@@ -404,3 +404,28 @@ export function premiumStyles(sql, now = Date.now()) {
   return new Map(sql.exec("SELECT fid, premium, premium_until, paid_until, color FROM users WHERE premium = 1 OR paid_until > ?", now)
     .toArray().filter((u) => isPremium(u, now)).map((u) => [u.fid, { color: u.color || null }]));
 }
+
+// ------------------------------------------------------------------ account deletion
+const BILLING = ["on_trial", "active", "past_due", "unpaid", "paused"];
+
+/**
+ * Delete everything stored for an account: profile, leaderboard flights, cloud logbook, saved flights, parties it
+ * owns, licences and linked PCs. Refused while a subscription can still charge, since deleting can't cancel it.
+ */
+export function deleteAccount(sql, fid) {
+  const billing = sql.exec(`SELECT 1 FROM subscriptions WHERE fid = ? AND status IN (${BILLING.map(() => "?").join(",")})`,
+    fid, ...BILLING).toArray().length;
+  if (billing) return { error: "Cancel your Premium subscription first (Premium ▸ Manage billing), then delete your account." };
+  for (const code of sql.exec("SELECT code FROM parties WHERE owner = ?", fid).toArray().map((r) => r.code)) {
+    sql.exec("UPDATE users SET party = NULL WHERE party = ?", code);
+    sql.exec("DELETE FROM parties WHERE code = ?", code);
+  }
+  const u = user(sql, fid);
+  if (u && u.party && !sql.exec("SELECT 1 FROM users WHERE party = ? AND fid != ?", u.party, fid).toArray().length) {
+    sql.exec("DELETE FROM parties WHERE code = ?", u.party);
+  }
+  for (const t of ["flights", "cloud_flights", "saves", "licences", "subscriptions", "aliases", "users"]) {
+    sql.exec(`DELETE FROM ${t} WHERE fid = ?`, fid);
+  }
+  return { ok: true, deleted: fid };
+}
