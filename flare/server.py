@@ -72,6 +72,7 @@ class Engine:
         self.profile_override = lambda: None   # aircraft class chosen in Settings ("auto" = detect)
         from .flights import FlightBuilder
         self.flights = FlightBuilder()
+        self.on_first_sample = None     # set when a flight in progress was restored at startup
         self.end_requested = False      # "End flight" pressed: finish it on the engine thread
         self.flight_done = None         # called after a flight is logged (the app clears the finished plan)
         from .livetrack import LiveTrack
@@ -114,6 +115,12 @@ class Engine:
         while True:
             try:
                 for s in self.source:
+                    if self.on_first_sample is not None:      # a resumed flight: is it the same one?
+                        check, self.on_first_sample = self.on_first_sample, None
+                        try:
+                            check(s)
+                        except Exception:
+                            log.exception("Resume check failed")
                     self.last_sample = s
                     self.last_sample_wall = time.time()
                     if self.paused:
