@@ -2,6 +2,12 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.27.0] - 2026-11-30
+
+### Added
+- **Photos of your aircraft.** Aircraft in the hangar that don't have a photo of your own now get one automatically: Flare looks up the registration on Planespotters.net and shows a real photo of that airframe, credited to its photographer (click the credit to open the photo's page). A photo link you add yourself always wins; clear it to go back to the automatic one. Change the registration and Flare finds a photo of the new airframe.
+- **Your aircraft on the flight card.** While you fly an aircraft from your hangar, its photo runs across the top of the flight card on the map.
+
 ## [0.26.2] - 2026-11-30
 
 ### Changed

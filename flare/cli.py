@@ -83,6 +83,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     engine.annotate = app.annotate
     app.hangar = engine.hangar
     engine.flight_done = app.flight_finished
+    if not a.demo:
+        engine.hangar.start_photos()          # photos of your aircraft from Planespotters.net
     from .networks import Networks
     engine.networks = Networks(HOME)
     from .ground import Ground

@@ -429,6 +429,12 @@ body.view-hangar #home, body.view-hangar .rview, body.view-hangar #badges, body.
 .hg-card .hg-flag { position: absolute; left: 12px; top: 12px; font: 700 10px/1 system-ui; letter-spacing: .06em; text-transform: uppercase;
   padding: 5px 8px; border-radius: 6px; background: var(--brand); color: #fff; }
 .hg-sheet { max-width: 720px; padding: 0; overflow: hidden; }
+.ph-credit { position: absolute; right: 8px; top: 8px; z-index: 2; font: 500 10px/1.2 system-ui; color: #fff; background: rgba(0,0,0,.55);
+  padding: 3px 7px; border-radius: 99px; cursor: pointer; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-credit:hover { background: rgba(0,0,0,.8); text-decoration: underline; }
+.hg-hero .ph-credit { top: auto; bottom: 10px; right: 12px; }
+.fc-photo { position: relative; height: 120px; background: #141416 center / cover no-repeat; border-radius: 14px 14px 0 0; }
+.fc-photo .ph-credit { top: auto; bottom: 6px; right: 8px; }
 .hg-hero { height: 180px; position: relative; background: radial-gradient(120% 120% at 80% 0%, #2a2a30 0%, #141416 70%) center / cover no-repeat; color: #fff; }
 .hg-hero .txt { position: absolute; left: 20px; bottom: 14px; right: 20px; }
 .hg-body { padding: 18px 20px 20px; }
@@ -2689,7 +2695,14 @@ function renderFlightCard(force) {
   const landed = (MAP.landings || []).length > 0;                    // touched down on this trail: there's a flight to log
   const notStarted = !connected || (s.on_ground && s.gs_kt < 30 && !landed);   // still at the gate (or the sim isn't running)
   const procs = f ? planProcs(f) : [];
-  card.innerHTML = head(title, sub) + `<div class="fc-body">
+  // your aircraft's photo across the top of the card (from the hangar)
+  const acPh = f ? (HG.list || []).find((a) => (f.hangar_id && a.id === f.hangar_id) || (f.registration && a.registration === f.registration)) : null;
+  // load the hangar once, then look again each minute while the photo is still being fetched
+  if (f && (f.hangar_id || f.registration) && !FC.hgLoading && (!HG.list || (!(acPh && acPh.photo) && Date.now() - HG.at > 60000))) {
+    FC.hgLoading = true; loadHangar(true).then(() => { FC.hgLoading = false; renderFlightCard(); }); }
+  const photo = acPh && acPh.photo && !card.classList.contains("mini")
+    ? `<div class="fc-photo" style="${hgImage(acPh)}">${photoCredit(acPh)}</div>` : "";
+  card.innerHTML = photo + head(title, sub) + `<div class="fc-body">
     ${MAP.paused ? `<div class="fc-paused">⏸ ${t("Tracking is paused — nothing is being logged. Resume it from the ⋯ menu.")}</div>` : ""}
     ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
@@ -2853,7 +2866,16 @@ function pickAircraft(a) {
 
 // ---- hangar page
 function fmtHours(min) { const h = (min || 0) / 60; return h >= 10 ? `${Math.round(h)}h` : `${Math.floor(h)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`; }
-function hgImage(a) { return a.image && /^https:\/\//.test(a.image) ? `background-image:url('${esc(a.image).replace(/'/g, "%27")}')` : ""; }
+function hgImage(a) { const u = a.photo || a.image; return u && /^https:\/\//.test(u) ? `background-image:url('${esc(u).replace(/'/g, "%27")}')` : ""; }
+// automatic photos come from Planespotters.net and must name the photographer, linked to the photo's page
+function photoCredit(a, cls = "ph-credit") {
+  const by = a && a.photo_by;
+  return by ? `<span class="${cls}" data-photo-link="${esc(by.link)}" title="${t("Photo from Planespotters.net")}">📷 ${esc(by.name || t("Photographer"))} · Planespotters.net</span>` : "";
+}
+document.addEventListener("click", (e) => {
+  const c = e.target.closest && e.target.closest("[data-photo-link]");
+  if (c && c.dataset.photoLink) { e.preventDefault(); e.stopPropagation(); openUrl(c.dataset.photoLink); }
+}, true);
 function isFlying(a) { const d = HG.active || {}; return (d.active_id && d.active_id === a.id) || (d.active_reg && d.active_reg === a.registration); }
 async function renderHangar() {
   await loadHangar(true);
@@ -2867,7 +2889,7 @@ async function renderHangar() {
     recent: (a, b) => (b.last_flown || "").localeCompare(a.last_flown || ""), loc: (a, b) => (a.location || "~").localeCompare(b.location || "~") }[HG.sort];
   list.sort(by);
   $("hg-list").innerHTML = list.map((a) => `<button class="hg-card" data-id="${a.id}" style="${hgImage(a)}">
-      ${a.image ? "" : `<span class="sil">✈</span>`}<span class="shade"></span>
+      ${a.photo ? "" : `<span class="sil">✈</span>`}<span class="shade"></span>${photoCredit(a)}
       ${isFlying(a) ? `<span class="hg-flag">${t("Flying now")}</span>` : ""}
       <span class="txt"><span><span class="reg">${esc(a.registration)}</span>
         <span class="meta" style="display:block">${esc([a.type || "—", fmtHours(a.minutes), `${a.flights} ${a.flights === 1 ? t("flight") : t("flights")}`].join(" • "))}</span></span>
@@ -2887,7 +2909,7 @@ async function openAircraft(id, onSaved) {
   $("hg-sheet").innerHTML = `<div class="hg-hero" style="${hgImage(a)}"><div class="shade" style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.8))"></div>
       <div class="txt"><div class="reg" style="font:700 30px/1.1 system-ui" id="hg-title">${id ? esc(a.registration) : t("New aircraft")}</div>
       <div class="meta">${id ? esc([a.type, a.airline || a.name].filter(Boolean).join(" · ")) : t("Add it once — then pick it whenever you plan a flight.")}</div></div>
-      <button class="hbtn" id="hg-close" style="position:absolute;right:12px;top:12px;background:rgba(0,0,0,.5);color:#fff">✕</button></div>
+      <button class="hbtn" id="hg-close" style="position:absolute;right:12px;top:12px;background:rgba(0,0,0,.5);color:#fff">✕</button>${photoCredit(a)}</div>
     <div class="hg-body">
       ${id ? `<div class="hg-stats"><div><b>${fmtHours(a.minutes)}</b><small>${t("Flight hours")}</small></div><div><b>${a.flights}</b><small>${t("Flights")}</small></div>
         <div><b>${Math.round(a.distance_nm || 0).toLocaleString()} nm</b><small>${t("Distance")}</small></div>
@@ -2899,7 +2921,7 @@ async function openAircraft(id, onSaved) {
         <label>${t("Nickname")}<input class="wiz-input" id="hg-name" maxlength="40" value="${v("name")}" placeholder="${t("Optional")}"></label>
         <label>${t("Home base")}<input class="wiz-input" id="hg-home" maxlength="4" value="${v("home_base")}" placeholder="EGJJ"></label>
         <label>${t("Current location")}<input class="wiz-input" id="hg-loc" maxlength="4" value="${v("location")}" placeholder="${t("Updated after every flight")}"></label>
-        <label class="full">${t("Photo (https:// image link)")}<input class="wiz-input" id="hg-img" value="${v("image")}" placeholder="https://…"></label>
+        <label class="full">${t("Photo (https:// image link)")}<input class="wiz-input" id="hg-img" value="${v("image")}" placeholder="${a.photo_by ? t("Leave empty to keep the automatic photo") : "https://…"}"></label>
         <label class="full">${t("Notes")}<textarea class="wiz-input" id="hg-notes" rows="2" maxlength="500">${v("notes")}</textarea></label></div>
       <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap">
         <button class="btn primary" id="hg-save">${id ? t("Save changes") : t("Add to hangar")}</button>
