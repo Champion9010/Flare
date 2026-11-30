@@ -188,3 +188,18 @@ def test_set_departure_runway_and_sid(tmp_path):
     assert len(f["procedures"][0]["points"]) == 2 and f["procedures"][1]["kind"] == "star"
     f = app.set_departure({"origin_rwy": "", "sid": ""}, db)["flight"]
     assert f["origin_rwy"] == "" and [p["kind"] for p in f["procedures"]] == ["star"]
+
+
+def test_set_arrival_runway_and_star(tmp_path):
+    from flare.app import AppContext, Settings
+    from flare.runways import BUNDLED_DEMO, RunwayDB
+    from flare.updater import Updater
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
+    db = RunwayDB.load(BUNDLED_DEMO)
+    app.set_manual_flight({"origin": "EGLL", "destination": "EGLL"})
+    f = app.set_procedures({"origin_rwy": "27L", "sid": "MAXI1F", "destination_rwy": "09r", "star": "bnn1b"}, db)["flight"]
+    assert f["origin_rwy"] == "27L" and f["destination_rwy"] == "09R"
+    assert [(p["kind"], p["name"]) for p in f["procedures"]] == [("sid", "MAXI1F"), ("star", "BNN1B")]
+    f = app.set_procedures({"destination_rwy": "27R"}, db)["flight"]            # only what's sent changes
+    assert f["origin_rwy"] == "27L" and f["destination_rwy"] == "27R" and len(f["procedures"]) == 2
+    assert "STAR" in app.set_procedures({"star": "X1"}, db)["error"]

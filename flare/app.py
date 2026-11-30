@@ -313,30 +313,46 @@ class AppContext:
         except Exception:
             log.exception("Couldn't add the aircraft to the hangar")
 
-    def set_departure(self, data: dict, runways=None) -> dict:
-        """Pick the departure runway and SID for the current plan (when SimBrief didn't give them, or to change them)."""
+    def set_procedures(self, data: dict, runways=None) -> dict:
+        """Pick the departure runway and SID, and the arrival runway and STAR, for the current plan (when SimBrief
+        didn't give them, or to change them). Only the fields sent are changed."""
         import re
         if not self.flight:
             return {"error": "Plan a flight first"}
-        rwy = re.sub(r"[^0-9LRC]", "", str(data.get("origin_rwy") or "").upper())[:3]
-        sid = re.sub(r"[^A-Z0-9]", "", str(data.get("sid") or "").upper())[:8]
-        if rwy and not re.fullmatch(r"(0[1-9]|[12][0-9]|3[0-6])[LRC]?", rwy):
-            return {"error": "That isn't a runway (e.g. 27L)"}
-        if sid and not re.fullmatch(r"[A-Z]{2,6}[0-9][A-Z]?", sid):
-            return {"error": "That doesn't look like a SID (e.g. MAXI1F)"}
-        origin = self.flight.get("origin") or ""
-        known = sorted({e.ident for e in (runways.ends if runways is not None else []) if e.airport == origin})
-        if rwy and known and rwy not in known:
-            return {"error": f"Runway {rwy} isn't at {origin} ({', '.join(known)})"}
-        procs = [p for p in (self.flight.get("procedures") or []) if p.get("kind") != "sid"]
-        if sid:
-            same = next((p for p in (self.flight.get("procedures") or []) if p.get("kind") == "sid" and p.get("name") == sid), None)
-            procs.insert(0, same or {"kind": "sid", "name": sid, "points": [], "manual": True})
-        self.flight = {**self.flight, "origin_rwy": rwy, "procedures": procs}
+        flight = dict(self.flight)
+        procs = list(flight.get("procedures") or [])
+        sides = (("origin_rwy", "sid", "origin", "SID", "MAXI1F"), ("destination_rwy", "star", "destination", "STAR", "NISA8R"))
+        for rwy_key, kind, apt_key, label, example in sides:
+            if rwy_key in data:
+                rwy = re.sub(r"[^0-9LRC]", "", str(data.get(rwy_key) or "").upper())[:3]
+                if rwy and not re.fullmatch(r"(0[1-9]|[12][0-9]|3[0-6])[LRC]?", rwy):
+                    return {"error": "That isn't a runway (e.g. 27L)"}
+                apt = flight.get(apt_key) or ""
+                known = sorted({e.ident for e in (runways.ends if runways is not None else []) if e.airport == apt})
+                if rwy and known and rwy not in known:
+                    return {"error": f"Runway {rwy} isn't at {apt} ({', '.join(known)})"}
+                flight[rwy_key] = rwy
+            if kind in data:
+                name = re.sub(r"[^A-Z0-9]", "", str(data.get(kind) or "").upper())[:8]
+                if name and not re.fullmatch(r"[A-Z]{2,6}[0-9][A-Z]?", name):
+                    return {"error": f"That doesn't look like a {label} (e.g. {example})"}
+                same = next((p for p in procs if p.get("kind") == kind and p.get("name") == name), None)
+                procs = [p for p in procs if p.get("kind") != kind]
+                if name:   # keep SimBrief's drawn legs when it's the same procedure; SID first, STAR last
+                    entry = same or {"kind": kind, "name": name, "points": [], "manual": True}
+                    procs = [entry] + procs if kind == "sid" else procs + [entry]
+        flight["procedures"] = procs
+        self.flight = flight
         (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
-        log.info("Departure set: %s runway %s, SID %s", origin, rwy or "—", sid or "—")
+        log.info("Procedures set: %s %s %s → %s %s %s", flight.get("origin"), flight.get("origin_rwy") or "—",
+                 next((p["name"] for p in procs if p["kind"] == "sid"), "—"), flight.get("destination"),
+                 flight.get("destination_rwy") or "—", next((p["name"] for p in procs if p["kind"] == "star"), "—"))
         self.publish("app", self.info())
         return {"ok": True, "flight": self.flight}
+
+    def set_departure(self, data: dict, runways=None) -> dict:
+        """Older name: the departure side only."""
+        return self.set_procedures({k: data.get(k) for k in ("origin_rwy", "sid") if k in data}, runways)
 
     def flight_finished(self, rep: dict) -> None:
         """A flight was logged: its plan is done, so the next flight starts clean."""
