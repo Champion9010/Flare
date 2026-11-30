@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [0.22.0] - 2026-11-30
+
+### Added
+- **VATSIM events.** A new Events page lists what's on across VATSIM: live now, the next 24 hours, this week, or everything upcoming, with banners, times in your local time and Zulu, and the event airports. Search by event, airport or division. Events at your planned airports are highlighted. "Fly this" fills in the flight card with the event's route, and clicking an airport shows it on the map.
+
 ## [0.21.5] - 2026-11-30
 
 ### Fixed

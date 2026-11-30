@@ -228,6 +228,30 @@ body.view-lb section.log { display: none; }
 .hangar-row { display: grid; grid-template-columns: 1.4fr 1fr .6fr .8fr 1.2fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
 .hangar-row.head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; border-top: 0; }
 #lb-view { display: none; grid-column: 1 / -1; padding: 24px; width: 100%; }
+#events-view { display: none; grid-column: 1 / -1; padding: 24px; width: 100%; }
+body.view-events #events-view { display: block; }
+body.view-events #home, body.view-events .rview, body.view-events #badges, body.view-events #stats-view, body.view-events section.log { display: none; }
+.ev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.ev-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.ev-card.mine { border-color: var(--brand); }
+.ev-banner { aspect-ratio: 16 / 9; background: var(--panel) center / cover no-repeat; position: relative; }
+.ev-banner.none { aspect-ratio: auto; height: 46px; background: linear-gradient(90deg, var(--brand), #7c2d12); }
+.ev-when { position: absolute; left: 10px; top: 10px; font: 700 11px/1 system-ui; padding: 5px 8px; border-radius: 6px;
+  background: rgba(0,0,0,.7); color: #fff; letter-spacing: .03em; }
+.ev-when.live { background: #dc2626; }
+.ev-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.ev-body h3 { margin: 0; font-size: 16px; line-height: 1.25; }
+.ev-time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ev-sum { font-size: 13px; line-height: 1.45; white-space: pre-line; }
+.ev-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ev-chip { font: 700 11px/1 ui-monospace, Consolas, monospace; padding: 5px 7px; border-radius: 6px; background: var(--panel);
+  border: 1px solid var(--line); cursor: pointer; color: var(--text); }
+.ev-chip:hover { border-color: var(--brand); }
+.ev-route { font: 12px/1.45 ui-monospace, Consolas, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 9px; display: flex; gap: 8px; align-items: center; }
+.ev-route .r { flex: 1; color: var(--muted); word-break: break-word; }
+.ev-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 4px; }
+.ev-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 0; }
 body.view-lb #lb-view { display: block; }
 body.view-lb #home, body.view-lb .rview, body.view-lb #badges, body.view-lb #stats-view { display: none; }
 .lb-head { text-align: center; margin-bottom: 16px; }
@@ -433,6 +457,7 @@ body.view-map { overflow: hidden; }
   <button class="hbtn" id="btn-stats">📈 Stats</button>
   <button class="hbtn" id="btn-lb">🏅 Leaderboard</button>
   <button class="hbtn" id="btn-efb">📋 EFB</button>
+  <button class="hbtn" id="btn-events">📅 Events</button>
   <button class="hbtn" id="btn-map">🗺 Map</button>
   <span id="status" class="pill">Connecting…</span>
   <span id="phase" class="pill">—</span>
@@ -460,6 +485,15 @@ body.view-map { overflow: hidden; }
   <section class="card" id="badges"></section>
   <section class="card" id="stats-view"></section>
   <section class="card" id="efb-view"></section>
+  <section class="card" id="events-view">
+    <div class="lb-head"><div class="hello">VATSIM events</div>
+      <div class="muted">What's on across the network — times are shown in your local time.</div></div>
+    <div class="lb-tabs" id="ev-tabs">
+      <button data-when="now">Live now</button><button data-when="today">Next 24 hours</button>
+      <button data-when="week">This week</button><button data-when="all">All upcoming</button></div>
+    <div class="lb-filters"><label><span>Search</span><input id="ev-q" class="wiz-input" placeholder="Event, airport (EGLL) or division"></label></div>
+    <div id="ev-list" class="ev-grid"></div>
+  </section>
   <section class="card" id="lb-view">
     <div class="lb-head"><div class="hello">Leaderboard</div>
       <div class="muted">Rankings across Flare pilots, airports and aircraft.</div></div>
@@ -1556,6 +1590,8 @@ function showView(v) {
   document.body.classList.toggle("view-map", v === "map");
   document.body.classList.toggle("view-lb", v === "lb");
   document.body.classList.toggle("view-efb", v === "efb");
+  document.body.classList.toggle("view-events", v === "events");
+  if (v === "events") { renderEvents(); window.scrollTo(0, 0); return; }
   if (v === "efb") { renderEfb(); window.scrollTo(0, 0); return; }
   if (v === "lb") { renderLeaderboard(); window.scrollTo(0, 0); return; }
   if (v === "map") { openMap(); return; }
@@ -1581,6 +1617,7 @@ document.querySelectorAll("header .hbtn").forEach((b) => {
   b.innerHTML = `${m[1]} <span class="lbl">${m[2]}</span>`;
 });
 $("btn-efb").onclick = () => showView("efb");
+$("btn-events").onclick = () => showView("events");
 $("btn-map").onclick = () => { MAP.flight = null; showView("map"); };
 $("btn-badges").onclick = async () => { await loadBadges(); showView("badges"); };
 $("brand").onclick = () => showView("home");
@@ -2344,7 +2381,7 @@ function renderFlightCard() {
     return;
   }
   if (mode === "plan") {
-    const g = f || {};
+    const g = FC.prefill || f || {};
     card.innerHTML = head(t("Plan your flight"), "") + `<div class="fc-body"><div class="fc-form">
       <input class="wiz-input" id="fp-callsign" placeholder="${t("Callsign")}" maxlength="10" value="${esc(g.callsign || "")}">
       <input class="wiz-input" id="fp-aircraft" placeholder="${t("Type")} (A20N)" maxlength="4" value="${esc(g.aircraft || "")}">
@@ -2354,18 +2391,18 @@ function renderFlightCard() {
       <input class="wiz-input" id="fp-cruise" placeholder="${t("Cruise")} (FL360)" maxlength="5" value="${g.cruise_alt ? "FL" + Math.round(g.cruise_alt / 100) : ""}">
       <input class="wiz-input" id="fp-registration" placeholder="${t("Registration")}" maxlength="10" value="${esc(g.registration || "")}">
       <select class="wiz-input" id="fp-net"><option value="">${t("Offline")}</option>${Object.entries(NETWORKS).map(([k, n]) =>
-        `<option value="${k}" ${(((appInfo || {}).settings || {}).network || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+        `<option value="${k}" ${(g.net || ((appInfo || {}).settings || {}).network || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select>
       <input class="wiz-input full" id="fp-route" placeholder="${t("Route (optional)")}" value="${esc(g.route || "")}"></div>
       <div class="fc-actions" style="margin-top:12px"><button class="btn primary" id="fp-go">${t("Start flight")}</button><button class="btn" id="fp-back">${t("Back")}</button></div>
       <div class="msg" id="fp-msg"></div></div>`;
-    $("fp-back").onclick = () => { FC.mode = null; renderFlightCard(); };
+    $("fp-back").onclick = () => { FC.mode = null; FC.prefill = null; renderFlightCard(); };
     $("fp-go").onclick = async () => {
       const val = (id) => $("fp-" + id).value;
       await post("/api/settings", { network: val("net") });
       const r = await post("/api/flight/manual", { callsign: val("callsign"), aircraft: val("aircraft"), origin: val("origin"), destination: val("destination"),
         alternate: val("alternate"), cruise_alt: val("cruise"), registration: val("registration"), route: val("route") });
       if (r.error) { $("fp-msg").textContent = t(r.error); return; }
-      FC.mode = null; lsSet("flare.free", "0"); loadApp();
+      FC.mode = null; FC.prefill = null; lsSet("flare.free", "0"); loadApp();
     };
     return;
   }
@@ -2419,6 +2456,70 @@ function renderFlightCard() {
     if (f) { renderApp(await post("/api/simbrief/clear", {})); await post("/api/efb/divert", { icao: "" }); }
     renderFlightCard();
   };
+}
+
+// ---- VATSIM events
+const EV = { when: "today", data: null, at: 0 };
+function evDur(ms) { const m = ms / 60000; return m >= 2880 ? `${Math.round(m / 1440)} ${t("days")}` : fmtMin(m); }
+function evWhen(e, now = Date.now()) {
+  const s = Date.parse(e.start), en = Date.parse(e.end);
+  if (now >= s && now < en) return { live: true, text: `${t("Live now")} · ${t("ends in")} ${evDur(en - now)}` };
+  return { live: false, text: `${t("Starts in")} ${evDur(s - now)}` };
+}
+async function renderEvents() {
+  document.querySelectorAll("#ev-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.when === EV.when));
+  if (!EV.data || Date.now() - EV.at > 300000) {
+    $("ev-list").innerHTML = `<div class="ev-empty">${t("Loading…")}</div>`;
+    try { EV.data = await (await fetch("/api/events")).json(); EV.at = Date.now(); }
+    catch (e) { EV.data = { events: [], error: "Couldn't load VATSIM events" }; }
+  }
+  const now = Date.now(), q = $("ev-q").value.trim().toUpperCase();
+  const f = (appInfo || {}).flight, mine = new Set([f && f.origin, f && f.destination].filter(Boolean));
+  const horizon = { now: 0, today: 864e5, week: 7 * 864e5, all: Infinity }[EV.when];
+  const list = (EV.data.events || []).filter((e) => {
+    const s = Date.parse(e.start), en = Date.parse(e.end);
+    if (en <= now) return false;
+    if (EV.when === "now" ? s > now : s - now > horizon) return false;
+    return !q || (e.name + " " + e.organiser + " " + e.airports.join(" ") + " " + e.routes.map((r) => r.dep + " " + r.arr).join(" ")).toUpperCase().includes(q);
+  });
+  if (!list.length) {
+    $("ev-list").innerHTML = `<div class="ev-empty">${esc(t(EV.data.error || (EV.when === "now" ? "No events are live right now." : "No events found.")))}</div>`;
+    return;
+  }
+  const fmt = (d) => new Date(d).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtT = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const zulu = (d) => new Date(d).toISOString().slice(11, 16) + "z";
+  $("ev-list").innerHTML = list.map((e, i) => {
+    const w = evWhen(e, now), isMine = e.airports.some((a) => mine.has(a)) || e.routes.some((r) => mine.has(r.dep) || mine.has(r.arr));
+    return `<div class="ev-card ${isMine ? "mine" : ""}">
+      <div class="ev-banner ${e.banner ? "" : "none"}" ${e.banner ? `style="background-image:url('${esc(e.banner)}')"` : ""}><span class="ev-when ${w.live ? "live" : ""}">${esc(w.text)}</span></div>
+      <div class="ev-body">
+        <h3>${esc(e.name)}</h3>
+        <div class="ev-time">${fmt(e.start)} – ${fmtT(e.end)} · ${zulu(e.start)}–${zulu(e.end)}${e.organiser ? " · " + esc(e.organiser) : ""}${isMine ? ` · <b style="color:var(--brand)">${t("On your route")}</b>` : ""}</div>
+        ${e.summary ? `<div class="ev-sum">${esc(e.summary)}</div>` : ""}
+        ${e.airports.length ? `<div class="ev-chips">${e.airports.map((a) => `<button class="ev-chip" data-apt="${esc(a)}" title="${t("Show on the map")}">${esc(a)}</button>`).join("")}</div>` : ""}
+        ${e.routes.map((r, j) => `<div class="ev-route"><b>${esc(r.dep || "?")} → ${esc(r.arr || "?")}</b><span class="r">${esc(r.route)}</span>
+          <button class="btn" data-ev="${i}" data-rt="${j}">${t("Fly this")}</button></div>`).join("")}
+        <div class="ev-actions">${e.link ? `<button class="btn" data-link="${esc(e.link)}">${t("Event details")}</button>` : ""}
+          ${!e.routes.length && e.airports.length ? `<button class="btn" data-ev="${i}" data-rt="-1">${t("Fly to this event")}</button>` : ""}</div>
+      </div></div>`;
+  }).join("");
+  $("ev-list").querySelectorAll("[data-link]").forEach((b) => b.onclick = () => openUrl(b.dataset.link));
+  $("ev-list").querySelectorAll("[data-apt]").forEach((b) => b.onclick = () => showAirportOnMap(b.dataset.apt));
+  $("ev-list").querySelectorAll("[data-ev]").forEach((b) => b.onclick = () => {
+    const e = list[Number(b.dataset.ev)], rt = e.routes[Number(b.dataset.rt)];
+    FC.prefill = rt ? { origin: rt.dep, destination: rt.arr, route: rt.route, net: "vatsim" } : { destination: e.airports[0], net: "vatsim" };
+    FC.mode = "plan"; MAP.flight = null; showView("map"); renderFlightCard();
+  });
+}
+document.querySelectorAll("#ev-tabs button").forEach((b) => b.onclick = () => { EV.when = b.dataset.when; renderEvents(); });
+$("ev-q").oninput = () => renderEvents();
+async function showAirportOnMap(icao) {
+  MAP.flight = null; showView("map");
+  try {
+    const d = await (await fetch(`/api/airport/${encodeURIComponent(icao)}`)).json();
+    if (d && d.lat != null && MAP.map) { $("ml-follow").checked = false; MAP.map.setView([d.lat, d.lon], 10); }
+  } catch (e) {}
 }
 
 // weather radar: RainViewer's free composite of national radars, refreshed every 10 minutes

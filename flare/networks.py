@@ -252,6 +252,50 @@ NORMALISE: dict[str, Callable[[Any, VatSpy], dict]] = {
     "vatsim": normalise_vatsim, "ivao": normalise_ivao}
 
 
+# --------------------------------------------------------------------------- events
+EVENTS_URL = "https://my.vatsim.net/api/v2/events/latest"
+EVENTS_TTL_S = 600
+
+
+def _plain(md: Any, n: int) -> str:
+    """Markdown/HTML from the events feed as short plain text."""
+    import re
+    t = re.sub(r"<[^>]+>", " ", str(md or ""))
+    t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", t)                 # images
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)             # links -> their text
+    t = re.sub(r"[*_`#>]+", "", t)
+    t = re.sub(r"[ \t]+", " ", t)
+    t = re.sub(r"\s*\n\s*", "\n", t).strip()
+    return t if len(t) <= n else t[: n - 1].rstrip() + "…"
+
+
+def normalise_events(data: dict) -> list:
+    out = []
+    for e in (data or {}).get("data") or []:
+        if not isinstance(e, dict) or not e.get("name") or not e.get("start_time"):
+            continue
+        org = (e.get("organisers") or [{}])[0] or {}
+        out.append({
+            "id": e.get("id"),
+            "name": str(e["name"]).strip(),
+            "type": e.get("type") or "Event",
+            "link": e.get("link") or "",
+            "banner": e.get("banner") or "",
+            "start": e["start_time"],
+            "end": e.get("end_time") or e["start_time"],
+            "summary": _plain(e.get("short_description") or e.get("description"), 280),
+            "description": _plain(e.get("description"), 1500),
+            "airports": [str(a.get("icao")).upper() for a in e.get("airports") or [] if isinstance(a, dict) and a.get("icao")],
+            "routes": [{"dep": str(r.get("departure") or "").upper(), "arr": str(r.get("arrival") or "").upper(),
+                        "route": str(r.get("route") or "").strip()}
+                       for r in e.get("routes") or [] if isinstance(r, dict) and (r.get("departure") or r.get("arrival"))],
+            "organiser": org.get("subdivision") or org.get("division") or org.get("region") or "",
+            "vatsim": bool(org.get("organised_by_vatsim")),
+        })
+    out.sort(key=lambda x: x["start"])
+    return out
+
+
 # --------------------------------------------------------------------------- service
 class Networks:
     def __init__(self, home: Path, fetch: Callable[[str], bytes] = _get):
@@ -343,6 +387,20 @@ class Networks:
             threading.Thread(target=self._seed, args=(network,), daemon=True).start()
         d = self.online(network)
         return {**d, "pilots": self.trails.attach(network, d.get("pilots") or [])}
+
+    def events(self) -> dict:
+        """Current and upcoming VATSIM events (cached for 10 minutes)."""
+        now = time.time()
+        hit = self._cache.get("events")
+        if hit and now - hit[0] < EVENTS_TTL_S:
+            return hit[1]
+        try:
+            out = {"events": normalise_events(json.loads(self.fetch(EVENTS_URL))), "error": None}
+        except Exception as e:
+            log.warning("VATSIM events failed: %s", e)
+            out = {**(hit[1] if hit else {"events": []}), "error": "Couldn't load VATSIM events"}
+        self._cache["events"] = (now, out)
+        return out
 
     def trail(self, network: str, callsign: str) -> Optional[list]:
         """The whole flight so far: from the Flare live service if it has more than we've seen."""

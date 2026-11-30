@@ -451,6 +451,17 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None):
                     return self._json(engine.ground.tile(int(parts[0]), int(parts[1])))
                 except ValueError:
                     return self._json({"error": "bad tile"}, 400)
+            if path.startswith("/api/airport/"):
+                import re
+                from .efb import airport_position
+                icao = re.sub(r"[^A-Z0-9]", "", urllib.parse.unquote(path.rsplit("/", 1)[1]).upper())[:4]
+                spy = engine.networks.vatspy() if engine.networks is not None else None
+                pos = airport_position(engine.detector.runways, icao, spy) if icao else None
+                return self._json({"icao": icao, "lat": pos[0], "lon": pos[1]} if pos else {"error": "unknown airport"})
+            if path == "/api/events":
+                if engine.networks is None:
+                    return self._json({"events": [], "error": "not available"})
+                return self._json(engine.networks.events())
             if path.startswith("/api/net/"):
                 net = path.rsplit("/", 1)[1]
                 parts = path.split("/")                   # /api/net/<net>[/trail/<callsign or id>]
