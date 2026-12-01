@@ -28,7 +28,7 @@ function renderReport(r) {
       <div class="label">${esc(t.label)}</div>
       <div class="sub">${esc(r.aircraft || "")}${rw ? ` · ${esc(rw.airport)} ${esc(rw.ident)}` : ""}
         · <span title="Source of the landing rate">${t.vs_source === "simulator" ? "sim touchdown value" : "vertical speed"}</span>
-        ${t.vs_source === "simulator" && t.vs_contact_fpm !== undefined ? ` · V/S at contact ${fmt(t.vs_contact_fpm)} fpm` : ""}</div>
+        ${t.vs_source === "simulator" && t.vs_contact_fpm !== undefined ? ` · V/S at contact ${fmt(t.vs_contact_fpm)} fpm` : ""}${onlineTag(r)}</div>
     </div>
     <div class="ring"><svg width="92" height="92"><circle cx="46" cy="46" r="40" fill="none" stroke="${css("--panel2")}" stroke-width="8"/>
       <circle cx="46" cy="46" r="40" fill="none" stroke="${scoreColor(sc.total)}" stroke-width="8" stroke-linecap="round"

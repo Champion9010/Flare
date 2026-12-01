@@ -5,6 +5,11 @@ async function openFlight(id) {
   const r = await (await fetch(`/api/flights/${id}`)).json();
   showView("report"); renderReport(r);
 }
+// "Flown on VATSIM as BAW123": the network you were connected to when the report was logged
+function onlineTag(r) {
+  const o = r && r.online;
+  return o && o.callsign ? ` · <span class="online-tag">${t("Flown on")} ${o.network === "ivao" ? "IVAO" : "VATSIM"} ${t("as")} ${esc(o.callsign)}</span>` : "";
+}
 function renderFlight(r) {
   current = r;
   const tm = r.times, d = r.distance, fu = r.fuel, sc = r.score, f = r.flight;
@@ -24,7 +29,7 @@ function renderFlight(r) {
   let h = `<div class="hero"><div>
       <div class="vs" style="font-size:40px">${esc(r.origin || "—")}<span style="color:var(--brand);margin:0 8px">→</span>${esc(r.destination || "—")}</div>
       <div class="label">${esc((f && f.flight) || r.aircraft || "")}</div>
-      <div class="sub">${esc(r.aircraft || "")}${r.air_start ? " · started in the air" : ""}${r.slewed ? " · slewed en route" : ""}${r.touch_and_gos ? ` · ${r.touch_and_gos} touch-and-go` : ""}</div></div>
+      <div class="sub">${esc(r.aircraft || "")}${r.air_start ? " · started in the air" : ""}${r.slewed ? " · slewed en route" : ""}${r.touch_and_gos ? ` · ${r.touch_and_gos} touch-and-go` : ""}${onlineTag(r)}</div></div>
     <div class="ring"><svg width="92" height="92"><circle cx="46" cy="46" r="40" fill="none" stroke="${css("--panel2")}" stroke-width="8"/>
       <circle cx="46" cy="46" r="40" fill="none" stroke="${scoreColor(sc.total)}" stroke-width="8" stroke-linecap="round"
         stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
@@ -216,7 +221,7 @@ function renderDeparture(r) {
   let h = `<div class="hero"><div>
       <div class="vs" style="font-size:44px">${rw ? esc(rw.airport + " " + rw.ident) : "Departure"}</div>
       <div class="label">Rotation ${rot.rotation_rate_dps === null ? "—" : `<span style="color:${rotColor(rot.rotation_rate_dps)}">${fmt(rot.rotation_rate_dps, 1)}°/s</span>`}</div>
-      <div class="sub">${esc(r.aircraft || "")}${rw && rw.intersection_departure ? ` · intersection departure (${fmt(rw.roll_start_ft)} ft down the runway)` : ""}</div></div>
+      <div class="sub">${esc(r.aircraft || "")}${rw && rw.intersection_departure ? ` · intersection departure (${fmt(rw.roll_start_ft)} ft down the runway)` : ""}${onlineTag(r)}</div></div>
     <div class="ring"><svg width="92" height="92"><circle cx="46" cy="46" r="40" fill="none" stroke="${css("--panel2")}" stroke-width="8"/>
       <circle cx="46" cy="46" r="40" fill="none" stroke="${scoreColor(sc.total)}" stroke-width="8" stroke-linecap="round"
         stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>

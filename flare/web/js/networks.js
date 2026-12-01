@@ -615,3 +615,94 @@ async function pollNetworks() {
   $("net-status").innerHTML = status.join("<br>");
   if (nets.length) MAP.netTimer = setTimeout(pollNetworks, 15000);
 }
+// ---- you on VATSIM (connection, filed plan, squawk) and the ATIS at your airports
+const NETME = { timer: null, data: null };
+function netMeOn() { const n = ((appInfo || {}).settings || {}).network; return (n === "vatsim" || n === "ivao") && !!(appInfo && appInfo.flight) ? n : ""; }
+async function pollNetMe() {
+  clearTimeout(NETME.timer);
+  NETME.timer = setTimeout(pollNetMe, 30000);
+  if (!netMeOn()) { NETME.data = null; return; }
+  try { NETME.data = await (await fetch("/api/net/me")).json(); } catch (e) { return; }
+  if (typeof renderFlightCard === "function" && $("flight-card")) renderFlightCard();
+  renderNetMeCard();
+}
+// the ATIS for one side ("dep" or "arr") of your flight: {icao, letter, runways, approach, callsign, freq, lines}
+function atisFor(side) {
+  const a = NETME.data && NETME.data.atis && NETME.data.atis[side];
+  const s = a && a[side];
+  return s ? { icao: a.icao, qnh: a.qnh, ...s } : null;
+}
+function atisLine(side) {
+  const a = atisFor(side);
+  if (!a) return "";
+  const rw = (a.runways || []).join(", ");
+  return `${t("ATIS")} ${esc(a.letter || "")}${rw ? ` · ${t(side === "arr" ? "landing" : "departing")} ${esc(rw)}` : ""}${a.approach ? ` · ${esc(a.approach)}` : ""}`;
+}
+function squawkHtml(sq, bare) {
+  const lb = bare ? "" : t("Squawk") + " ";
+  if (!sq || !sq.assigned) return sq && sq.set ? `${lb}${esc(sq.set)}` : "";
+  return sq.ok === false ? `<b class="bad">⚠ ${lb}${esc(sq.set || "—")}, ${t("assigned")} ${esc(sq.assigned)}</b>`
+    : `${lb}${esc(sq.assigned)}${sq.ok ? " ✓" : ""}`;
+}
+function fmtLevel(v) { const n = parseInt(String(v || "").replace(/^FL/i, ""), 10); return !n ? esc(v || "") : "FL" + String(n >= 1000 ? Math.round(n / 100) : n).padStart(3, "0"); }
+// one line on the flight card: connection, squawk, plan check, arrival ATIS
+function fcNetLine() {
+  const d = NETME.data;
+  if (!d || !netMeOn()) return "";
+  const parts = [];
+  if (d.network === "vatsim") {
+    const me = d.me;
+    parts.push(me ? `<b class="${me.state === "connected" ? "good" : ""}">${me.state === "connected" ? "●" : "◐"} VATSIM · ${esc(me.callsign || "")}</b>`
+      : `<span class="sub">○ ${t("Not on VATSIM")}</span>`);
+    const sq = squawkHtml(d.squawk);
+    if (sq) parts.push(sq);
+    if ((d.checks || []).length) parts.push(`<b class="bad" title="${esc(d.checks.map((c) => `${t(c.what)}: ${c.filed} / ${c.planned}`).join("\n"))}">⚠ ${t("Filed plan differs")}</b>`);
+  }
+  const arr = atisFor("arr"), dep = atisFor("dep"), s = MAP.lastSample;
+  const show = s && s.on_ground && dep ? ["dep", dep] : arr ? ["arr", arr] : dep ? ["dep", dep] : null;
+  if (show) parts.push(`<span title="${esc((show[1].lines || []).join("\n"))}">${esc(show[1].icao)} ${atisLine(show[0])}</span>`);
+  return parts.length ? `<div class="fc-net">${parts.join(`<span class="sep">·</span>`)}</div>` : "";
+}
+// the EFB's Online card
+function renderNetMeCard() {
+  const box = $("efb-net");
+  if (!box) return;
+  const d = NETME.data, net = netMeOn();
+  if (!net) { box.style.display = "none"; return; }
+  box.style.display = "";
+  if (!d) { box.innerHTML = `<h3>${NETWORKS[net]}</h3><div class="msg">${t("Looking for you on the network…")}</div>`; return; }
+  let h = `<h3>${NETWORKS[d.network] || "VATSIM"}</h3>`;
+  if (d.network === "vatsim") {
+    const me = d.me;
+    if (!me) {
+      h += `<div><b>○ ${t("Not connected")}</b></div><div class="msg" style="margin:4px 0 0">${d.cid ? t("Flare can't see your CID on VATSIM yet: it shows here a few seconds after you connect or prefile.")
+        : t("Add your VATSIM CID in Settings so Flare can find your prefile too. Until then it looks for your callsign and your aircraft's position.")}</div>`;
+    } else {
+      const fp = me.plan || {};
+      h += `<div><b class="${me.state === "connected" ? "good" : ""}">${me.state === "connected" ? "● " + t("Connected as") : "◐ " + t("Flight plan received for")} ${esc(me.callsign || "")}</b>
+        ${me.state === "connected" && me.since ? `<span class="sub"> · ${t("online")} ${onlineFor(me.since)}${me.server ? " · " + esc(me.server) : ""}</span>` : ""}</div>
+        <div class="efb-kv" style="margin-top:8px">
+          ${fp.dep ? `<span>${t("Filed")}</span><b>${esc(fp.dep)} → ${esc(fp.arr || "")} · ${esc(fp.aircraft || "")} · ${fmtLevel(fp.level)}${fp.revision ? ` <span class="sub">(${t("rev.")} ${esc(fp.revision)})</span>` : ""}</b>` : ""}
+          ${d.squawk && (d.squawk.assigned || d.squawk.set) ? `<span>${t("Squawk")}</span><b>${squawkHtml(d.squawk, true)}</b>` : ""}</div>`;
+      if (d.squawk && d.squawk.ok === false) h += `<div class="msg bad" style="margin:4px 0 0">${t("Set your transponder to the code ATC assigned:")} <b>${esc(d.squawk.assigned)}</b></div>`;
+      h += (d.checks || []).length ? `<div class="net-checks"><b class="bad">⚠ ${t("Your filed plan differs from your plan in Flare:")}</b>${d.checks.map((c) => `<div><span>${t(c.what)}</span>
+          ${c.what === "Route" ? `${(c.missing || []).length ? `${t("not filed")}: <b>${esc(c.missing.join(" "))}</b>` : ""}${(c.missing || []).length && (c.extra || []).length ? " · " : ""}${(c.extra || []).length ? `${t("only filed")}: <b>${esc(c.extra.join(" "))}</b>` : ""}`
+            : `${t("filed")} <b>${esc(c.filed)}</b>, ${t("planned")} <b>${esc(c.planned)}</b>`}</div>`).join("")}</div>`
+        : fp.dep ? `<div class="msg good" style="margin:6px 0 0">✓ ${t("Your filed plan matches your plan in Flare.")}</div>` : "";
+    }
+  }
+  for (const side of ["dep", "arr"]) {
+    const a = atisFor(side);
+    if (!a) continue;
+    h += `<div class="net-atis"><div class="efb-sub">${t(side === "dep" ? "Departure" : "Arrival")} · ${esc(a.icao)} ${t("ATIS")} <b>${esc(a.letter || "—")}</b>
+      <span class="sub">${esc(a.freq || "")}</span></div>
+      <div>${(a.runways || []).length ? `${t(side === "arr" ? "Landing" : "Departing")} <b>${esc(a.runways.join(", "))}</b>` : t("Runways not found in the ATIS")}${a.approach ? ` · ${esc(a.approach)} ${t("approach")}` : ""}${a.qnh ? ` · QNH ${esc(a.qnh)}` : ""}</div>
+      <details><summary>${t("Full ATIS")}</summary><div class="metar">${(a.lines || []).map(esc).join("<br>")}</div></details></div>`;
+  }
+  box.innerHTML = h;
+}
+setTimeout(pollNetMe, 1500);
+function atisNotice(n) {          // "EGLL information L is current (was K): landing 27L, ILS approach."
+  const rw = (n.runways || []).join(", ");
+  return `${n.icao} ${t("information")} ${n.letter} ${t("is current")} (${t("was")} ${n.was})${rw ? `: ${t("landing")} ${rw}` : ""}${n.approach ? `, ${n.approach} ${t("approach")}` : ""}.`;
+}

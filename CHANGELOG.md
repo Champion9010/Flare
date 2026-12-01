@@ -2,9 +2,16 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.3.13] - 2026-12-01
+## [1.3.14] - 2026-12-01
 
 ### Added
+- **Flare finds you on VATSIM.** With your network set to VATSIM, Flare looks for you in VATSIM's live data: by your CID (new in ⚙ Settings → VATSIM), or otherwise by your callsign or your aircraft's position. The EFB has a new VATSIM box, and the flight card a one-line summary:
+  - whether you're connected (and as which callsign, on which server, for how long), or whether your prefile has arrived;
+  - your filed plan against your plan in Flare: departure, destination, aircraft, cruise level and route, with the waypoints and airways you didn't file or filed extra;
+  - the squawk ATC assigned you, with a warning when your transponder is set to something else.
+- **Flights flown on VATSIM are marked.** A flight, landing or departure logged while you're connected to VATSIM says "Flown on VATSIM as BAW123" in its report.
+- **Flare reads the ATIS.** For your departure and arrival airports, Flare reads the online ATIS (VATSIM or IVAO) for the information letter, the runways in use for landing and departure, the approach to expect and the QNH. They show in the EFB (with the full ATIS text), on the flight card and in the EFB's Departure & arrival box. When you choose your runways, the ones in use are marked "ATIS K" and the right one is picked for you until you choose another. Airports with separate arrival and departure ATIS (e.g. KJFK_A_ATIS and KJFK_D_ATIS) use each for its own side.
+- **New ATIS on your way in.** When your destination's ATIS letter changes while you're flying, Flare pops up a notice, e.g. "EGLL information L is current (was K): landing 27L, ILS approach."
 - **Departure & arrival box on the EFB.** Next to Fuel and Weights, the EFB now shows your departure (planned runway and SID) and arrival (planned runway, VIA, STAR and TRANS) side by side in one box (the Flight box's Runways line moved into it). When your plan has no SID or STAR, Flare shows the one at the start or end of your route, marked "from route".
 - **The whole arrival, as on the MCDU.** The arrival part of the EFB's flight form (and the flight card's ✎) now has VIA (the approach transition, e.g. BIG) and TRANS (the STAR's transition, e.g. ALESO) alongside the runway and STAR, so for EGLL you can set 27R, VIA BIG, ALES1H, TRANS ALESO. The Arrival box shows all four.
 - **VIA and TRANS on the flight card.** The flight card on the map now shows your departure (runway, SID), a dash, then your whole arrival in the order you fly it: TRANS, STAR, VIA and the arrival runway (VIA and TRANS with a dashed outline).

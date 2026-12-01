@@ -614,3 +614,14 @@ body.view-map { overflow: hidden; }
 .mbx-logo { font-weight: 800; letter-spacing: -.02em; color: var(--text) !important; margin-right: 4px; }
 .leaflet-bar a { background: var(--panel); color: var(--text); border-color: var(--line); }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
+/* you on VATSIM and the ATIS (networks.js) */
+.fc-net { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; font-size: 12px; margin: -2px 0 10px; }
+.fc-net .sep { color: var(--muted); }
+.fc-net .good, #efb-net .good { color: var(--good); }
+.fc-net .bad, #efb-net .bad { color: var(--warn); }
+.net-checks { margin-top: 8px; font-size: 13px; display: grid; gap: 3px; }
+.net-checks span { color: var(--muted); margin-right: 6px; }
+.net-atis { margin-top: 10px; font-size: 13px; }
+.net-atis summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.pe-atis { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.online-tag { color: var(--good); }

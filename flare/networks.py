@@ -164,6 +164,8 @@ def normalise_vatsim(d: dict, spy: VatSpy) -> dict:
             continue
         a = _place(cs, kind, c.get("frequency"), c.get("name"), spy)
         a["since"], a["info"] = c.get("logon_time"), _lines(c.get("text_atis"))
+        if c.get("atis_code"):
+            a["code"] = str(c["atis_code"]).strip()[:1]
         atc.append(a)
     return {"pilots": pilots, "atc": atc}
 
@@ -193,6 +195,8 @@ def normalise_ivao(d: dict, spy: VatSpy) -> dict:
         atis = c.get("atis") or {}
         a["since"] = c.get("createdAt")
         a["info"] = _lines(atis.get("lines") if isinstance(atis, dict) else atis)
+        if isinstance(atis, dict) and str(atis.get("revision") or "").isalpha():
+            a["code"] = str(atis["revision"]).strip()[:1].upper()
         if c.get("userId"):
             a["controller"] = f"IVAO {c['userId']}"
         tr = c.get("lastTrack") or {}
@@ -309,6 +313,7 @@ class Networks:
         from .trails import TrailStore
         self.trails = TrailStore()
         self._seeded: dict[str, float] = {}
+        self._raw: dict = {}                              # the last VATSIM feed's pilots and prefiles, as sent
 
     def _cached_file(self, name: str, url: str) -> Optional[bytes]:
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -348,6 +353,8 @@ class Networks:
         try:
             data = json.loads(self.fetch(FEEDS[network]))
             out = NORMALISE[network](data, spy)
+            if network == "vatsim":                       # kept whole for finding you (find_me in vatsim.py)
+                self._raw = {"pilots": data.get("pilots") or [], "prefiles": data.get("prefiles") or []}
             out["error"] = None
             self.trails.feed(network, out["pilots"])
         except Exception as e:
@@ -403,6 +410,11 @@ class Networks:
             ends = self._ends_by_apt[1].get(icao) or (self._ends_by_apt[1].get("K" + icao) if len(icao) == 3 else None)
             self._zones[icao] = tower_zone(ends) if ends else None
         return self._zones[icao]
+
+    def vatsim_feed(self) -> dict:
+        """The VATSIM feed's own pilots and prefiles (refreshed like online())."""
+        out = self.online("vatsim")
+        return {**self._raw, "error": out.get("error")}
 
     def route_atc(self, network: str, points: list, origin: str, dest: str, pos=None, on_ground: bool = False) -> dict:
         """Online ATC along a planned route, in order, marked for where you are now (see routeatc.py)."""

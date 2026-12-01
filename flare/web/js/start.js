@@ -349,7 +349,8 @@ function connect() {
   es.addEventListener("notice", (e) => {
     const n = JSON.parse(e.data), el = document.createElement("div");
     el.className = "notice-toast";
-    el.innerHTML = `<b>${n.kind === "tod" ? "⏸ " : ""}${esc(t(n.kind === "tod" ? "Top of descent" : "Flare"))}</b><div class="sub">${esc(n.text)}</div>`;
+    el.innerHTML = `<b>${n.kind === "tod" ? "⏸ " : n.kind === "atis" ? "📻 " : ""}${esc(t(n.kind === "tod" ? "Top of descent" : n.kind === "atis" ? "New ATIS" : "Flare"))}</b><div class="sub">${esc(n.kind === "atis" ? atisNotice(n) : n.text)}</div>`;
+    if (n.kind === "atis") pollNetMe();
     el.onclick = () => el.remove();
     $("btoast").appendChild(el); setTimeout(() => el.remove(), 60000);
   });
