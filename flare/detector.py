@@ -19,6 +19,8 @@ class LandingDetector:
     first contact and ("landing", report) once the rollout ends or the aircraft
     goes around (touch-and-go)."""
 
+    SPAWN_AIR_GS_KT = 40.0   # below this (and low), a first "airborne" frame is the sim loading, not flight
+
     def __init__(self, runways: Optional[RunwayDB] = None, history_s: float = 240.0,
                  arm_agl_ft: float = 100.0, go_around_agl_ft: float = 150.0,
                  stop_gs_kt: float = TAXI_SPEED_KT, max_rollout_s: float = 90.0,
@@ -71,7 +73,12 @@ class LandingDetector:
 
         started_dep = False
         if self.state == "unknown":
-            self._set_state("ground" if s.on_ground else "air", s)
+            # While a flight loads, the sim can report "not on ground" for a moment as the aircraft settles onto
+            # its gear: that isn't flying. Only start in the air when the aircraft clearly is airborne.
+            if s.on_ground:
+                self._set_state("ground", s)
+            elif s.agl_ft > self.arm_agl_ft or s.gs_kt > self.SPAWN_AIR_GS_KT:
+                self._set_state("air", s)
         elif self.state == "ground":
             prev = self.buf[-2] if len(self.buf) > 1 else None
             if self.dep is None and prev is not None and prev.on_ground and not s.on_ground and s.gs_kt > 30:

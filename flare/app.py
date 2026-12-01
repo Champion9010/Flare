@@ -345,6 +345,11 @@ class AppContext:
                 if name:   # keep SimBrief's drawn legs when it's the same procedure; SID first, STAR last
                     entry = same or {"kind": kind, "name": name, "points": [], "manual": True}
                     procs = [entry] + procs if kind == "sid" else procs + [entry]
+        if "via" in data:   # the approach transition (the MCDU's VIA), e.g. BNN or ILS27L
+            via = re.sub(r"[^A-Z0-9]", "", str(data.get("via") or "").upper())[:7]
+            if via and not re.fullmatch(r"[A-Z0-9]{2,7}", via):
+                return {"error": "That doesn't look like a VIA (e.g. BNN)"}
+            flight["destination_via"] = via
         flight["procedures"] = procs
         self.flight = flight
         (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
