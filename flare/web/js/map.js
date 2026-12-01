@@ -156,6 +156,7 @@ async function openMap() {
     MAP.ground = L.layerGroup().addTo(MAP.map);
     MAP.groundTiles = {};
     MAP.map.on("moveend", drawGround);
+    wireTaxiBar();
     $("ml-ground").onchange = () => { saveMapOptions(); drawGround(); };
     L.control.zoom({ position: "bottomright" }).addTo(MAP.map);
     mapTiles();

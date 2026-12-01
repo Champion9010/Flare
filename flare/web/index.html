@@ -126,6 +126,12 @@
         <div class="alt-legend"><span></span><div><small>0</small><small>10k</small><small>20k</small><small>30k</small><small>40k ft</small></div></div>
       </div>
     </div>
+    <div class="taxi-bar" id="taxi-bar" style="display:none">
+      <b>Taxi route</b>
+      <input type="text" id="taxi-input" class="wiz-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Click the taxiway letters, or type e.g. S D T A V hold W3">
+      <button class="btn" id="taxi-undo" title="Remove the last taxiway">↶</button><button class="btn" id="taxi-clear">Clear</button>
+      <div class="taxi-msg" id="taxi-msg"></div>
+    </div>
     <div class="map-play" id="map-play" style="display:none">
       <button class="btn primary" id="mp-play">▶</button>
       <input type="range" id="mp-scrub" min="0" max="1000" value="0">

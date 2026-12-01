@@ -2,13 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.3.2] - 2026-12-01
+## [1.3.3] - 2026-12-01
 
 ### Added
 - **Departure & arrival box on the EFB.** Next to Fuel and Weights, the EFB now shows your departure (planned runway and SID) and arrival (planned runway, VIA, STAR and TRANS) side by side in one box (the Flight box's Runways line moved into it). When your plan has no SID or STAR, Flare shows the one at the start or end of your route, marked "from route".
 - **The whole arrival, as on the MCDU.** The arrival part of the EFB's flight form (and the flight card's ✎) now has VIA (the approach transition, e.g. BIG) and TRANS (the STAR's transition, e.g. ALESO) alongside the runway and STAR, so for EGLL you can set 27R, VIA BIG, ALES1H, TRANS ALESO. The Arrival box shows all four.
 - **VIA and TRANS on the flight card.** The flight card on the map now shows your whole arrival in the order you fly it: TRANS, STAR, VIA and the arrival runway (VIA and TRANS with a dashed outline).
 - **Add friends from the map.** The map's Layers panel has a Friends section under Online networks: type a Flare ID or VATSIM/IVAO CID and click Add, or remove one with ✕, without going into Settings.
+- **Taxi routes on the map.** Zoom in on an airport, then click the taxiway letters ATC gives you (or type the clearance, e.g. "S D T A V hold W3", in the Taxi route bar at the bottom of the map). Flare draws the way along those taxiways in blue, from where your aircraft is, picking the right turn onto each one, and marks where to stop: the holding point short of the runway ("hold W3", "hold short 04L"), or the end of the last taxiway. The taxiways in your route light up; ↶ removes the last one and Clear starts again. It uses the airport layout from OpenStreetMap, so it's as good as that airport's map data.
 
 ### Fixed
 - **The map remembers your layers.** Every box in the map's Layers panel (Online networks, traffic trails, weather radar, My routes, Busy airports, SIDs & STARs, airport layout, flight plan route) now comes back as you left it when you restart Flare. Before, Flare opened the map before loading your settings, so your network choices were lost, and the other boxes weren't kept reliably.

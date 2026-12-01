@@ -536,6 +536,21 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 except ValueError:
                     return self._json({"error": "bad paging"}, 400)
                 return self._json(engine.leaderboard.board(q.get("board", "users"), period, sort, limit, offset))
+            if path == "/api/ground/taxi":
+                if engine.ground is None:
+                    return self._json({"error": "not found"}, 404)
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                try:
+                    lat, lon = float(q.get("lat", [""])[0]), float(q.get("lon", [""])[0])
+                except ValueError:
+                    return self._json({"error": "bad position"}, 400)
+                if not (-85 <= lat <= 85 and -180 <= lon <= 180):
+                    return self._json({"error": "bad position"}, 400)
+                s = engine.last_sample
+                start = None
+                if s is not None and s.on_ground and abs(s.lat - lat) < 0.1 and abs(s.lon - lon) < 0.15:
+                    start, lat, lon = [s.lat, s.lon], s.lat, s.lon      # from where you are
+                return self._json(engine.ground.taxi_route(q.get("route", [""])[0][:200], lat, lon, start))
             if path.startswith("/api/ground/"):
                 parts = path.split("/")[3:]
                 if engine.ground is None or len(parts) != 2 or not all(x.isdigit() for x in parts):
