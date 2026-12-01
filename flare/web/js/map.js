@@ -454,6 +454,7 @@ function renderFlightCard(force) {
     ${f && f.origin ? `<div class="fc-procs">${fcProcChips(f, procs)}
       ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}
     ${peSides.length ? procEditor(f, "fc", peSides) : ""}
+    ${f ? fcNetLine() : ""}
     <div class="fc-stats">
       ${stat("Altitude (MSL)", fcAlt(s), "fc-alt")}
       ${stat("Ground speed", fcGs(s), "fc-gs")}

@@ -34,6 +34,8 @@ function renderApp(info) {
   if (typeof MAP !== "undefined" && MAP.map && !MAP.layersRestored) restoreLayers();
   if (typeof MAP !== "undefined" && MAP.map && RATC.flightId !== (info.flight && info.flight.id) + "|" + ((info.settings || {}).network || "")) {
     RATC.flightId = (info.flight && info.flight.id) + "|" + ((info.settings || {}).network || ""); pollRouteAtc(); }
+  const nmKey = (info.flight && info.flight.id) + "|" + ((info.settings || {}).network || "") + "|" + ((info.settings || {}).vatsim_cid || "");
+  if (typeof NETME !== "undefined" && NETME.key !== nmKey) { NETME.key = nmKey; NETME.data = null; pollNetMe(); }
   renderHome();
   const f = info.flight;
   $("flight-chip").innerHTML = f ? `<b>${esc(f.flight || f.callsign)}</b> ${esc(f.origin)}→${esc(f.destination)}` : "";
@@ -106,6 +108,7 @@ function renderApp(info) {
   renderAccount(info);
   renderFriendList("friend-list"); renderFriendList("map-friend-list");
   if (document.activeElement !== $("callsign")) $("callsign").value = info.settings.callsign || "";
+  if (document.activeElement !== $("vatsim-cid")) $("vatsim-cid").value = info.settings.vatsim_cid || "";
   const mi = info.map || {};
   $("mapbox-msg").textContent = t(mi.own_token ? (mi.mapbox_token ? "Using your own Mapbox token." : "That doesn't look like a Mapbox public token (it should start with pk.).")
     : mi.built_in ? "Using Flare's built-in Mapbox map. You can paste your own public token (starts with pk.) instead."
@@ -220,6 +223,7 @@ $("private-pill").onclick = () => setVisible(true);
 $("pause-tod").onchange = async () => renderApp(await post("/api/settings", { pause_tod: $("pause-tod").checked }));
 $("discord-on").onchange = async () => renderApp(await post("/api/settings", { discord: $("discord-on").checked }));
 $("share-position").onchange = async () => renderApp(await post("/api/settings", { share_position: $("share-position").checked }));
+$("vatsim-cid").onchange = async () => renderApp(await post("/api/settings", { vatsim_cid: $("vatsim-cid").value.replace(/\D/g, "").slice(0, 10) }));
 $("callsign").onchange = async () => renderApp(await post("/api/settings", { callsign: $("callsign").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 10) }));
 $("mapbox-token").onchange = async () => { mapboxFailed = false; renderApp(await post("/api/settings", { mapbox_token: $("mapbox-token").value.trim() })); if (MAP.map) mapTiles(); };
 $("sim-select").onchange = async () => renderApp(await post("/api/settings", { simulator: $("sim-select").value }));

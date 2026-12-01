@@ -80,6 +80,7 @@ class Engine:
         from .livetrack import LiveTrack
         self.live = LiveTrack()
         self.networks: Any = None            # Networks service (online traffic/ATC), set by the app
+        self.online: Any = None              # OnlineWatch: you on VATSIM and your airports' ATIS (vatsim.py)
         self.ground: Any = None              # airport ground layout (OpenStreetMap), set by the app
         self.presence: Any = None
         self.leaderboard: Any = None
@@ -579,6 +580,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if engine.networks is None:
                     return self._json({"events": [], "error": "not available"})
                 return self._json(engine.networks.events())
+            if path == "/api/net/me":
+                if engine.online is None:
+                    return self._json({"error": "not available"}, 404)
+                return self._json(engine.online.status())
             if path == "/api/net/route":
                 if engine.networks is None or app is None:
                     return self._json({"error": "not available"}, 404)
@@ -873,6 +878,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     from .app import INTERNAL_SETTINGS
                     for k in INTERNAL_SETTINGS:                 # internal: never set from outside
                         changes.pop(k, None)
+                    if isinstance(changes.get("vatsim_cid"), str):     # a VATSIM CID is a number
+                        changes["vatsim_cid"] = "".join(ch for ch in changes["vatsim_cid"] if ch.isdigit())[:10]
                     app.settings.update(changes)
                     if ("share_position" in changes or "callsign" in changes) and engine.presence is not None:
                         engine.presence.kick()                  # private mode: leave the map straight away

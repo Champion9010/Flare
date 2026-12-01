@@ -43,7 +43,10 @@ function procRow(f, px, side) {
     best = info.runways.reduce((a, r) => { const d = Math.abs(((r.heading - s.wind_dir_deg + 540) % 360) - 180);
       return !a || d < a.d ? { id: r.ident, d } : a; }, null);
   }
-  const opts = info ? info.runways.map((r) => `<option value="${esc(r.ident)}" ${r.ident === dr.rwy ? "selected" : ""}>${esc(r.ident)} · ${r.length_ft.toLocaleString()} ft${best && best.id === r.ident ? " · " + t("into wind") : ""}</option>`).join("")
+  // the runways in use from the airport's online ATIS: marked, and chosen for you until you pick one
+  const atis = typeof atisFor === "function" ? atisFor(side) : null, inUse = atis && atis.icao === apt ? atis.runways || [] : [];
+  if (!dr.rwy && info && inUse.length) { const pick = inUse.find((x) => info.runways.some((r) => r.ident === x)); if (pick) dr.rwy = pick; }
+  const opts = info ? info.runways.map((r) => `<option value="${esc(r.ident)}" ${r.ident === dr.rwy ? "selected" : ""}>${esc(r.ident)} · ${r.length_ft.toLocaleString()} ft${inUse.includes(r.ident) ? " · ATIS " + esc(atis.letter || "") : ""}${best && best.id === r.ident ? " · " + t("into wind") : ""}</option>`).join("")
     : (dr.rwy ? `<option selected>${esc(dr.rwy)}</option>` : "");
   const guess = procGuess(f, side);
   return `<div class="pe-row" data-side="${side}"><b class="pe-apt">${esc(apt)}</b>
@@ -51,7 +54,8 @@ function procRow(f, px, side) {
     ${side === "arr" ? arrExtra(px, dr, "via") : ""}
     <label>${t(c.label)}<input class="wiz-input" id="${px}-${side}-proc" maxlength="8" list="${px}-${side}-l" value="${esc(dr.proc)}" placeholder="${guess || t("e.g.") + " " + c.eg}" autocomplete="off">
       <datalist id="${px}-${side}-l">${guess ? `<option value="${esc(guess)}">` : ""}</datalist></label>
-    ${side === "arr" ? arrExtra(px, dr, "trans") : ""}</div>`;
+    ${side === "arr" ? arrExtra(px, dr, "trans") : ""}
+    ${inUse.length ? `<div class="pe-atis">📻 ${esc(apt)} ${atisLine(side)}</div>` : ""}</div>`;
 }
 function procRows(f, side) {   // planned runway and procedure for one side (and VIA, TRANS on arrival)
   const c = SIDES[side], proc = procOf(f, c.kind), guess = proc ? "" : procGuess(f, side), dash = `<span class="sub">—</span>`;
@@ -59,6 +63,8 @@ function procRows(f, side) {   // planned runway and procedure for one side (and
   if (side === "arr") rows.push(["VIA", f.destination_via ? esc(f.destination_via) : dash]);
   rows.push([c.label, proc ? esc(proc) : guess ? `${esc(guess)} <span class="sub">(${t("from route")})</span>` : dash]);
   if (side === "arr") rows.push(["TRANS", f.destination_trans ? esc(f.destination_trans) : dash]);
+  const atis = typeof atisFor === "function" ? atisFor(side) : null;
+  if (atis && atis.icao === f[c.apt]) rows.push(["ATIS", `${esc(atis.letter || "—")}${(atis.runways || []).length ? ` · ${esc(atis.runways.join(", "))}` : ""}${atis.approach ? ` · ${esc(atis.approach)}` : ""}`]);
   return `<div><div class="efb-sub">${t(side === "dep" ? "Departure" : "Arrival")} · ${esc(f[c.apt] || "")}</div>
     <div class="efb-kv">${rows.map(([k, v]) => `<span>${t(k)}</span><b>${v}</b>`).join("")}</div></div>`;
 }
@@ -190,6 +196,7 @@ async function renderEfb() {
         ["Zero fuel weight", num0(f.zfw)], ["Takeoff weight", num0(f.planned_tow)], ["Max takeoff weight", num0(f.max_tow)],
         ["Landing weight", num0(f.planned_ldw)], ["Max landing weight", num0(f.max_ldw)]])}</div>
       ${procCard(f)}
+      <div class="efb-card" id="efb-net" style="display:none"></div>
       <div class="efb-card" style="grid-column:1/-1"><h3>${t("Weather")}</h3><div id="efb-wx">${ap.map(([k, icao, name]) =>
         `<div style="margin-top:8px"><b>${esc(icao)}</b> <span class="sub">${esc(name || "")} · ${t(k)}</span><span id="cat-${esc(icao)}"></span>
          <div class="metar" id="mt-${esc(icao)}">${esc((f.metar || {})[k] || "…")}</div></div>`).join("")}</div>
@@ -201,7 +208,7 @@ async function renderEfb() {
       <div class="efb-card"><h3>${t("Simulator")}</h3><button class="btn" id="efb-sync">${t("Sync sim time to real time")}</button>
         <div class="msg" id="efb-msg">${t("Sets MSFS to today's real date and UTC time.")}</div></div>
       ${bookmarksCard()}${hangarHtml}</div>`;
-  wireFlightForm(f); wireBookmarks();
+  wireFlightForm(f); wireBookmarks(); renderNetMeCard(); if (netMeOn() && !NETME.data) pollNetMe();
   $("dv-go").onclick = async () => { const r = await post("/api/efb/divert", { icao: $("dv-icao").value });
     if (r.error) $("dv-msg").textContent = t(r.error); else renderEfb(); };
   if ($("dv-cancel")) $("dv-cancel").onclick = async () => { await post("/api/efb/divert", { icao: "" }); renderEfb(); };

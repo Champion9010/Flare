@@ -87,6 +87,14 @@ def cmd_run(a: argparse.Namespace) -> int:
         engine.hangar.start_photos()          # photos of your aircraft from Planespotters.net
     from .networks import Networks
     engine.networks = Networks(HOME, runways=lambda: detector.runways)
+    from .vatsim import OnlineWatch
+    engine.online = OnlineWatch(settings, engine, flight=lambda: app.flight, diversion=lambda: app.diversion,
+                                publish=hub.publish)
+
+    def annotate(rep):                     # the SimBrief plan, and "flown on VATSIM"
+        app.annotate(rep)
+        engine.online.tag(rep)
+    engine.annotate = annotate
     from .ground import Ground
     engine.ground = Ground(HOME, runways=lambda: detector.runways)
     from .presence import Presence
@@ -118,6 +126,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     app.quit_hooks.append(resume.save)
     engine.start()
     engine.presence.start()
+    if not a.demo:
+        engine.online.start()
     from .leaderboard import Leaderboard
     engine.leaderboard = Leaderboard(settings, logbook, key=engine.presence.key, enabled=not a.demo)
     engine.leaderboard.start()

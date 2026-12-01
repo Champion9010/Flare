@@ -1068,3 +1068,37 @@ Object.assign(I18N.es, { "Tower area (approximate)": "Zona de torre (aproximada)
 I18N_RX.de.push([/^Holding point (.+) isn't on taxiway (.+)$/, "Haltepunkt $1 liegt nicht am Rollweg $2"]);
 I18N_RX.fr.push([/^Holding point (.+) isn't on taxiway (.+)$/, "Le point d'arrêt $1 n'est pas sur le taxiway $2"]);
 I18N_RX.es.push([/^Holding point (.+) isn't on taxiway (.+)$/, "El punto de espera $1 no está en la calle $2"]);
+// You on VATSIM and the ATIS
+Object.assign(I18N.de, { "ATIS": "ATIS", "landing": "Landung", "departing": "Abflug", "Squawk": "Squawk", "assigned": "zugewiesen", "Not on VATSIM": "Nicht bei VATSIM",
+  "Filed plan differs": "Aufgegebener Plan weicht ab", "Looking for you on the network…": "Suche dich im Netzwerk…", "Not connected": "Nicht verbunden",
+  "Flare can't see your CID on VATSIM yet: it shows here a few seconds after you connect or prefile.": "Flare sieht deine CID noch nicht bei VATSIM: Sie erscheint hier ein paar Sekunden, nachdem du dich verbindest oder einen Plan aufgibst.",
+  "Add your VATSIM CID in Settings so Flare can find your prefile too. Until then it looks for your callsign and your aircraft's position.": "Trag deine VATSIM-CID in den Einstellungen ein, damit Flare auch deinen aufgegebenen Plan findet. Bis dahin sucht Flare nach deinem Rufzeichen und der Position deines Flugzeugs.",
+  "Connected as": "Verbunden als", "Flight plan received for": "Flugplan erhalten für", "Filed": "Aufgegeben", "rev.": "Rev.",
+  "Set your transponder to the code ATC assigned:": "Stell deinen Transponder auf den von ATC zugewiesenen Code:", "Your filed plan differs from your plan in Flare:": "Dein aufgegebener Plan weicht von deinem Plan in Flare ab:",
+  "Destination": "Ziel", "Cruise level": "Reiseflughöhe", "not filed": "nicht aufgegeben", "only filed": "nur aufgegeben", "filed": "aufgegeben", "planned": "geplant",
+  "Your filed plan matches your plan in Flare.": "Dein aufgegebener Plan stimmt mit deinem Plan in Flare überein.", "Departing": "Abflug", "Runways not found in the ATIS": "Keine Pisten im ATIS gefunden",
+  "approach": "Anflug", "Full ATIS": "Ganzes ATIS", "New ATIS": "Neues ATIS", "information": "Information", "is current": "ist aktuell", "was": "vorher", "Flown on": "Geflogen bei", "as": "als",
+  "Your VATSIM CID": "Deine VATSIM-CID",
+  "With your CID, Flare finds you on VATSIM: it checks your prefile and filed plan against your plan, shows the squawk ATC gave you, and marks flights flown online in your logbook. Without it, Flare looks for your callsign and your aircraft's position.": "Mit deiner CID findet Flare dich bei VATSIM: Es vergleicht deinen aufgegebenen Plan mit deinem Plan, zeigt den Squawk, den ATC dir gegeben hat, und markiert online geflogene Flüge im Flugbuch. Ohne sie sucht Flare nach deinem Rufzeichen und der Position deines Flugzeugs." });
+Object.assign(I18N.fr, { "ATIS": "ATIS", "landing": "atterrissage", "departing": "décollage", "Squawk": "Transpondeur", "assigned": "assigné", "Not on VATSIM": "Pas sur VATSIM",
+  "Filed plan differs": "Le plan déposé diffère", "Looking for you on the network…": "Recherche sur le réseau…", "Not connected": "Non connecté",
+  "Flare can't see your CID on VATSIM yet: it shows here a few seconds after you connect or prefile.": "Flare ne voit pas encore votre CID sur VATSIM : il apparaît ici quelques secondes après votre connexion ou votre dépôt de plan.",
+  "Add your VATSIM CID in Settings so Flare can find your prefile too. Until then it looks for your callsign and your aircraft's position.": "Ajoutez votre CID VATSIM dans les Réglages pour que Flare trouve aussi votre plan déposé. En attendant, il cherche votre indicatif et la position de votre avion.",
+  "Connected as": "Connecté en tant que", "Flight plan received for": "Plan de vol reçu pour", "Filed": "Déposé", "rev.": "rév.",
+  "Set your transponder to the code ATC assigned:": "Réglez votre transpondeur sur le code assigné par l'ATC :", "Your filed plan differs from your plan in Flare:": "Votre plan déposé diffère de votre plan dans Flare :",
+  "Destination": "Destination", "Cruise level": "Niveau de croisière", "not filed": "non déposé", "only filed": "seulement déposé", "filed": "déposé", "planned": "prévu",
+  "Your filed plan matches your plan in Flare.": "Votre plan déposé correspond à votre plan dans Flare.", "Departing": "Décollage", "Runways not found in the ATIS": "Pistes introuvables dans l'ATIS",
+  "approach": "approche", "Full ATIS": "ATIS complet", "New ATIS": "Nouvel ATIS", "information": "information", "is current": "en vigueur", "was": "avant", "Flown on": "Volé sur", "as": "en tant que",
+  "Your VATSIM CID": "Votre CID VATSIM",
+  "With your CID, Flare finds you on VATSIM: it checks your prefile and filed plan against your plan, shows the squawk ATC gave you, and marks flights flown online in your logbook. Without it, Flare looks for your callsign and your aircraft's position.": "Avec votre CID, Flare vous trouve sur VATSIM : il compare votre plan déposé à votre plan, affiche le code transpondeur donné par l'ATC et marque les vols effectués en ligne dans votre carnet. Sans lui, Flare cherche votre indicatif et la position de votre avion." });
+Object.assign(I18N.es, { "ATIS": "ATIS", "landing": "aterrizaje", "departing": "despegue", "Squawk": "Squawk", "assigned": "asignado", "Not on VATSIM": "No estás en VATSIM",
+  "Filed plan differs": "El plan presentado es distinto", "Looking for you on the network…": "Buscándote en la red…", "Not connected": "No conectado",
+  "Flare can't see your CID on VATSIM yet: it shows here a few seconds after you connect or prefile.": "Flare aún no ve tu CID en VATSIM: aparece aquí unos segundos después de conectarte o presentar el plan.",
+  "Add your VATSIM CID in Settings so Flare can find your prefile too. Until then it looks for your callsign and your aircraft's position.": "Añade tu CID de VATSIM en Ajustes para que Flare encuentre también tu plan presentado. Mientras tanto busca tu indicativo y la posición de tu avión.",
+  "Connected as": "Conectado como", "Flight plan received for": "Plan de vuelo recibido para", "Filed": "Presentado", "rev.": "rev.",
+  "Set your transponder to the code ATC assigned:": "Pon el transpondedor en el código que te asignó ATC:", "Your filed plan differs from your plan in Flare:": "Tu plan presentado es distinto de tu plan en Flare:",
+  "Destination": "Destino", "Cruise level": "Nivel de crucero", "not filed": "no presentado", "only filed": "solo presentado", "filed": "presentado", "planned": "previsto",
+  "Your filed plan matches your plan in Flare.": "Tu plan presentado coincide con tu plan en Flare.", "Departing": "Despegue", "Runways not found in the ATIS": "No se encontraron pistas en el ATIS",
+  "approach": "aproximación", "Full ATIS": "ATIS completo", "New ATIS": "Nuevo ATIS", "information": "información", "is current": "en vigor", "was": "antes", "Flown on": "Volado en", "as": "como",
+  "Your VATSIM CID": "Tu CID de VATSIM",
+  "With your CID, Flare finds you on VATSIM: it checks your prefile and filed plan against your plan, shows the squawk ATC gave you, and marks flights flown online in your logbook. Without it, Flare looks for your callsign and your aircraft's position.": "Con tu CID, Flare te encuentra en VATSIM: compara tu plan presentado con tu plan, muestra el squawk que te dio ATC y marca en el libro de vuelo los vuelos hechos en línea. Sin él, Flare busca tu indicativo y la posición de tu avión." });
