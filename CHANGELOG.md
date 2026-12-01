@@ -2,13 +2,16 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.3.1] - 2026-12-01
+## [1.3.2] - 2026-12-01
 
 ### Added
 - **Departure & arrival box on the EFB.** Next to Fuel and Weights, the EFB now shows your departure (planned runway and SID) and arrival (planned runway, VIA, STAR and TRANS) side by side in one box (the Flight box's Runways line moved into it). When your plan has no SID or STAR, Flare shows the one at the start or end of your route, marked "from route".
 - **The whole arrival, as on the MCDU.** The arrival part of the EFB's flight form (and the flight card's ✎) now has VIA (the approach transition, e.g. BIG) and TRANS (the STAR's transition, e.g. ALESO) alongside the runway and STAR, so for EGLL you can set 27R, VIA BIG, ALES1H, TRANS ALESO. The Arrival box shows all four.
+- **VIA and TRANS on the flight card.** The flight card on the map now shows your whole arrival in the order you fly it: TRANS, STAR, VIA and the arrival runway (VIA and TRANS with a dashed outline).
+- **Add friends from the map.** The map's Layers panel has a Friends section under Online networks: type a Flare ID or VATSIM/IVAO CID and click Add, or remove one with ✕, without going into Settings.
 
 ### Fixed
+- **The map remembers your layers.** Every box in the map's Layers panel (Online networks, traffic trails, weather radar, My routes, Busy airports, SIDs & STARs, airport layout, flight plan route) now comes back as you left it when you restart Flare. Before, Flare opened the map before loading your settings, so your network choices were lost, and the other boxes weren't kept reliably.
 - **Loading into the sim is no longer logged as a landing.** While a flight loads, MSFS can report the aircraft as off the ground for a moment as it settles onto its gear, and Flare logged that as a 0 kt touchdown. Flare now only treats the aircraft as flying when it really is airborne (above 100 ft or faster than 40 kt).
 
 ## [1.2.1] - 2026-11-30

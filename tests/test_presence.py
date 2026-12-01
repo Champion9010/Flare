@@ -133,3 +133,11 @@ def test_private_mode_leaves_at_once(tmp_path):
         time.sleep(0.02)
     assert any(c[0] == "DELETE" for c in calls)               # removed from the map without waiting 15 s
     assert p.report() is None
+
+
+def test_map_layer_boxes_are_kept_in_settings(tmp_path):
+    from flare.app import Settings
+    s = Settings(tmp_path / "s.json")
+    s.update({"map_options": "trails:1,radar:0,busy:0", "map_layers": "flare:pilots,vatsim:pilots"})
+    again = Settings(tmp_path / "s.json")                     # Flare restarted
+    assert again.get("map_options") == "trails:1,radar:0,busy:0" and again.get("map_layers") == "flare:pilots,vatsim:pilots"

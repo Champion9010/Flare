@@ -473,6 +473,7 @@ body.view-hangar #home, body.view-hangar .rview, body.view-hangar #badges, body.
 .fc-procs { display: flex; gap: 6px; flex-wrap: wrap; margin: -2px 0 10px; }
 .fc-procs span { font: 600 11px/1 system-ui; padding: 4px 7px; border-radius: 5px; border: 1px solid; }
 .fc-procs .sid { color: #2dd4bf; border-color: color-mix(in srgb, #2dd4bf 50%, transparent); }
+.fc-procs .alt { border-style: dashed; }
 .fc-procs .rwy { color: var(--text); border-color: var(--line); }
 .fc-depbtn { font: 600 11px/1 system-ui; padding: 4px 7px; border-radius: 5px; border: 1px dashed var(--line); background: none; color: var(--muted); cursor: pointer; }
 .fc-depbtn:hover { color: var(--text); border-color: var(--accent); }

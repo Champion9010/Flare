@@ -31,6 +31,7 @@ function genDate(g) {
 function renderApp(info) {
   appInfo = info;
   if (typeof MAP !== "undefined" && MAP.map) setTimeout(renderFlightCard, 0);
+  if (typeof MAP !== "undefined" && MAP.map && !MAP.layersRestored) restoreLayers();
   renderHome();
   const f = info.flight;
   $("flight-chip").innerHTML = f ? `<b>${esc(f.flight || f.callsign)}</b> ${esc(f.origin)}→${esc(f.destination)}` : "";
@@ -101,10 +102,7 @@ function renderApp(info) {
   $("lb-on").checked = info.settings.leaderboard !== false;
   if (document.activeElement !== $("pilot-name")) $("pilot-name").value = info.settings.pilot_name || "";
   renderAccount(info);
-  const fl = [...friendSet()];
-  $("friend-list").innerHTML = fl.length ? fl.map((f) => `<span class="friend-chip">★ ${esc(f)} <button data-unfriend="${esc(f)}" title="Remove">✕</button></span>`).join("")
-    : `<span class="msg">${t("No friends added yet.")}</span>`;
-  $("friend-list").querySelectorAll("[data-unfriend]").forEach((b) => b.onclick = () => setFriend(b.dataset.unfriend, false));
+  renderFriendList("friend-list"); renderFriendList("map-friend-list");
   if (document.activeElement !== $("callsign")) $("callsign").value = info.settings.callsign || "";
   const mi = info.map || {};
   $("mapbox-msg").textContent = t(mi.own_token ? (mi.mapbox_token ? "Using your own Mapbox token." : "That doesn't look like a Mapbox public token (it should start with pk.).")
@@ -158,11 +156,21 @@ $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
 $("lb-on").onchange = async () => renderApp(await post("/api/settings", { leaderboard: $("lb-on").checked }));
 $("pilot-name").onchange = async () => renderApp(await post("/api/settings", { pilot_name: $("pilot-name").value.trim().replace(/\s+/g, " ").slice(0, 20) }));
-$("friend-add-btn").onclick = () => {
-  const v = $("friend-add").value.replace(/[^0-9]/g, "");
-  if (v.length >= 4) { $("friend-add").value = ""; setFriend(v, true); }
-};
-$("friend-add").onkeydown = (e) => { if (e.key === "Enter") $("friend-add-btn").click(); };
+// friends: in Settings and in the map's Layers panel (Flare IDs and VATSIM/IVAO CIDs are numbers)
+function renderFriendList(id) {
+  const fl = [...friendSet()], el = $(id);
+  el.innerHTML = fl.length ? fl.map((f) => `<span class="friend-chip">★ ${esc(f)} <button data-unfriend="${esc(f)}" title="${t("Remove")}">✕</button></span>`).join("")
+    : `<span class="msg">${t("No friends added yet.")}</span>`;
+  el.querySelectorAll("[data-unfriend]").forEach((b) => b.onclick = () => setFriend(b.dataset.unfriend, false));
+}
+for (const px of ["", "map-"]) {
+  const inp = $(px + "friend-add"), btn = $(px + "friend-add-btn");
+  btn.onclick = () => {
+    const v = inp.value.replace(/[^0-9]/g, "");
+    if (v.length >= 4) { inp.value = ""; setFriend(v, true); }
+  };
+  inp.onkeydown = (e) => { if (e.key === "Enter") btn.click(); };
+}
 function renderAccount(info) {
   const name = (info.settings.pilot_name || "").trim();
   $("acct-avatar").textContent = name ? name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() : "✈";
