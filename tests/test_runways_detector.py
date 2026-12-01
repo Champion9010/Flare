@@ -92,3 +92,21 @@ def test_full_landing_events_in_order():
     for s in fly(db.ends[0], Scenario(), rng=random.Random(5)):
         evs += [ev for ev, _ in det.feed(s)]
     assert evs[:2] == ["touchdown", "landing"]
+
+
+def test_loading_into_the_sim_is_not_a_landing():
+    # MSFS can report "not on ground" for a few frames while a flight loads and the aircraft settles onto its gear
+    det = LandingDetector()
+    evs = []
+    for i in range(4):
+        evs += det.feed(_s(i * 0.1, on_ground=False, agl=2.0, gs=0.0))
+    assert det.state == "unknown"
+    for i in range(4, 100):
+        evs += det.feed(_s(i * 0.1, on_ground=True, agl=0.0, gs=0.0))
+    assert det.state == "ground" and evs == []
+
+
+def test_starting_in_the_air_still_finds_the_landing():
+    det = LandingDetector()
+    det.feed(_s(0, agl=60.0, gs=140.0))                  # loaded on a short final
+    assert det.state == "air"

@@ -203,3 +203,16 @@ def test_set_arrival_runway_and_star(tmp_path):
     f = app.set_procedures({"destination_rwy": "27R"}, db)["flight"]            # only what's sent changes
     assert f["origin_rwy"] == "27L" and f["destination_rwy"] == "27R" and len(f["procedures"]) == 2
     assert "STAR" in app.set_procedures({"star": "X1"}, db)["error"]
+
+
+def test_set_arrival_via(tmp_path):
+    from flare.app import AppContext, Settings
+    from flare.updater import Updater
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
+    app.set_manual_flight({"origin": "EGLL", "destination": "EGKK"})
+    f = app.set_procedures({"star": "tany1g", "via": "ils26l"})["flight"]
+    assert f["destination_via"] == "ILS26L"
+    f = app.set_procedures({"destination_rwy": "26L"})["flight"]               # untouched when not sent
+    assert f["destination_via"] == "ILS26L"
+    assert app.set_procedures({"via": ""})["flight"]["destination_via"] == ""
+    assert "VIA" in app.set_procedures({"via": "X"})["error"]
