@@ -15,6 +15,7 @@ All notable changes to Flare. Newest first.
 - **Runway holding points on the map.** Zoomed in on an airport, its holding points show as red dots with their names (e.g. at Heathrow), from OpenStreetMap. Click one to make your taxi route hold there, or type it ("… A hold A10"). A taxi route that ends at a runway now stops at the real holding point when the map has one, instead of an estimate. The first time you open an airport after updating, Flare downloads its layout again to get them.
 
 ### Fixed
+- **Settings no longer opens behind a map.** The route maps in flight reports and the logbook could draw their routes and zoom buttons over the Settings window (and other pop-ups); every map now stays underneath them.
 - **A way back from a flight's departure or landing.** Opening the departure or landing from a flight's report now shows a "← Flight" button that takes you back to the flight.
 - **Flight reports with schedule times or stands open again.** A flight whose report showed on-time/late or the stands you used could fail to open.
 - **The flight timeline bar fits its labels.** Short taxi times no longer get cut off ("Ta…"); each part is at least as wide as its label.
