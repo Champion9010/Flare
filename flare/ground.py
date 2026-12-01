@@ -151,3 +151,19 @@ class Ground:
             self.dir.mkdir(parents=True, exist_ok=True)
             p.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
             return d
+
+    def taxi_route(self, clearance: str, lat: float, lon: float, start=None) -> dict:
+        """A taxi clearance drawn along this airport's taxiways (see taxi.py). lat/lon picks the airport; start is the
+        aircraft's [lat, lon] when it's on the ground there."""
+        from .taxi import find_route
+        x, y = self.tile_xy(lat, lon)
+        layouts = []
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                try:
+                    d = self.tile(x + dx, y + dy)
+                except ValueError:
+                    continue
+                if not d.get("error") and not d.get("empty"):
+                    layouts.append(d)
+        return find_route(layouts, clearance, start)

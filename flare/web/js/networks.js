@@ -120,7 +120,7 @@ function tileXY(lat, lon, z) {
 async function drawGround() {
   if (!MAP.map) return;
   const z = MAP.map.getZoom();
-  if (!$("ml-ground").checked || z < GROUND_MIN_ZOOM) { MAP.ground.clearLayers(); MAP.groundShown = null; return; }
+  if (!$("ml-ground").checked || z < GROUND_MIN_ZOOM) { MAP.ground.clearLayers(); MAP.groundShown = null; taxiBar(); return; }
   const b = MAP.map.getBounds();
   const [x0, y0] = tileXY(b.getNorth(), b.getWest(), 12), [x1, y1] = tileXY(b.getSouth(), b.getEast(), 12);
   const keys = [];
@@ -130,7 +130,7 @@ async function drawGround() {
     try { MAP.groundTiles[k] = await (await fetch(`/api/ground/${k}`)).json(); } catch (e) { MAP.groundTiles[k] = { error: "offline" }; }
     if (MAP.groundTiles[k].error) setTimeout(() => { delete MAP.groundTiles[k]; }, 120000);
   }));
-  const shown = keys.join(",") + "|" + (z >= 16) + "|" + isDark();
+  const shown = keys.join(",") + "|" + (z >= 16) + "|" + isDark() + "|" + TAXI.refs.join(" ");
   if (MAP.groundShown === shown) return;
   MAP.groundShown = shown;
   MAP.ground.clearLayers();
@@ -145,10 +145,16 @@ async function drawGround() {
     for (const [ref, g] of d.runways || []) L.polyline(g, { color: c.rwy, weight: Math.min(26, 2 ** (z - 13) * 1.4), opacity: .9, interactive: false }).addTo(MAP.ground);
     for (const [ref, g] of d.taxiways || []) {
       const line = L.polyline(g, { color: c.twy, weight: z >= 16 ? 2.5 : 1.5, opacity: .9 }).addTo(MAP.ground);
-      if (ref) {
-        line.bindTooltip(esc(ref), { sticky: true, className: "gnd-label" });
-        if (labels && g.length) L.marker(g[Math.floor(g.length / 2)], { icon: L.divIcon({ className: "", html: "" }), interactive: false })
-          .bindTooltip(esc(ref), { permanent: true, direction: "center", className: "gnd-label twy" }).addTo(MAP.ground);
+      if (ref) {   // click a taxiway (or its letter) to add it to your taxi route
+        const on = TAXI.refs.includes(taxiRef(ref));
+        line.bindTooltip(`${esc(ref)} · ${t("click to add to your taxi route")}`, { sticky: true, className: "gnd-label" });
+        line.on("click", (e) => { L.DomEvent.stop(e); taxiAdd(ref); });
+        if (labels && g.length) {
+          const m = L.marker(g[Math.floor(g.length / 2)], { icon: L.divIcon({ className: "", html: "" }), interactive: false })
+            .bindTooltip(esc(ref), { permanent: true, interactive: true, direction: "center", className: "gnd-label twy" + (on ? " on" : "") }).addTo(MAP.ground);
+          const el = m.getTooltip().getElement();
+          if (el) { el.style.cursor = "pointer"; L.DomEvent.on(el, "click", (e) => { L.DomEvent.stop(e); taxiAdd(ref); }); }
+        }
       }
     }
     for (const [ref, la, lo] of d.stands || []) {
@@ -160,6 +166,53 @@ async function drawGround() {
       if (ref) m.bindTooltip(`${t("Gate")} ${esc(ref)}`, labels ? { permanent: true, direction: "left", offset: [-4, 0], className: "gnd-label" } : { className: "gnd-label" });
     }
   }
+  taxiBar();
+}
+// ---- taxi route: click the taxiway letters ATC gives you (or type them) and Flare draws the way along them
+const TAXI = { text: "", refs: [], seq: 0 };
+function taxiRef(r) { return String(r || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+function taxiBar() {
+  const bar = $("taxi-bar");
+  if (!bar) return;
+  bar.style.display = (MAP.groundShown || TAXI.text) && !MAP.flight ? "" : "none";
+}
+function taxiAdd(ref) {
+  const r = taxiRef(ref);
+  if (!r) return;
+  const words = TAXI.text.trim().split(/\s+/).filter(Boolean);
+  if (words.length && taxiRef(words[words.length - 1]) === r) return;       // a double click
+  TAXI.text = [...words, r].join(" ");
+  $("taxi-input").value = TAXI.text;
+  taxiRoute();
+}
+async function taxiRoute() {
+  const seq = ++TAXI.seq, text = TAXI.text.trim();
+  MAP.taxi.clearLayers();
+  $("taxi-msg").textContent = "";
+  if (!text) { TAXI.refs = []; MAP.groundShown = null; drawGround(); taxiBar(); return; }
+  const c = MAP.map.getCenter();
+  let d;
+  try { d = await (await fetch(`/api/ground/taxi?lat=${c.lat}&lon=${c.lng}&route=${encodeURIComponent(text)}`)).json(); }
+  catch (e) { d = { error: "Flare isn't responding." }; }
+  if (seq !== TAXI.seq) return;                                            // typed again meanwhile
+  TAXI.refs = d.route || [];
+  MAP.groundShown = null; drawGround();                                    // light up the letters in the route
+  if (d.error) { $("taxi-msg").textContent = t(d.error); return; }
+  L.polyline(d.path, { pane: "taxi", color: "#000", weight: 9, opacity: .35, interactive: false }).addTo(MAP.taxi);
+  L.polyline(d.path, { pane: "taxi", color: "#38bdf8", weight: 5, opacity: .95, interactive: false }).addTo(MAP.taxi);
+  const end = d.path[d.path.length - 1];
+  L.circleMarker(end, { pane: "taxi", radius: 6, color: "#fff", weight: 2, fillColor: "#ef4444", fillOpacity: 1, interactive: false })
+    .bindTooltip(`${t("Hold")} ${esc(d.hold || "")}`, { permanent: true, direction: "right", offset: [8, 0], className: "gnd-label hold" }).addTo(MAP.taxi);
+  $("taxi-msg").textContent = `${d.route.join(" › ")} · ${Math.round(d.length_m).toLocaleString()} m`;
+}
+function wireTaxiBar() {
+  MAP.map.createPane("taxi").style.zIndex = 450;                          // above the airport layout
+  MAP.taxi = L.layerGroup().addTo(MAP.map);
+  let tm;
+  $("taxi-input").oninput = () => { TAXI.text = $("taxi-input").value.toUpperCase(); clearTimeout(tm); tm = setTimeout(taxiRoute, 400); };
+  $("taxi-clear").onclick = () => { TAXI.text = ""; $("taxi-input").value = ""; taxiRoute(); };
+  $("taxi-undo").onclick = () => { const w = TAXI.text.trim().split(/\s+/).filter(Boolean); w.pop();
+    TAXI.text = w.join(" "); $("taxi-input").value = TAXI.text; taxiRoute(); };
 }
 // ---- controller details: click a sector or an airport badge
 const FACILITY = { DEL: "Delivery", GND: "Ground", TWR: "Tower", APP: "Approach", CTR: "Centre", FSS: "Flight service", ATIS: "ATIS" };
