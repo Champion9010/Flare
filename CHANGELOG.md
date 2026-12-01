@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.3.9] - 2026-12-01
+## [1.3.10] - 2026-12-01
 
 ### Added
 - **Departure & arrival box on the EFB.** Next to Fuel and Weights, the EFB now shows your departure (planned runway and SID) and arrival (planned runway, VIA, STAR and TRANS) side by side in one box (the Flight box's Runways line moved into it). When your plan has no SID or STAR, Flare shows the one at the start or end of your route, marked "from route".
@@ -15,7 +15,7 @@ All notable changes to Flare. Newest first.
 - **Runway holding points on the map.** Zoomed in on an airport, its holding points show as red dots with their names (e.g. at Heathrow), from OpenStreetMap. Click one to make your taxi route hold there, or type it ("… A hold A10"). A taxi route that ends at a runway now stops at the real holding point when the map has one, instead of an estimate. The first time you open an airport after updating, Flare downloads its layout again to get them.
 
 ### Fixed
-- **Airport ATC badges match VATSIM Radar.** On the map, A now means ATIS (it was "i") and approach shows as P (it was A), alongside D for delivery, G for ground and T for tower.
+- **Airport ATC badges match VATSIM Radar.** On the map, an airport's badges are D (delivery), G (ground), T (tower) and A (ATIS; it was "i"). Approach no longer has a letter (it was A): like centre, it shows as its area on the map, and it's listed when you hover or click the airport's badges.
 - **Clicking taxiways on the map is easier.** Taxiway lines are thin, so a click a few pixels off now still counts, and they can still be clicked once a taxi route is drawn over the airport.
 - **The map remembers your layers.** Every box in the map's Layers panel (Online networks, traffic trails, weather radar, My routes, Busy airports, SIDs & STARs, airport layout, flight plan route) now comes back as you left it when you restart Flare. Before, Flare opened the map before loading your settings, so your network choices were lost, and the other boxes weren't kept reliably.
 - **Loading into the sim is no longer logged as a landing.** While a flight loads, MSFS can report the aircraft as off the ground for a moment as it settles onto its gear, and Flare logged that as a 0 kt touchdown. Flare now only treats the aircraft as flying when it really is airborne (above 100 ft or faster than 40 kt).
