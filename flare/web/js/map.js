@@ -449,8 +449,7 @@ function renderFlightCard(force) {
     ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
       <div class="ap" style="text-align:right">${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
-    ${f && f.origin ? `<div class="fc-procs">${f.origin_rwy ? `<span class="rwy" title="${t("Departure runway")}">RWY ${esc(f.origin_rwy)}</span>` : ""}${procs.map((p) => p.kind === "sid" ? `<span class="sid" title="${t("Departure procedure (SID)")}">SID ${esc(p.name)}</span>`
-      : `${f.destination_trans ? `<span class="star alt" title="${t("STAR transition")}">TRANS ${esc(f.destination_trans)}</span>` : ""}<span class="star" title="${t("Arrival procedure (STAR)")}">STAR ${esc(p.name)}</span>`).join("")}${f.destination_trans && !procs.some((p) => p.kind === "star") ? `<span class="star alt" title="${t("STAR transition")}">TRANS ${esc(f.destination_trans)}</span>` : ""}${f.destination_via ? `<span class="star alt" title="${t("Approach transition (VIA)")}">VIA ${esc(f.destination_via)}</span>` : ""}${f.destination_rwy ? `<span class="rwy" title="${t("Arrival runway")}">RWY ${esc(f.destination_rwy)}</span>` : ""}
+    ${f && f.origin ? `<div class="fc-procs">${fcProcChips(f, procs)}
       ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}
     ${peSides.length ? procEditor(f, "fc", peSides) : ""}
     <div class="fc-stats">
@@ -490,6 +489,16 @@ function renderFlightCard(force) {
   };
 }
 
+// the flight card's runway and procedure chips: departure, then a dash, then the arrival in the order you fly it
+function fcProcChips(f, procs) {
+  const chip = (cls, title, text) => `<span class="${cls}" title="${t(title)}">${esc(text)}</span>`;
+  const sid = procs.find((p) => p.kind === "sid"), star = procs.find((p) => p.kind === "star");
+  const dep = [f.origin_rwy && chip("rwy", "Departure runway", "RWY " + f.origin_rwy), sid && chip("sid", "Departure procedure (SID)", "SID " + sid.name)].filter(Boolean);
+  const arr = [f.destination_trans && chip("star alt", "STAR transition", "TRANS " + f.destination_trans),
+    star && chip("star", "Arrival procedure (STAR)", "STAR " + star.name), f.destination_via && chip("star alt", "Approach transition (VIA)", "VIA " + f.destination_via),
+    f.destination_rwy && chip("rwy", "Arrival runway", "RWY " + f.destination_rwy)].filter(Boolean);
+  return dep.join("") + (dep.length && arr.length ? `<span class="sep">–</span>` : "") + arr.join("");
+}
 // SIDs and STARs named in a plan: from SimBrief's navlog, or guessed from the first/last word of a typed route
 function planProcs(f) {
   if ((f.procedures || []).length) return f.procedures.filter((p) => p.name).map((p) => ({ kind: p.kind, name: p.name }));
