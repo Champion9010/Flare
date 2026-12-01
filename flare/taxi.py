@@ -76,8 +76,13 @@ class TaxiGraph:
         self.adj: dict[int, list[tuple[int, float, str]]] = {}
         self.refs: dict[int, set[str]] = {}
         self.runways: list[tuple[str, list, float]] = []
-        seen = set()
+        self.holds: list[tuple[str, list[float]]] = []          # runway holding points: (ref, [lat, lon])
+        seen: set[tuple] = set()
         for d in layouts:
+            for h in d.get("holds") or []:
+                if len(h) >= 3 and ("H", h[1], h[2]) not in seen:
+                    seen.add(("H", h[1], h[2]))
+                    self.holds.append((norm_ref(h[0]), [h[1], h[2]]))
             for ref, geom in d.get("taxiways") or []:
                 sig = (norm_ref(ref), tuple(map(tuple, geom)))
                 if sig in seen or len(geom) < 2:     # a taxiway crossing a tile edge comes in both tiles
@@ -100,6 +105,7 @@ class TaxiGraph:
                     seen.add(sig)
                     self.runways.append((str(ref or ""), geom, float(width)))
         self._join_loose_ends()
+        self._splice_holds()
 
     def _node(self, p) -> int:
         k = (round(p[0], 6), round(p[1], 6))
@@ -126,6 +132,31 @@ class TaxiGraph:
                             for r in self.refs.get(a, set()) & self.refs.get(b, set()) or {""}:
                                 self.adj[a].append((b, w, r))
                                 self.adj[b].append((a, w, r))
+
+    def _splice_holds(self, within_m: float = 15.0) -> None:
+        """Put each holding point on the taxiway it sits on, so a route can stop exactly there."""
+        for _, h in self.holds:
+            k = (round(h[0], 6), round(h[1], 6))
+            if k in self.key and self.key[k] in self.adj:
+                continue                             # already a point of the taxiway
+            best = None
+            for a, edges in self.adj.items():
+                for b, w, r in edges:
+                    if a < b:
+                        d = _seg_dist_m(h, self.pts[a], self.pts[b])
+                        if d <= within_m and (best is None or d < best[0]):
+                            best = (d, a, b, r)
+            if best is None:
+                continue
+            _, a, b, r = best
+            n = self._node(h)
+            self.adj[a] = [e for e in self.adj[a] if not (e[0] == b and e[2] == r)]
+            self.adj[b] = [e for e in self.adj[b] if not (e[0] == a and e[2] == r)]
+            for x in (a, b):
+                w = _m(self.pts[x], self.pts[n])
+                self.adj[x].append((n, w, r))
+                self.adj.setdefault(n, []).append((x, w, r))
+            self.refs.setdefault(n, set()).add(r)
 
     def taxiway_refs(self) -> set[str]:
         return {r for rs in self.refs.values() for r in rs if r}
@@ -160,9 +191,12 @@ def find_route(layouts: list[dict], clearance: str, start=None) -> dict:
     if not g.adj:
         return {"error": "No taxiways here yet: zoom in on the airport so Flare can load its layout"}
     hold_rwy = None
+    hold_pts: list = []                              # "hold at A10": a named holding point, not a taxiway
     if hold:
         if is_runway_ref(hold) and hold not in g.taxiway_refs():
             hold_rwy = hold
+        elif hold not in g.taxiway_refs() and any(r == hold for r, _ in g.holds):
+            hold_pts = [p for r, p in g.holds if r == hold]
         elif not route or route[-1] != hold:
             route.append(hold)                       # "hold at W3": W3 is the last taxiway
     if not route:
@@ -214,7 +248,12 @@ def find_route(layouts: list[dict], clearance: str, start=None) -> dict:
     def on_runway(n, ref=None):
         d, half = g.runway_dist(g.pts[n], ref)
         return d <= half + 5
-    if hold_rwy:
+    if hold_pts:                                     # the point on the last taxiway nearest the holding point
+        best = min(((s, min(_m(g.pts[s[0]], h) for h in hold_pts)) for s, _ in finals), key=lambda x: x[1])
+        if best[1] > 150:
+            return {"error": f"Holding point {hold} isn't on taxiway {route[-1]}"}
+        end = best[0]
+    elif hold_rwy:
         at = [(s, d) for s, d in finals if on_runway(s[0], hold_rwy)]
         if not at:
             return {"error": f"Taxiway {route[-1]} doesn't reach runway {hold_rwy}"}
@@ -238,10 +277,41 @@ def find_route(layouts: list[dict], clearance: str, start=None) -> dict:
     path.reverse()
     if start is not None:
         path.insert(0, [round(start[0], 6), round(start[1], 6)])
-    if hold_rwy:
-        path = _trim_before_runway(g, path, None if hold_rwy == "*" else hold_rwy)
-    return {"path": path, "route": route, "hold": hold or (route[-1] if route else None),
+    label = hold or (route[-1] if route else None)
+    if hold_pts:
+        h = min(hold_pts, key=lambda q: _m(path[-1], q))
+        if _m(path[-1], h) > 1:
+            path.append(h)
+    elif hold_rwy:
+        ref = None if hold_rwy == "*" else hold_rwy
+        hp = _holding_point_on(g, path, ref)
+        if hp is not None:                           # stop at the real holding point the map has
+            i, href = hp
+            path = path[:i + 1]
+            if href:                                 # e.g. "A10", or "A10 · 09L" after "hold short 09L"
+                label = f"{href} · {ref}" if ref else href
+        else:
+            path = _trim_before_runway(g, path, ref)
+    return {"path": path, "route": route, "hold": label,
             "length_m": round(sum(_m(a, b) for a, b in zip(path, path[1:])))}
+
+
+def _holding_point_on(g: TaxiGraph, path: list, ref: Optional[str]) -> Optional[tuple[int, str]]:
+    """(index in path, its name) of the last holding point before the runway the route ends at, if the map has one."""
+    if not g.holds:
+        return None
+    end = path[-1]
+    for i in range(len(path) - 1, -1, -1):
+        p = path[i]
+        if _m(p, end) > 400:                         # only the stretch leading onto the runway
+            break
+        d, half = g.runway_dist(p, ref)
+        if d <= half + 5:                            # still on the runway
+            continue
+        for r, h in g.holds:
+            if _m(p, h) <= 8:
+                return i, r
+    return None
 
 
 def _trim_before_runway(g: TaxiGraph, path: list, ref: Optional[str]) -> list:

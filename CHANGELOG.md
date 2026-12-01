@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.3.6] - 2026-12-01
+## [1.3.7] - 2026-12-01
 
 ### Added
 - **Departure & arrival box on the EFB.** Next to Fuel and Weights, the EFB now shows your departure (planned runway and SID) and arrival (planned runway, VIA, STAR and TRANS) side by side in one box (the Flight box's Runways line moved into it). When your plan has no SID or STAR, Flare shows the one at the start or end of your route, marked "from route".
@@ -12,8 +12,10 @@ All notable changes to Flare. Newest first.
 - **Taxi routes on the map.** Zoom in on an airport, then click the taxiway letters ATC gives you (or type the clearance, e.g. "S D T A V hold W3", in the Taxi route bar at the bottom of the map). Flare draws the way along those taxiways in blue, from where your aircraft is, picking the right turn onto each one, and marks where to stop: the holding point short of the runway ("hold W3", "hold short 04L"), or the end of the last taxiway. The taxiways in your route light up; ↶ removes the last one and Clear starts again. It uses the airport layout from OpenStreetMap, so it's as good as that airport's map data.
 - **ATC on your route.** A new tab at the bottom left of the map lists the online VATSIM or IVAO controllers along your planned route, in the order you'll meet them: your departure airport's ATIS, delivery, ground and tower, then each centre (and approach area) your route passes through, then your arrival airport's controllers. As you fly it updates every 30 seconds, showing who you're with now (green), who's next and how far away, and greying out the ones you've passed. Click a controller for their details and ATIS. Switch between VATSIM and IVAO at the top of the tab.
 - **Tower areas on the map.** When an airport's tower is online on VATSIM or IVAO, the map now draws its area (dashed, in the tower colour) instead of only the airport's badges. The networks don't publish tower areas, so Flare draws each one from the airport's runways, the way real control zones are shaped: a circle around the airfield with a lobe out along each approach. It's a guide, not the airport's real control zone. Click it to see who's on and their frequency.
+- **Runway holding points on the map.** Zoomed in on an airport, its holding points show as red dots with their names (e.g. at Heathrow), from OpenStreetMap. Click one to make your taxi route hold there, or type it ("… A hold A10"). A taxi route that ends at a runway now stops at the real holding point when the map has one, instead of an estimate. The first time you open an airport after updating, Flare downloads its layout again to get them.
 
 ### Fixed
+- **Clicking taxiways on the map is easier.** Taxiway lines are thin, so a click a few pixels off now still counts, and they can still be clicked once a taxi route is drawn over the airport.
 - **The map remembers your layers.** Every box in the map's Layers panel (Online networks, traffic trails, weather radar, My routes, Busy airports, SIDs & STARs, airport layout, flight plan route) now comes back as you left it when you restart Flare. Before, Flare opened the map before loading your settings, so your network choices were lost, and the other boxes weren't kept reliably.
 - **Loading into the sim is no longer logged as a landing.** While a flight loads, MSFS can report the aircraft as off the ground for a moment as it settles onto its gear, and Flare logged that as a 0 kt touchdown. Flare now only treats the aircraft as flying when it really is airborne (above 100 ft or faster than 40 kt).
 

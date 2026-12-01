@@ -26,7 +26,7 @@ RETRY_S = 600
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 QUERY = """[out:json][timeout:40];
 (way["aeroway"~"^(taxiway|taxilane|apron|terminal|parking_position|runway)$"]({s},{w},{n},{e});
- node["aeroway"~"^(parking_position|gate)$"]({s},{w},{n},{e}););
+ node["aeroway"~"^(parking_position|gate|holding_position)$"]({s},{w},{n},{e}););
 out geom qt;"""
 
 
@@ -52,7 +52,7 @@ def _overpass(query: str, timeout: float = 60) -> bytes:
 
 def simplify(data: dict) -> dict:
     """Overpass JSON -> the few shapes the map draws."""
-    out: dict[str, list] = {"taxiways": [], "aprons": [], "terminals": [], "runways": [], "stands": [], "gates": []}
+    out: dict[str, list] = {"taxiways": [], "aprons": [], "terminals": [], "runways": [], "stands": [], "gates": [], "holds": []}
     for el in data.get("elements", []):
         tags = el.get("tags") or {}
         kind = tags.get("aeroway")
@@ -61,7 +61,7 @@ def simplify(data: dict) -> dict:
             if el.get("lat") is None:
                 continue
             pt = [ref, round(el["lat"], 6), round(el["lon"], 6)]
-            (out["gates"] if kind == "gate" else out["stands"]).append(pt)
+            (out["gates"] if kind == "gate" else out["holds"] if kind == "holding_position" else out["stands"]).append(pt)
             continue
         geom = [[round(p["lat"], 6), round(p["lon"], 6)] for p in el.get("geometry") or [] if p]
         if len(geom) < 2:
@@ -116,6 +116,16 @@ class Ground:
                     best, best_m = str(ref), m
         return best
 
+    @staticmethod
+    def _fresh(p: Path) -> bool:
+        """Cached within CACHE_S, and from a version that keeps holding points (older tiles are fetched again)."""
+        if not p.is_file() or time.time() - p.stat().st_mtime >= CACHE_S:
+            return False
+        try:
+            return b'"holds"' in p.read_bytes()
+        except OSError:
+            return False
+
     def has_airport(self, s: float, w: float, n: float, e: float) -> bool:
         ends = getattr(self.runways(), "ends", None)
         if not ends:
@@ -130,7 +140,7 @@ class Ground:
         if not self.has_airport(s, w, n, e):
             return {"empty": True}
         p = self.dir / f"{key}.json"
-        if p.is_file() and time.time() - p.stat().st_mtime < CACHE_S:
+        if self._fresh(p):
             try:
                 return json.loads(p.read_text(encoding="utf-8"))
             except ValueError:
@@ -138,7 +148,7 @@ class Ground:
         if time.time() - self._failed.get(key, 0) < RETRY_S:
             return {"error": "Airport layout unavailable right now"}
         with self._lock:
-            if p.is_file() and time.time() - p.stat().st_mtime < CACHE_S:   # fetched while we waited
+            if self._fresh(p):                       # fetched while we waited
                 return json.loads(p.read_text(encoding="utf-8"))
             try:
                 d = simplify(json.loads(self.fetch(QUERY.format(s=s, w=w, n=n, e=e))))

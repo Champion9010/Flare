@@ -249,3 +249,23 @@ def test_simbrief_empty_sections_are_lists():
     assert parse_ofp({**base, "general": [], "times": [], "weights": [], "aircraft": []})["origin"] == "EGJJ"
     with pytest.raises(ValueError):
         parse_ofp([])
+
+
+def test_ground_keeps_holding_points_and_refreshes_old_tiles(tmp_path):
+    from flare.ground import Ground, simplify
+    osm = {"elements": [{"type": "node", "tags": {"aeroway": "holding_position", "ref": "A10"}, "lat": 51.4651, "lon": -0.4823},
+                        {"type": "way", "tags": {"aeroway": "taxiway", "ref": "A"}, "geometry": [{"lat": 51.465, "lon": -0.48}, {"lat": 51.466, "lon": -0.47}]}]}
+    assert simplify(osm)["holds"] == [["A10", 51.4651, -0.4823]]
+    db = RunwayDB.load(BUNDLED_DEMO)
+    e = [x for x in db.ends if x.airport == "EGLL"][0]
+    x, y = Ground.tile_xy(e.lat, e.lon)
+    (tmp_path / "ground").mkdir()
+    old = tmp_path / "ground" / f"12_{x}_{y}.json"
+    old.write_text(json.dumps({"taxiways": [], "stands": []}), encoding="utf-8")      # cached before holding points
+    calls = []
+    g = Ground(tmp_path, runways=lambda: db, fetch=lambda q: calls.append(q) or json.dumps(osm).encode())
+    assert g.tile(x, y)["holds"] and len(calls) == 1 and "holding_position" in calls[0]
+    assert g.tile(x, y)["holds"] and len(calls) == 1                                  # and now it's cached
+    old.write_text(json.dumps({"taxiways": [], "stands": []}), encoding="utf-8")
+    down = Ground(tmp_path, runways=lambda: db, fetch=lambda q: (_ for _ in ()).throw(OSError("down")))
+    assert down.tile(x, y) == {"taxiways": [], "stands": []}                          # offline: the old tile still shows
