@@ -157,6 +157,7 @@ async function openMap() {
     MAP.groundTiles = {};
     MAP.map.on("moveend", drawGround);
     wireTaxiBar();
+    wireRouteAtc();
     $("ml-ground").onchange = () => { saveMapOptions(); drawGround(); };
     L.control.zoom({ position: "bottomright" }).addTo(MAP.map);
     mapTiles();
@@ -347,6 +348,7 @@ const fcAlt = (s) => s ? (s.on_ground ? "GND" : Math.round(s.alt_ft).toLocaleStr
 const fcGs = (s) => s ? Math.round(s.gs_kt) + " kt" : "—";
 const fcVs = (s) => s ? Math.round(s.vs_fpm) + " fpm" : "—";
 function renderFlightCard(force) {
+  if (typeof ratcShow === "function" && $("ratc")) ratcShow();
   const card = $("flight-card");
   if (!card || MAP.flight) return;
   if (FC.menuOpen && !force) return;                       // keep the options menu steady while it's open

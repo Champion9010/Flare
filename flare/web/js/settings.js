@@ -32,6 +32,8 @@ function renderApp(info) {
   appInfo = info;
   if (typeof MAP !== "undefined" && MAP.map) setTimeout(renderFlightCard, 0);
   if (typeof MAP !== "undefined" && MAP.map && !MAP.layersRestored) restoreLayers();
+  if (typeof MAP !== "undefined" && MAP.map && RATC.flightId !== (info.flight && info.flight.id) + "|" + ((info.settings || {}).network || "")) {
+    RATC.flightId = (info.flight && info.flight.id) + "|" + ((info.settings || {}).network || ""); pollRouteAtc(); }
   renderHome();
   const f = info.flight;
   $("flight-chip").innerHTML = f ? `<b>${esc(f.flight || f.callsign)}</b> ${esc(f.origin)}→${esc(f.destination)}` : "";
