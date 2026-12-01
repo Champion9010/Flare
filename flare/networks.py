@@ -378,6 +378,17 @@ class Networks:
         for cs, pts in (d.get("trails") or {}).items():
             self.trails.seed(f"{network}:{cs}", pts)
 
+    def route_atc(self, network: str, points: list, origin: str, dest: str, pos=None, on_ground: bool = False) -> dict:
+        """Online ATC along a planned route, in order, marked for where you are now (see routeatc.py)."""
+        from .routeatc import plan_atc, where_now
+        online = self.online(network)
+        key = (network, online.get("fetched"), json.dumps(points), origin, dest)
+        hit = getattr(self, "_route_atc", None)
+        if not hit or hit[0] != key:
+            hit = (key, plan_atc(online, points, origin, dest))
+            self._route_atc = hit
+        return {**where_now(hit[1], pos, on_ground), "network": network, "error": online.get("error")}
+
     def with_trails(self, network: str) -> dict:
         """online(), with each pilot's recent trail attached."""
         now = time.time()

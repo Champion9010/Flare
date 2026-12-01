@@ -579,6 +579,28 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if engine.networks is None:
                     return self._json({"events": [], "error": "not available"})
                 return self._json(engine.networks.events())
+            if path == "/api/net/route":
+                if engine.networks is None or app is None:
+                    return self._json({"error": "not available"}, 404)
+                q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                net = (q.get("net") or [""])[0]
+                if net not in ("vatsim", "ivao"):
+                    return self._json({"error": "unknown network"}, 404)
+                f = app.flight or {}
+                if not f.get("origin") or not f.get("destination"):
+                    return self._json({"items": [], "network": net, "error": "Plan a flight to see the ATC on your route"})
+                s = engine.last_sample
+                pos = [s.lat, s.lon] if s is not None else None
+                pts = [p for p in f.get("route_points") or [] if len(p) >= 3]
+                dest = f["destination"]
+                dv = app.diversion
+                if dv and dv.get("lat") is not None:   # diverting: from here (or the origin) to the new airport
+                    dest = dv.get("icao") or dest
+                    frm = pos or (pts[0][1:3] if pts else None)
+                    pts = [["", *frm], [dest, dv["lat"], dv["lon"]]] if frm else []
+                if len(pts) < 2:
+                    return self._json({"items": [], "network": net, "error": "Your plan has no route to follow"})
+                return self._json(engine.networks.route_atc(net, pts, f["origin"], dest, pos, bool(s and s.on_ground)))
             if path.startswith("/api/net/"):
                 net = path.rsplit("/", 1)[1]
                 parts = path.split("/")                   # /api/net/<net>[/trail/<callsign or id>]

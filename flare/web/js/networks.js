@@ -214,6 +214,57 @@ function wireTaxiBar() {
   $("taxi-undo").onclick = () => { const w = TAXI.text.trim().split(/\s+/).filter(Boolean); w.pop();
     TAXI.text = w.join(" "); $("taxi-input").value = TAXI.text; taxiRoute(); };
 }
+// ---- ATC on your route: the online controllers along the plan, in order, and who you're with now
+const RATC = { timer: null, data: null };
+function ratcNet() {
+  const n = (((appInfo && appInfo.settings) || {}).network || "");
+  return n === "ivao" ? "ivao" : "vatsim";
+}
+function ratcShow() {
+  const f = appInfo && appInfo.flight, box = $("ratc");
+  const on = !!(f && f.origin && f.destination && !MAP.flight);
+  box.style.display = on ? "" : "none";
+  $("map-view").classList.toggle("has-ratc", on);
+  return on;
+}
+async function pollRouteAtc() {
+  clearTimeout(RATC.timer);
+  if (!MAP.map) return;
+  RATC.timer = setTimeout(pollRouteAtc, 30000);
+  if (!ratcShow()) return;
+  const net = ratcNet();
+  document.querySelectorAll("[data-ratc]").forEach((b) => b.classList.toggle("on", b.dataset.ratc === net));
+  try { RATC.data = await (await fetch(`/api/net/route?net=${net}`)).json(); } catch (e) { RATC.data = { items: [], error: "Flare isn't responding." }; }
+  renderRouteAtc();
+}
+function renderRouteAtc() {
+  const d = RATC.data || { items: [] }, items = d.items || [], net = d.network || ratcNet();
+  const now = items.filter((x) => x.state === "now");
+  $("ratc-cnt").innerHTML = items.length ? (now.length ? `<b>●</b> ${esc(now[now.length - 1].callsign)}` : `${items.length} ${t("online")}`) : "";
+  const label = { dep: "Departure", enroute: "En route", arr: "Arrival" };
+  let html = "", ph = null;
+  items.forEach((a, i) => {
+    if (a.phase !== ph) { ph = a.phase; html += `<div class="ratc-ph">${t(label[ph])}${a.airport ? " · " + esc(a.airport) : ""}</div>`; }
+    const st = a.state === "now" ? t("Now") : a.state === "passed" ? t("Passed")
+      : (a.state === "next" ? t("Next") : "") + (a.dist_nm ? `${a.state === "next" ? " · " : ""}${a.dist_nm.toLocaleString()} nm` : "");
+    html += `<div class="ratc-row ${a.state || ""}" data-i="${i}"><span class="cs">${esc(a.callsign)}</span><span class="fq">${esc(a.freq || "—")}</span>
+      <span class="nm">${esc(a.name || t(FACILITY[a.kind] || a.kind))}</span><span class="st">${st}</span></div>`;
+  });
+  $("ratc-list").innerHTML = html;
+  $("ratc-msg").textContent = d.error ? t(d.error) : items.length ? "" : t("No controllers online along your route right now.");
+  $("ratc-list").querySelectorAll(".ratc-row").forEach((r) => r.onclick = () => {
+    const a = items[+r.dataset.i];
+    selectAtc("route:" + a.callsign, null, {}, [a], net);
+  });
+}
+function wireRouteAtc() {
+  const box = $("ratc");
+  if (lsGet("flare.ratc") === "1") box.classList.remove("collapsed");
+  $("ratc-head").onclick = () => { box.classList.toggle("collapsed"); lsSet("flare.ratc", box.classList.contains("collapsed") ? "0" : "1"); };
+  document.querySelectorAll("[data-ratc]").forEach((b) => b.onclick = async () => {
+    renderApp(await post("/api/settings", { network: b.dataset.ratc })); pollRouteAtc(); });
+  pollRouteAtc();
+}
 // ---- controller details: click a sector or an airport badge
 const FACILITY = { DEL: "Delivery", GND: "Ground", TWR: "Tower", APP: "Approach", CTR: "Centre", FSS: "Flight service", ATIS: "ATIS" };
 function onlineFor(since) {

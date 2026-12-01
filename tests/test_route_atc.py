@@ -1,0 +1,63 @@
+"""Online ATC along the route: a Nice -> Heathrow flight through three made-up square sectors."""
+from flare.routeatc import densify, plan_atc, where_now
+
+
+def square(s, n, w, e):
+    return {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}
+
+
+ROUTE = [["LFMN", 43.66, 7.21], ["MID", 47.5, 3.0], ["EGLL", 51.47, -0.45]]
+ONLINE = {
+    "sectors": {"LFMM": square(42, 46, 2, 9), "LFFF": square(46, 50, -1, 6), "EGTT": square(50, 52.5, -3, 2),
+                "EDGG": square(48, 52, 7, 12)},
+    "atc": [
+        {"callsign": "EGTT_CTR", "kind": "CTR", "fir": "EGTT", "freq": "127.830"},
+        {"callsign": "LFMN_TWR", "kind": "TWR", "freq": "118.700"},
+        {"callsign": "LFMN_GND", "kind": "GND", "freq": "121.700"},
+        {"callsign": "EGLL_APP", "kind": "APP", "fir": None, "freq": "119.720"},
+        {"callsign": "LFMM_CTR", "kind": "CTR", "fir": "LFMM", "freq": "133.200"},
+        {"callsign": "EDGG_CTR", "kind": "CTR", "fir": "EDGG", "freq": "136.955"},     # not on the route
+        {"callsign": "LFFF_CTR", "kind": "CTR", "fir": "LFFF", "freq": "128.100"},
+        {"callsign": "KJFK_TWR", "kind": "TWR", "freq": "119.100"},                    # another airport
+        {"callsign": "LFMN_ATIS", "kind": "ATIS", "freq": "136.575"},
+    ],
+}
+
+
+def names(r):
+    return [x["callsign"] for x in r["items"]]
+
+
+def states(r):
+    return {x["callsign"]: x["state"] for x in r["items"]}
+
+
+def test_densify_follows_the_route():
+    d = densify(ROUTE)
+    assert d[0][0] == [43.66, 7.21] and d[-1][0][0] == __import__("pytest").approx(51.47)
+    assert all(b[1] - a[1] <= 10.01 for a, b in zip(d, d[1:]))
+
+
+def test_atc_in_the_order_you_meet_them():
+    plan = plan_atc(ONLINE, ROUTE, "LFMN", "EGLL")
+    assert names(where_now(plan, None)) == ["LFMN_ATIS", "LFMN_GND", "LFMN_TWR", "LFMM_CTR", "LFFF_CTR", "EGTT_CTR", "EGLL_APP"]
+    assert [x["phase"] for x in plan["items"]] == ["dep"] * 3 + ["enroute"] * 3 + ["arr"]
+
+
+def test_updates_as_you_fly():
+    plan = plan_atc(ONLINE, ROUTE, "LFMN", "EGLL")
+    at_gate = states(where_now(plan, [43.66, 7.21], on_ground=True))
+    assert at_gate["LFMN_GND"] == "now" and at_gate["LFMN_TWR"] == "now" and at_gate["LFFF_CTR"] == "next"
+    cruise = where_now(plan, [47.5, 3.0])
+    st = states(cruise)
+    assert st["LFMN_TWR"] == "passed" and st["LFMM_CTR"] == "passed" and st["LFFF_CTR"] == "now" and st["EGTT_CTR"] == "next"
+    nxt = next(x for x in cruise["items"] if x["callsign"] == "EGTT_CTR")
+    assert 100 < nxt["dist_nm"] < 250
+    final = states(where_now(plan, [51.4, -0.3]))
+    assert final["EGLL_APP"] == "now" and final["LFFF_CTR"] == "passed"
+
+
+def test_no_route_no_atc():
+    no_route = plan_atc(ONLINE, [], "LFMN", "EGLL")                      # only the airports' own controllers
+    assert {x["phase"] for x in no_route["items"]} == {"dep", "arr"}
+    assert where_now(plan_atc({"atc": []}, ROUTE, "LFMN", "EGLL"), [45, 5])["items"] == []

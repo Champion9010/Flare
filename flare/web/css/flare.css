@@ -536,6 +536,32 @@ body.view-map { overflow: hidden; }
 .alt-legend span { display: block; height: 8px; border-radius: 4px;
   background: linear-gradient(90deg, #22c55e, #84cc16 12%, #eab308 25%, #f97316 45%, #ef4444 62%, #d946ef 80%, #a855f7); }
 .alt-legend div { display: flex; justify-content: space-between; color: var(--muted); }
+.ratc { position: absolute; left: 12px; bottom: 16px; z-index: 610; width: 300px; max-width: calc(100% - 24px); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.3); font-size: 13px; }
+#map-view.has-ratc .flight-card { max-height: calc(100% - 84px); }
+.ratc-head { display: flex; gap: 8px; align-items: center; padding: 9px 12px; cursor: pointer; user-select: none; }
+.ratc-head > span:first-child { flex: 1; }
+.ratc-cnt { font-size: 11px; color: var(--muted); }
+.ratc-cnt b { color: #22c55e; }
+.ratc.collapsed .ratc-body { display: none; }
+.ratc.collapsed .ratc-arrow { transform: none; }
+.ratc-arrow { transform: rotate(180deg); color: var(--muted); }
+.ratc-body { border-top: 1px solid var(--line); padding: 8px 12px 10px; max-height: min(46vh, 420px); overflow-y: auto; }
+.ratc-nets { display: flex; gap: 6px; margin-bottom: 6px; }
+.ratc-nets button { flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 3px 0;
+  font: 600 11px system-ui; cursor: pointer; }
+.ratc-nets button.on { color: var(--text); border-color: var(--brand); }
+.ratc-ph { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 0 3px; }
+.ratc-row { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 5px 6px; border-radius: 7px; cursor: pointer; }
+.ratc-row:hover { background: var(--panel2); }
+.ratc-row .cs { font-weight: 700; }
+.ratc-row .fq { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.ratc-row .nm { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ratc-row .st { font-size: 11px; text-align: right; color: var(--muted); white-space: nowrap; }
+.ratc-row.now { background: color-mix(in srgb, #22c55e 14%, transparent); }
+.ratc-row.now .st { color: #22c55e; font-weight: 700; }
+.ratc-row.next .st { color: #f59e0b; font-weight: 700; }
+.ratc-row.passed { opacity: .45; }
 .taxi-bar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 500; display: flex; gap: 8px; align-items: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; width: min(620px, calc(100% - 32px));
   box-shadow: 0 8px 24px rgba(0,0,0,.3); flex-wrap: wrap; font-size: 13px; }
