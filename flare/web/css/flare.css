@@ -226,6 +226,8 @@ body.view-lb section.log { display: none; }
 .efb-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
 .efb-card h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .efb-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; }
+.efb-procs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.efb-sub { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
 .efb-kv span { color: var(--muted); } .efb-kv b { font-variant-numeric: tabular-nums; }
 .metar { font: 12px/1.45 ui-monospace, Consolas, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
   padding: 8px 10px; margin-top: 6px; word-break: break-word; }

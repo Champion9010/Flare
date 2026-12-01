@@ -5,8 +5,8 @@ All notable changes to Flare. Newest first.
 ## [1.3] - 2026-12-01
 
 ### Added
-- **Departure and Arrival boxes on the EFB.** The EFB now has a Departure box (planned runway and SID) and an Arrival box (planned runway, VIA and STAR) next to Fuel and Weights (the Flight box's Runways line moved into them). When your plan has no SID or STAR, Flare shows the one at the start or end of your route, marked "from route".
-- **VIA for your arrival.** The arrival part of the EFB's flight form (and the flight card's ✎) has a VIA box for the approach transition, e.g. ILS27L, set from your chart or clearance.
+- **Departure & arrival box on the EFB.** Next to Fuel and Weights, the EFB now shows your departure (planned runway and SID) and arrival (planned runway, VIA, STAR and TRANS) side by side in one box (the Flight box's Runways line moved into it). When your plan has no SID or STAR, Flare shows the one at the start or end of your route, marked "from route".
+- **The whole arrival, as on the MCDU.** The arrival part of the EFB's flight form (and the flight card's ✎) now has VIA (the approach transition, e.g. BIG) and TRANS (the STAR's transition, e.g. ALESO) alongside the runway and STAR, so for EGLL you can set 27R, VIA BIG, ALES1H, TRANS ALESO. The Arrival box shows all four.
 
 ### Fixed
 - **Loading into the sim is no longer logged as a landing.** While a flight loads, MSFS can report the aircraft as off the ground for a moment as it settles onto its gear, and Flare logged that as a 0 kt touchdown. Flare now only treats the aircraft as flying when it really is airborne (above 100 ft or faster than 40 kt).
