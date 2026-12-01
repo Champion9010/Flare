@@ -100,7 +100,7 @@ function baseTiles(h) {
   h.tilesKey = tkey;
 }
 
-// ---- the logbook's map: every listed flight's route in altitude colours; hover a row to light its route up, click a route to open it
+// ---- the logbook's map: every flight's route as a plain line; hover a row or route to pick it out, click a route to open it
 const LOGM = { map: null, tiles: null, all: null, hi: null, routes: [], at: 0, fitted: false, hover: null };
 async function drawLogMap() {
   const box = $("log-map");
@@ -109,9 +109,11 @@ async function drawLogMap() {
   if (!show) return;
   try { await loadLeaflet(); } catch (e) { box.style.display = "none"; return; }
   if (!LOGM.map) {
-    LOGM.map = L.map("log-map", { zoomControl: true, scrollWheelZoom: false, worldCopyJump: false, zoomSnap: 0.5 });
+    LOGM.map = L.map("log-map", { zoomControl: true, scrollWheelZoom: true, worldCopyJump: false, zoomSnap: 0.5, wheelPxPerZoomLevel: 110 })
+      .setView([45, 0], 3);              // a starting view: Leaflet won't resize a map that has none
     LOGM.all = L.layerGroup().addTo(LOGM.map); LOGM.hi = L.layerGroup().addTo(LOGM.map);
-    LOGM.map.on("click", () => LOGM.map.scrollWheelZoom.enable());
+    // the map is often built while its page is hidden (0 × 0): size it and fit the routes once it's really shown
+    if (window.ResizeObserver) new ResizeObserver(() => { if (box.offsetWidth) { LOGM.map.invalidateSize(); fitLogMap(); } }).observe(box);
   }
   baseTiles(LOGM);
   LOGM.map.invalidateSize();
@@ -121,21 +123,22 @@ async function drawLogMap() {
     LOGM.newest = n; LOGM.fitted = false;
   }
   LOGM.all.clearLayers();
+  const line = css("--brand");
   for (const r of LOGM.routes) {
-    // every route in altitude colours; an invisible wider line on top makes it easy to hover and click
-    const g = L.layerGroup().addTo(LOGM.all);
-    drawTrail(g, r.pts.map((p) => [0, p[0], p[1], p[2]]), 3, { weight: 2.5, opacity: .7, interactive: false });
+    // one plain line per route; an invisible wider line on top makes it easy to hover and click
+    L.polyline(r.pts.map((p) => [p[0], p[1]]), { color: line, weight: 2, opacity: .65, interactive: false }).addTo(LOGM.all);
     L.polyline(r.pts.map((p) => [p[0], p[1]]), { color: "#000", weight: 12, opacity: 0 })
       .bindTooltip(`${esc(r.origin || "—")} → ${esc(r.destination || "—")} · ${new Date(r.created_at).toLocaleDateString()}`, { sticky: true })
       .on("mouseover", () => lightLogRoute(r.id)).on("mouseout", () => lightLogRoute(null))
       .on("click", () => openFlight(r.id)).addTo(LOGM.all);
   }
-  if (!LOGM.fitted && LOGM.routes.length) {
-    const b = L.latLngBounds(LOGM.routes.flatMap((r) => r.pts.map((p) => [p[0], p[1]])));
-    requestAnimationFrame(() => { LOGM.map.invalidateSize(); LOGM.map.fitBounds(b, { padding: [24, 24], maxZoom: 9 }); });
-    LOGM.fitted = true;
-  }
+  requestAnimationFrame(() => { LOGM.map.invalidateSize(); fitLogMap(); });
   lightLogRoute(LOGM.hover);
+}
+function fitLogMap() {                       // show every route, once the map has a real size
+  if (LOGM.fitted || !LOGM.routes.length || !LOGM.map.getSize().x) return;
+  LOGM.map.fitBounds(L.latLngBounds(LOGM.routes.flatMap((r) => r.pts.map((p) => [p[0], p[1]]))), { padding: [24, 24], maxZoom: 9 });
+  LOGM.fitted = true;
 }
 function lightLogRoute(id) {
   LOGM.hover = id;
@@ -144,7 +147,7 @@ function lightLogRoute(id) {
   document.querySelectorAll("#log tr.maphi").forEach((tr) => tr.classList.remove("maphi"));
   const r = id && LOGM.routes.find((x) => x.id === id);
   if (!r) return;
-  drawTrail(LOGM.hi, r.pts.map((p) => [0, p[0], p[1], p[2]]), 3);
+  L.polyline(r.pts.map((p) => [p[0], p[1]]), { color: css("--brand"), weight: 4, opacity: 1, interactive: false }).addTo(LOGM.hi);
   const ends = [r.pts[0], r.pts[r.pts.length - 1]];
   ends.forEach((p, i) => L.circleMarker([p[0], p[1]], { radius: 5, color: "#fff", weight: 2, fillColor: i ? css("--good") : css("--brand"), fillOpacity: 1 }).addTo(LOGM.hi));
   const tr = document.querySelector(`#log tr[data-flight="${id}"]`);
