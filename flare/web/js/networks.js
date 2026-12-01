@@ -542,6 +542,18 @@ async function pollNetworks() {
         L.marker(c, { icon: L.divIcon({ className: "", html: "" }), interactive: false })
           .bindTooltip(esc(owners[0].callsign), { permanent: true, direction: "center", className: "sector-label" }).addTo(g.atc);
       }
+      // tower areas: Flare draws them from each airport's runways (the networks don't publish any)
+      for (const [icao, poly] of Object.entries(d.zones || {})) {
+        const owners = d.atc.filter((a) => a.callsign.split("_")[0] === icao && ["TWR", "GND", "DEL", "ATIS"].includes(a.kind));
+        if (!owners.length) continue;
+        const base = { color: ATC_COLORS.TWR, weight: 1.2, dashArray: "4 3", fillColor: ATC_COLORS.TWR, fillOpacity: .07 };
+        const selKey = net + "|twr:" + icao;
+        const layer = L.polygon(poly, base)
+          .bindTooltip(`${t("Tower area (approximate)")}<br>` + owners.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}`).join("<br>"), { sticky: true })
+          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
+          .addTo(g.atc);
+        if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
+      }
       const byAirport = {};
       for (const a of d.atc) if (a.lat !== null && (!a.fir || a.kind === "APP")) (byAirport[a.callsign.split("_")[0]] = byAirport[a.callsign.split("_")[0]] || []).push(a);
       for (const list of Object.values(byAirport)) {

@@ -86,7 +86,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     if not a.demo:
         engine.hangar.start_photos()          # photos of your aircraft from Planespotters.net
     from .networks import Networks
-    engine.networks = Networks(HOME)
+    engine.networks = Networks(HOME, runways=lambda: detector.runways)
     from .ground import Ground
     engine.ground = Ground(HOME, runways=lambda: detector.runways)
     from .presence import Presence
