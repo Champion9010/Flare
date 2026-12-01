@@ -526,8 +526,12 @@ body.view-map { overflow: hidden; }
 .leaflet-tooltip.gnd-label::before { display: none; }
 .leaflet-tooltip.gnd-label.twy { background: #d4a017; color: #111; }
 .leaflet-tooltip.gnd-label.stand { background: transparent; color: var(--text); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
-.map-panel { position: absolute; top: 12px; right: 12px; z-index: 500; width: 260px; background: var(--panel); border: 1px solid var(--line);
-  border-radius: 12px; padding: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.3); max-height: calc(100% - 100px); overflow-y: auto; }
+/* right-hand column: Layers, then ATC on your route under it (pushed down when Layers opens; Layers scrolls if they don't fit) */
+.map-right { position: absolute; top: 12px; right: 12px; z-index: 500; width: 280px; max-width: calc(100% - 24px); max-height: calc(100% - 100px);
+  display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.map-right > * { pointer-events: auto; }
+.map-panel { flex: 0 1 auto; min-height: 60px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.3); overflow-y: auto; }
 .map-panel.collapsed #map-panel-body { display: none; }
 .map-sub { color: var(--muted); font-size: 12px; margin: 6px 0; }
 .map-h { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 12px 0 4px; }
@@ -536,9 +540,8 @@ body.view-map { overflow: hidden; }
 .alt-legend span { display: block; height: 8px; border-radius: 4px;
   background: linear-gradient(90deg, #22c55e, #84cc16 12%, #eab308 25%, #f97316 45%, #ef4444 62%, #d946ef 80%, #a855f7); }
 .alt-legend div { display: flex; justify-content: space-between; color: var(--muted); }
-.ratc { position: absolute; left: 12px; bottom: 16px; z-index: 610; width: 300px; max-width: calc(100% - 24px); background: var(--panel);
+.ratc { flex: 0 0 auto; background: var(--panel);
   border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.3); font-size: 13px; }
-#map-view.has-ratc .flight-card { max-height: calc(100% - 84px); }
 .ratc-head { display: flex; gap: 8px; align-items: center; padding: 9px 12px; cursor: pointer; user-select: none; }
 .ratc-head > span:first-child { flex: 1; }
 .ratc-cnt { font-size: 11px; color: var(--muted); }
