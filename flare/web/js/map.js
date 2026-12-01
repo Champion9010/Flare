@@ -86,10 +86,10 @@ function drawLandings(list) {
   }
 }
 // a trail as altitude-coloured segments; null entries break the line (slews)
-function drawTrail(group, pts, altIdx = 3) {
+function drawTrail(group, pts, altIdx = 3, style = {}) {
   group.clearLayers();
   let seg = [], col = null;
-  const flush = () => { if (seg.length > 1) L.polyline(seg, { color: col, weight: 3.5, opacity: .95 }).addTo(group); };
+  const flush = () => { if (seg.length > 1) L.polyline(seg, { weight: 3.5, opacity: .95, ...style, color: col }).addTo(group); };
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
     if (!p) { flush(); seg = []; col = null; continue; }

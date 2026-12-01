@@ -1,8 +1,16 @@
 // Flare — landing report card and charts. Classic script: shares globals with the other files in js/.
 // ------------------------------------------------------------------ report card
 let current = null, selectedId = null;
+let reportBack = null;       // {flight, label}: a departure or landing opened from its flight's report
+
+function showReportBack(r) {
+  const b = $("btn-back"), on = !!(reportBack && r.type !== "flight");
+  b.style.display = on ? "" : "none";
+  if (on) { b.textContent = "← " + reportBack.label; const fid = reportBack.flight; b.onclick = () => openFlight(fid); }
+}
 
 function renderReport(r) {
+  showReportBack(r);
   $("btn-flightmap").style.display = "none";
   $("btn-share").style.display = ""; $("btn-replay").style.display = r.profile && r.profile.t ? "" : "none";
   if (r.type === "flight") return renderFlight(r);
