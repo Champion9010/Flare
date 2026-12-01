@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.3.11] - 2026-12-01
+## [1.3.12] - 2026-12-01
 
 ### Added
 - **Departure & arrival box on the EFB.** Next to Fuel and Weights, the EFB now shows your departure (planned runway and SID) and arrival (planned runway, VIA, STAR and TRANS) side by side in one box (the Flight box's Runways line moved into it). When your plan has no SID or STAR, Flare shows the one at the start or end of your route, marked "from route".
@@ -18,7 +18,7 @@ All notable changes to Flare. Newest first.
 - **A way back from a flight's departure or landing.** Opening the departure or landing from a flight's report now shows a "← Flight" button that takes you back to the flight.
 - **Flight reports with schedule times or stands open again.** A flight whose report showed on-time/late or the stands you used could fail to open.
 - **The flight timeline bar fits its labels.** Short taxi times no longer get cut off ("Ta…"); each part is at least as wide as its label.
-- **The logbook map shows altitude colours.** Every route on the logbook's map is now coloured by altitude, not just the one you hover; hovering still makes a route stand out and marks where it started and ended.
+- **The logbook map shows every route you've flown, and zooms with the mouse wheel.** Each flight's route is a plain line (the flight's own report keeps the altitude colours); hover a flight or its route to make it stand out, with where it started and ended. The map also fits all your routes properly when the logbook first opens: before, it could come up blank until you clicked it.
 - **Airport ATC badges match VATSIM Radar.** On the map, an airport's badges are D (delivery), G (ground), T (tower) and A (ATIS; it was "i"). Approach no longer has a letter (it was A): like centre, it shows as its area on the map, and it's listed when you hover or click the airport's badges.
 - **Clicking taxiways on the map is easier.** Taxiway lines are thin, so a click a few pixels off now still counts, and they can still be clicked once a taxi route is drawn over the airport.
 - **The map remembers your layers.** Every box in the map's Layers panel (Online networks, traffic trails, weather radar, My routes, Busy airports, SIDs & STARs, airport layout, flight plan route) now comes back as you left it when you restart Flare. Before, Flare opened the map before loading your settings, so your network choices were lost, and the other boxes weren't kept reliably.

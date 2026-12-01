@@ -210,7 +210,7 @@ class Logbook:
                 if r["id"] not in used_d]
         return sorted(flights + lands + deps, key=lambda e: e["created_at"] or "", reverse=True)[:limit]
 
-    def flight_routes(self, limit: int = 200, max_points: int = 150) -> List[dict]:
+    def flight_routes(self, limit: int = 1000, max_points: int = 150) -> List[dict]:
         """The routes of the latest flights, thinned for drawing many at once: [{id, origin, destination, pts}]."""
         with self._lock:
             rows = self._db.execute("SELECT id, origin, destination, created_at, report FROM flights ORDER BY id DESC LIMIT ?",
