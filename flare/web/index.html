@@ -89,56 +89,58 @@
     <div id="map"></div>
     <div id="atc-card" class="atc-card"></div>
     <div class="flight-card" id="flight-card"></div>
-    <div class="map-panel collapsed" id="map-panel">
-      <div class="flex" id="map-panel-head" style="cursor:pointer"><b class="grow" id="map-title">Layers</b><button class="hbtn" id="map-collapse">▾</button></div>
-      <div id="map-panel-body">
-        <div class="map-sub" id="map-sub">Waiting for the simulator…</div>
-        <button class="vis-toggle" id="vis-toggle" title="Private mode hides you from other Flare pilots"></button>
-        <label class="mrow"><input type="checkbox" id="ml-follow" checked> Follow my aircraft</label>
-        <label class="mrow"><input type="checkbox" id="ml-plan" checked> Flight plan route</label>
-        <label class="mrow"><input type="checkbox" id="ml-procs" checked> SIDs &amp; STARs <i class="ndot" style="background:#2dd4bf;margin-left:auto"></i><i class="ndot" style="background:#e879f9"></i></label>
-        <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
-        <label class="mrow"><input type="checkbox" id="ml-trails"> All traffic trails</label>
-        <label class="mrow"><input type="checkbox" id="ml-radar"> Weather radar</label>
-        <label class="mrow"><input type="checkbox" id="ml-routes"> My routes</label>
-        <label class="mrow"><input type="checkbox" id="ml-busy" checked> Busy airports</label>
-        <div class="map-h">Online networks</div>
-        <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"><i class="ndot" data-dot="flare"></i> <span>Flare pilots</span><b class="cnt" data-cnt="flare:pilots"></b></label>
-        <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="pilots"><i class="ndot" data-dot="vatsim"></i> <span>VATSIM traffic</span><b class="cnt" data-cnt="vatsim:pilots"></b></label>
-        <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="atc"><i class="ndot atc"></i> <span>VATSIM ATC</span><b class="cnt" data-cnt="vatsim:atc"></b></label>
-        <label class="mrow"><input type="checkbox" data-net="ivao" data-what="pilots"><i class="ndot" data-dot="ivao"></i> <span>IVAO traffic</span><b class="cnt" data-cnt="ivao:pilots"></b></label>
-        <label class="mrow"><input type="checkbox" data-net="ivao" data-what="atc"><i class="ndot atc"></i> <span>IVAO ATC</span><b class="cnt" data-cnt="ivao:atc"></b></label>
-        <div class="net-total" id="net-total"></div>
-        <div class="map-h">Friends</div>
-        <div style="display:flex;gap:4px"><input type="text" id="map-friend-add" class="wiz-input" style="flex:1;min-width:0;padding:4px 8px;font-size:12px" inputmode="numeric" placeholder="Flare ID or VATSIM/IVAO CID">
-          <button class="btn" id="map-friend-add-btn">Add</button></div>
-        <div id="map-friend-list" class="friend-list"></div>
-        <div class="map-h">Flight party</div>
-        <div id="party-box" class="map-sub"></div>
-        <div class="map-sub" id="net-status"></div>
-        <div class="map-h">Map style</div>
-        <select id="map-style" class="wiz-input" style="width:100%">
-          <option value="auto">Match the theme</option><option value="dark">Dark</option><option value="light">Light</option>
-          <option value="streets" class="mbx">Streets</option><option value="satellite" class="mbx">Satellite</option>
-          <option value="osm">OpenStreetMap</option></select>
-        <div class="map-sub" id="map-tiles-msg"></div>
-        <div class="map-h">Altitude</div>
-        <div class="alt-legend"><span></span><div><small>0</small><small>10k</small><small>20k</small><small>30k</small><small>40k ft</small></div></div>
+    <div class="map-right">          <!-- Layers, and under it ATC on your route -->
+      <div class="map-panel collapsed" id="map-panel">
+        <div class="flex" id="map-panel-head" style="cursor:pointer"><b class="grow" id="map-title">Layers</b><button class="hbtn" id="map-collapse">▾</button></div>
+        <div id="map-panel-body">
+          <div class="map-sub" id="map-sub">Waiting for the simulator…</div>
+          <button class="vis-toggle" id="vis-toggle" title="Private mode hides you from other Flare pilots"></button>
+          <label class="mrow"><input type="checkbox" id="ml-follow" checked> Follow my aircraft</label>
+          <label class="mrow"><input type="checkbox" id="ml-plan" checked> Flight plan route</label>
+          <label class="mrow"><input type="checkbox" id="ml-procs" checked> SIDs &amp; STARs <i class="ndot" style="background:#2dd4bf;margin-left:auto"></i><i class="ndot" style="background:#e879f9"></i></label>
+          <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
+          <label class="mrow"><input type="checkbox" id="ml-trails"> All traffic trails</label>
+          <label class="mrow"><input type="checkbox" id="ml-radar"> Weather radar</label>
+          <label class="mrow"><input type="checkbox" id="ml-routes"> My routes</label>
+          <label class="mrow"><input type="checkbox" id="ml-busy" checked> Busy airports</label>
+          <div class="map-h">Online networks</div>
+          <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"><i class="ndot" data-dot="flare"></i> <span>Flare pilots</span><b class="cnt" data-cnt="flare:pilots"></b></label>
+          <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="pilots"><i class="ndot" data-dot="vatsim"></i> <span>VATSIM traffic</span><b class="cnt" data-cnt="vatsim:pilots"></b></label>
+          <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="atc"><i class="ndot atc"></i> <span>VATSIM ATC</span><b class="cnt" data-cnt="vatsim:atc"></b></label>
+          <label class="mrow"><input type="checkbox" data-net="ivao" data-what="pilots"><i class="ndot" data-dot="ivao"></i> <span>IVAO traffic</span><b class="cnt" data-cnt="ivao:pilots"></b></label>
+          <label class="mrow"><input type="checkbox" data-net="ivao" data-what="atc"><i class="ndot atc"></i> <span>IVAO ATC</span><b class="cnt" data-cnt="ivao:atc"></b></label>
+          <div class="net-total" id="net-total"></div>
+          <div class="map-h">Friends</div>
+          <div style="display:flex;gap:4px"><input type="text" id="map-friend-add" class="wiz-input" style="flex:1;min-width:0;padding:4px 8px;font-size:12px" inputmode="numeric" placeholder="Flare ID or VATSIM/IVAO CID">
+            <button class="btn" id="map-friend-add-btn">Add</button></div>
+          <div id="map-friend-list" class="friend-list"></div>
+          <div class="map-h">Flight party</div>
+          <div id="party-box" class="map-sub"></div>
+          <div class="map-sub" id="net-status"></div>
+          <div class="map-h">Map style</div>
+          <select id="map-style" class="wiz-input" style="width:100%">
+            <option value="auto">Match the theme</option><option value="dark">Dark</option><option value="light">Light</option>
+            <option value="streets" class="mbx">Streets</option><option value="satellite" class="mbx">Satellite</option>
+            <option value="osm">OpenStreetMap</option></select>
+          <div class="map-sub" id="map-tiles-msg"></div>
+          <div class="map-h">Altitude</div>
+          <div class="alt-legend"><span></span><div><small>0</small><small>10k</small><small>20k</small><small>30k</small><small>40k ft</small></div></div>
+        </div>
       </div>
-    </div>
-    <div class="ratc collapsed" id="ratc" style="display:none">
-      <div class="ratc-head" id="ratc-head"><span>📡 <b>ATC on your route</b></span><span class="ratc-cnt" id="ratc-cnt"></span><span class="ratc-arrow">▴</span></div>
-      <div class="ratc-body">
-        <div class="ratc-nets"><button data-ratc="vatsim">VATSIM</button><button data-ratc="ivao">IVAO</button></div>
-        <div id="ratc-list"></div>
-        <div class="map-sub" id="ratc-msg"></div>
+      <div class="taxi-bar" id="taxi-bar" style="display:none">
+        <b>Taxi route</b>
+        <input type="text" id="taxi-input" class="wiz-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Click the taxiway letters, or type e.g. S D T A V hold W3">
+        <button class="btn" id="taxi-undo" title="Remove the last taxiway">↶</button><button class="btn" id="taxi-clear">Clear</button>
+        <div class="taxi-msg" id="taxi-msg"></div>
       </div>
-    </div>
-    <div class="taxi-bar" id="taxi-bar" style="display:none">
-      <b>Taxi route</b>
-      <input type="text" id="taxi-input" class="wiz-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Click the taxiway letters, or type e.g. S D T A V hold W3">
-      <button class="btn" id="taxi-undo" title="Remove the last taxiway">↶</button><button class="btn" id="taxi-clear">Clear</button>
-      <div class="taxi-msg" id="taxi-msg"></div>
+      <div class="ratc collapsed" id="ratc" style="display:none">
+        <div class="ratc-head" id="ratc-head"><span>📡 <b>ATC on your route</b></span><span class="ratc-cnt" id="ratc-cnt"></span><span class="ratc-arrow">▾</span></div>
+        <div class="ratc-body">
+          <div class="ratc-nets"><button data-ratc="vatsim">VATSIM</button><button data-ratc="ivao">IVAO</button></div>
+          <div id="ratc-list"></div>
+          <div class="map-sub" id="ratc-msg"></div>
+        </div>
+      </div>
     </div>
     <div class="map-play" id="map-play" style="display:none">
       <button class="btn primary" id="mp-play">▶</button>

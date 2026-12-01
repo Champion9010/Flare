@@ -246,7 +246,6 @@ function ratcShow() {
   const f = appInfo && appInfo.flight, box = $("ratc");
   const on = !!(f && f.origin && f.destination && !MAP.flight);
   box.style.display = on ? "" : "none";
-  $("map-view").classList.toggle("has-ratc", on);
   return on;
 }
 async function pollRouteAtc() {
