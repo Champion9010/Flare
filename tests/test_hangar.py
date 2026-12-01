@@ -211,8 +211,11 @@ def test_set_arrival_via(tmp_path):
     app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
     app.set_manual_flight({"origin": "EGLL", "destination": "EGKK"})
     f = app.set_procedures({"star": "tany1g", "via": "ils26l"})["flight"]
-    assert f["destination_via"] == "ILS26L"
+    assert f["destination_via"] == "ILS26L" and "destination_trans" not in f
     f = app.set_procedures({"destination_rwy": "26L"})["flight"]               # untouched when not sent
     assert f["destination_via"] == "ILS26L"
     assert app.set_procedures({"via": ""})["flight"]["destination_via"] == ""
     assert "VIA" in app.set_procedures({"via": "X"})["error"]
+    f = app.set_procedures({"destination_rwy": "27R", "star": "ales1h", "via": "big", "trans": "aleso"})["flight"]
+    assert (f["destination_rwy"], f["destination_via"], f["destination_trans"]) == ("27R", "BIG", "ALESO")
+    assert "TRANS" in app.set_procedures({"trans": "X"})["error"]

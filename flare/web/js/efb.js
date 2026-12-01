@@ -29,9 +29,14 @@ function procGuess(f, side) {             // a SID is usually the route's first 
   return /^[A-Z]{2,6}\d[A-Z]?$/.test(x || "") ? x : "";
 }
 function sideMissing(f, side) { const c = SIDES[side]; return !!(f && f[c.apt] && (!f[c.rwy] || !procOf(f, c.kind))); }
+const ARR_EXTRA = { via: ["VIA", "BIG"], trans: ["TRANS", "ALESO"] };   // approach transition; the STAR's transition
+function arrExtra(px, dr, key) {
+  const [label, eg] = ARR_EXTRA[key];
+  return `<label>${t(label)}<input class="wiz-input" id="${px}-arr-${key}" maxlength="7" style="width:90px" value="${esc(dr[key] || "")}" placeholder="${t("e.g.")} ${eg}" autocomplete="off"></label>`;
+}
 function procRow(f, px, side) {
   const c = SIDES[side], apt = f[c.apt], info = RWYS[apt], s = MAP.lastSample;
-  const dr = (FC.procDraft && FC.procDraft.px === px && FC.procDraft[side]) || { rwy: f[c.rwy] || "", proc: procOf(f, c.kind), via: f.destination_via || "" };
+  const dr = (FC.procDraft && FC.procDraft.px === px && FC.procDraft[side]) || { rwy: f[c.rwy] || "", proc: procOf(f, c.kind), via: f.destination_via || "", trans: f.destination_trans || "" };
   // into wind: the end whose heading is closest to the wind, when you're on the ground at this airport
   let best = null;
   if (info && s && s.on_ground && s.wind_kt >= 3 && info.runways.some((r) => Math.hypot(r.lat - s.lat, r.lon - s.lon) < 0.08)) {
@@ -43,17 +48,22 @@ function procRow(f, px, side) {
   const guess = procGuess(f, side);
   return `<div class="pe-row" data-side="${side}"><b class="pe-apt">${esc(apt)}</b>
     <label>${t(c.rlabel)}<select class="wiz-input" id="${px}-${side}-rwy"><option value="">${info ? (info.runways.length ? t("Choose…") : t("No runways found")) : t("Loading…")}</option>${opts}</select></label>
-    ${side === "arr" ? `<label>${t("VIA")}<input class="wiz-input" id="${px}-arr-via" maxlength="7" value="${esc(dr.via || "")}" placeholder="${t("e.g.")} ILS27L" autocomplete="off"></label>` : ""}
+    ${side === "arr" ? arrExtra(px, dr, "via") : ""}
     <label>${t(c.label)}<input class="wiz-input" id="${px}-${side}-proc" maxlength="8" list="${px}-${side}-l" value="${esc(dr.proc)}" placeholder="${guess || t("e.g.") + " " + c.eg}" autocomplete="off">
-      <datalist id="${px}-${side}-l">${guess ? `<option value="${esc(guess)}">` : ""}</datalist></label></div>`;
+      <datalist id="${px}-${side}-l">${guess ? `<option value="${esc(guess)}">` : ""}</datalist></label>
+    ${side === "arr" ? arrExtra(px, dr, "trans") : ""}</div>`;
 }
-function procCard(f, side) {   // the EFB's Departure / Arrival box: planned runway and procedure (and VIA on arrival)
+function procRows(f, side) {   // planned runway and procedure for one side (and VIA, TRANS on arrival)
   const c = SIDES[side], proc = procOf(f, c.kind), guess = proc ? "" : procGuess(f, side), dash = `<span class="sub">—</span>`;
   const rows = [["Runway", f[c.rwy] ? esc(f[c.rwy]) : dash]];
   if (side === "arr") rows.push(["VIA", f.destination_via ? esc(f.destination_via) : dash]);
   rows.push([c.label, proc ? esc(proc) : guess ? `${esc(guess)} <span class="sub">(${t("from route")})</span>` : dash]);
-  return `<div class="efb-card"><h3>${t(side === "dep" ? "Departure" : "Arrival")} · ${esc(f[c.apt] || "")}</h3>
-    <div class="efb-kv">${rows.map(([k, v]) => `<span>${t(k)}</span><b>${v}</b>`).join("")}</div>
+  if (side === "arr") rows.push(["TRANS", f.destination_trans ? esc(f.destination_trans) : dash]);
+  return `<div><div class="efb-sub">${t(side === "dep" ? "Departure" : "Arrival")} · ${esc(f[c.apt] || "")}</div>
+    <div class="efb-kv">${rows.map(([k, v]) => `<span>${t(k)}</span><b>${v}</b>`).join("")}</div></div>`;
+}
+function procCard(f) {        // the EFB's Departure & arrival box
+  return `<div class="efb-card"><h3>${t("Departure & arrival")}</h3><div class="efb-procs">${procRows(f, "dep")}${procRows(f, "arr")}</div>
     <div class="sub" style="margin-top:10px;font-size:12px">${t("Change these under Set up your flight below.")}</div></div>`;
 }
 function procEditor(f, px, sides) {
@@ -71,14 +81,15 @@ function wireProcEditor(f, px, sides, after) {
   }
   const draft = () => { FC.procDraft = { px };
     for (const sd of sides) FC.procDraft[sd] = { rwy: $(`${px}-${sd}-rwy`).value, proc: $(`${px}-${sd}-proc`).value.toUpperCase().trim(),
-      via: sd === "arr" ? $(`${px}-arr-via`).value.toUpperCase().trim() : "" }; };
-  for (const sd of sides) { $(`${px}-${sd}-rwy`).onchange = draft; $(`${px}-${sd}-proc`).oninput = draft; if (sd === "arr") $(`${px}-arr-via`).oninput = draft; }
+      ...Object.fromEntries(Object.keys(ARR_EXTRA).map((k) => [k, sd === "arr" ? $(`${px}-arr-${k}`).value.toUpperCase().trim() : ""])) }; };
+  for (const sd of sides) { $(`${px}-${sd}-rwy`).onchange = draft; $(`${px}-${sd}-proc`).oninput = draft;
+    if (sd === "arr") for (const k of Object.keys(ARR_EXTRA)) $(`${px}-arr-${k}`).oninput = draft; }
   if (px === "fc" && $("fc-pe-later")) $("fc-pe-later").onclick = () => {
     for (const sd of sides) FC.closed[sd] = f.id;
     FC.procEdit = false; FC.procDraft = null; after(); };
   $(`${px}-pe-go`).onclick = async () => {
     const body = {};
-    for (const sd of sides) { const c = SIDES[sd]; body[c.rwy] = $(`${px}-${sd}-rwy`).value; body[c.kind] = $(`${px}-${sd}-proc`).value; if (sd === "arr") body.via = $(`${px}-arr-via`).value; }
+    for (const sd of sides) { const c = SIDES[sd]; body[c.rwy] = $(`${px}-${sd}-rwy`).value; body[c.kind] = $(`${px}-${sd}-proc`).value; if (sd === "arr") for (const k of Object.keys(ARR_EXTRA)) body[k] = $(`${px}-arr-${k}`).value; }
     const r = await post("/api/flight/procedures", body);
     if (r.error) { const m = $(`${px}-pe-msg`); m.classList.add("err"); m.textContent = t(r.error); return; }
     FC.procDraft = null; FC.procEdit = false; renderApp(r); after();
@@ -178,7 +189,7 @@ async function renderEfb() {
       <div class="efb-card"><h3>${t("Weights")} (${esc(u)})</h3>${kv([["Passengers", f.pax !== null && f.pax !== undefined ? num0(f.pax) : null], ["Payload", num0(f.payload)],
         ["Zero fuel weight", num0(f.zfw)], ["Takeoff weight", num0(f.planned_tow)], ["Max takeoff weight", num0(f.max_tow)],
         ["Landing weight", num0(f.planned_ldw)], ["Max landing weight", num0(f.max_ldw)]])}</div>
-      ${procCard(f, "dep")}${procCard(f, "arr")}
+      ${procCard(f)}
       <div class="efb-card" style="grid-column:1/-1"><h3>${t("Weather")}</h3><div id="efb-wx">${ap.map(([k, icao, name]) =>
         `<div style="margin-top:8px"><b>${esc(icao)}</b> <span class="sub">${esc(name || "")} · ${t(k)}</span><span id="cat-${esc(icao)}"></span>
          <div class="metar" id="mt-${esc(icao)}">${esc((f.metar || {})[k] || "…")}</div></div>`).join("")}</div>
