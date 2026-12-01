@@ -605,7 +605,8 @@ body.view-map { overflow: hidden; }
 .sector-label::before { display: none !important; }
 .atc-icon { display: flex; gap: 1px; }
 .atc-icon i { font-style: normal; font-size: 9px; font-weight: 800; color: #fff; width: 12px; height: 12px; display: grid; place-items: center; border-radius: 2px; }
-.leaflet-container { font: inherit; background: var(--panel2); }
+/* every map keeps Leaflet's own layers (z-index up to 1000) inside itself, so windows like Settings stay on top */
+.leaflet-container { font: inherit; background: var(--panel2); isolation: isolate; z-index: 0; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-tooltip { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
 .leaflet-popup-content { margin: 10px 12px; font-size: 13px; line-height: 1.4; }
 .leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 80%, transparent) !important; color: var(--muted) !important; }
