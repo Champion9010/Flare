@@ -90,3 +90,21 @@ def test_ground_uses_the_cached_airport_layout(tmp_path):
     (tmp_path / "ground" / f"12_{x}_{y}.json").write_text(json.dumps(LAYOUT), encoding="utf-8")
     r = g.taxi_route("B C1 A hold W3", 0.002, 0.015, start=STAND)
     assert r["path"][0] == STAND and r["path"][-1][1] == 0.0      # neighbouring tiles offline: still routes
+
+
+# holding points: H1 on W3 (part of the taxiway, 100 m north of the runway), and N9 on A
+HOLDS = {**LAYOUT, "taxiways": [t if t[0] != "W3" else ["W3", [[0.002, 0.0], [0.0009, 0.0], [0.0, 0.0]]] for t in LAYOUT["taxiways"]],
+         "holds": [["H1", 0.0009, 0.0], ["N9", 0.002, 0.005]]}
+
+
+def test_stops_at_the_real_holding_point_before_the_runway():
+    r = find_route([HOLDS], "B C1 A W3", start=STAND)
+    assert r["path"][-1] == [0.0009, 0.0] and r["hold"] == "H1"
+    r = find_route([HOLDS], "B C1 A W3 hold short 09", start=STAND)
+    assert r["path"][-1] == [0.0009, 0.0] and r["hold"] == "H1 · 09"
+
+
+def test_hold_at_a_named_holding_point():
+    r = find_route([HOLDS], "B C1 A hold N9", start=STAND)
+    assert r["route"] == ["B", "C1", "A"] and r["hold"] == "N9" and r["path"][-1] == [0.002, 0.005]
+    assert "error" in find_route([HOLDS], "B hold N9", start=STAND)        # N9 isn't on B

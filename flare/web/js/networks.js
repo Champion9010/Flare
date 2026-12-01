@@ -117,6 +117,8 @@ function tileXY(lat, lon, z) {
   const n = 2 ** z, r = lat * Math.PI / 180;
   return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)];
 }
+// taxiways and holding points are thin: let a click a few pixels off still count
+function groundHits() { return MAP.groundHits || (MAP.groundHits = L.canvas({ tolerance: 6 })); }
 async function drawGround() {
   if (!MAP.map) return;
   const z = MAP.map.getZoom();
@@ -130,7 +132,7 @@ async function drawGround() {
     try { MAP.groundTiles[k] = await (await fetch(`/api/ground/${k}`)).json(); } catch (e) { MAP.groundTiles[k] = { error: "offline" }; }
     if (MAP.groundTiles[k].error) setTimeout(() => { delete MAP.groundTiles[k]; }, 120000);
   }));
-  const shown = keys.join(",") + "|" + (z >= 16) + "|" + isDark() + "|" + TAXI.refs.join(" ");
+  const shown = keys.join(",") + "|" + (z >= 16) + "|" + isDark() + "|" + TAXI.refs.join(" ") + "|" + TAXI.hold;
   if (MAP.groundShown === shown) return;
   MAP.groundShown = shown;
   MAP.ground.clearLayers();
@@ -144,7 +146,7 @@ async function drawGround() {
     for (const g of d.terminals || []) L.polygon(g, { color: c.term, weight: 1, fillColor: c.term, fillOpacity: .8, interactive: false }).addTo(MAP.ground);
     for (const [ref, g] of d.runways || []) L.polyline(g, { color: c.rwy, weight: Math.min(26, 2 ** (z - 13) * 1.4), opacity: .9, interactive: false }).addTo(MAP.ground);
     for (const [ref, g] of d.taxiways || []) {
-      const line = L.polyline(g, { color: c.twy, weight: z >= 16 ? 2.5 : 1.5, opacity: .9 }).addTo(MAP.ground);
+      const line = L.polyline(g, { color: c.twy, weight: z >= 16 ? 2.5 : 1.5, opacity: .9, renderer: groundHits() }).addTo(MAP.ground);
       if (ref) {   // click a taxiway (or its letter) to add it to your taxi route
         const on = TAXI.refs.includes(taxiRef(ref));
         line.bindTooltip(`${esc(ref)} · ${t("click to add to your taxi route")}`, { sticky: true, className: "gnd-label" });
@@ -161,6 +163,16 @@ async function drawGround() {
       const m = L.circleMarker([la, lo], { radius: z >= 17 ? 4 : 2.5, color: c.stand, weight: 1, fillColor: c.stand, fillOpacity: .9 }).addTo(MAP.ground);
       if (ref) m.bindTooltip(esc(ref), labels ? { permanent: true, direction: "right", offset: [4, 0], className: "gnd-label stand" } : { className: "gnd-label" });
     }
+    for (const [ref, la, lo] of d.holds || []) {   // runway holding points: click one to hold there
+      if (z < 15) break;
+      const on = ref && TAXI.hold === taxiRef(ref);
+      const m = L.circleMarker([la, lo], { radius: z >= 17 ? 5 : 3.5, color: "#fff", weight: 1.5, fillColor: on ? "#38bdf8" : "#ef4444", fillOpacity: 1,
+        renderer: groundHits() }).addTo(MAP.ground);
+      const tip = ref ? `${t("Holding point")} ${esc(ref)}` : t("Holding point");
+      m.bindTooltip(labels && ref ? esc(ref) : `${tip} · ${t("click to hold here")}`, labels && ref
+        ? { permanent: true, direction: "top", offset: [0, -4], className: "gnd-label holdpt" + (on ? " on" : "") } : { className: "gnd-label" });
+      if (ref) m.on("click", (e) => { L.DomEvent.stop(e); taxiHold(ref); });
+    }
     for (const [ref, la, lo] of d.gates || []) {
       const m = L.circleMarker([la, lo], { radius: 3, color: c.gate, weight: 1.5, fillOpacity: 0 }).addTo(MAP.ground);
       if (ref) m.bindTooltip(`${t("Gate")} ${esc(ref)}`, labels ? { permanent: true, direction: "left", offset: [-4, 0], className: "gnd-label" } : { className: "gnd-label" });
@@ -169,7 +181,7 @@ async function drawGround() {
   taxiBar();
 }
 // ---- taxi route: click the taxiway letters ATC gives you (or type them) and Flare draws the way along them
-const TAXI = { text: "", refs: [], seq: 0 };
+const TAXI = { text: "", refs: [], hold: "", seq: 0 };
 function taxiRef(r) { return String(r || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
 function taxiBar() {
   const bar = $("taxi-bar");
@@ -185,17 +197,26 @@ function taxiAdd(ref) {
   $("taxi-input").value = TAXI.text;
   taxiRoute();
 }
+function taxiHold(ref) {                   // "… hold A10": replaces any hold already in the route
+  const r = taxiRef(ref);
+  const words = TAXI.text.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  const cut = words.findIndex((w) => ["HOLD", "HOLDING", "HS", "SHORT"].includes(w));
+  TAXI.text = [...(cut >= 0 ? words.slice(0, cut) : words), "HOLD", r].join(" ");
+  $("taxi-input").value = TAXI.text;
+  taxiRoute();
+}
 async function taxiRoute() {
   const seq = ++TAXI.seq, text = TAXI.text.trim();
   MAP.taxi.clearLayers();
   $("taxi-msg").textContent = "";
-  if (!text) { TAXI.refs = []; MAP.groundShown = null; drawGround(); taxiBar(); return; }
+  if (!text) { TAXI.refs = []; TAXI.hold = ""; MAP.groundShown = null; drawGround(); taxiBar(); return; }
   const c = MAP.map.getCenter();
   let d;
   try { d = await (await fetch(`/api/ground/taxi?lat=${c.lat}&lon=${c.lng}&route=${encodeURIComponent(text)}`)).json(); }
   catch (e) { d = { error: "Flare isn't responding." }; }
   if (seq !== TAXI.seq) return;                                            // typed again meanwhile
   TAXI.refs = d.route || [];
+  TAXI.hold = (/\bHOLD(?:ING)?\s+(?:SHORT\s+|AT\s+|POINT\s+)*([A-Z0-9]+)/.exec(text.toUpperCase()) || [])[1] || "";
   MAP.groundShown = null; drawGround();                                    // light up the letters in the route
   if (d.error) { $("taxi-msg").textContent = t(d.error); return; }
   L.polyline(d.path, { pane: "taxi", color: "#000", weight: 9, opacity: .35, interactive: false }).addTo(MAP.taxi);
@@ -206,7 +227,8 @@ async function taxiRoute() {
   $("taxi-msg").textContent = `${d.route.join(" › ")} · ${Math.round(d.length_m).toLocaleString()} m`;
 }
 function wireTaxiBar() {
-  MAP.map.createPane("taxi").style.zIndex = 450;                          // above the airport layout
+  const pane = MAP.map.createPane("taxi");                                 // above the airport layout,
+  pane.style.zIndex = 450; pane.style.pointerEvents = "none";              // letting clicks through to it
   MAP.taxi = L.layerGroup().addTo(MAP.map);
   let tm;
   $("taxi-input").oninput = () => { TAXI.text = $("taxi-input").value.toUpperCase(); clearTimeout(tm); tm = setTimeout(taxiRoute, 400); };

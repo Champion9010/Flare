@@ -570,6 +570,8 @@ body.view-map { overflow: hidden; }
 .taxi-msg { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .taxi-msg:empty { display: none; }
 .leaflet-tooltip.gnd-label.twy.on { background: #38bdf8; color: #00121c; outline: 2px solid #fff; }
+.leaflet-tooltip.gnd-label.holdpt { background: #ef4444; color: #fff; font-size: 9px; padding: 0 3px; }
+.leaflet-tooltip.gnd-label.holdpt.on { background: #38bdf8; color: #00121c; }
 .leaflet-tooltip.gnd-label.hold { background: #ef4444; color: #fff; font-size: 11px; padding: 1px 5px; }
 .map-play { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 500; display: flex; gap: 10px; align-items: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; width: min(900px, calc(100% - 32px));
