@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.3] - 2026-12-01
+## [1.3.1] - 2026-12-01
 
 ### Added
 - **Departure & arrival box on the EFB.** Next to Fuel and Weights, the EFB now shows your departure (planned runway and SID) and arrival (planned runway, VIA, STAR and TRANS) side by side in one box (the Flight box's Runways line moved into it). When your plan has no SID or STAR, Flare shows the one at the start or end of your route, marked "from route".
