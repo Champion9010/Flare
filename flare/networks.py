@@ -297,8 +297,11 @@ def normalise_events(data: dict) -> list:
 
 # --------------------------------------------------------------------------- service
 class Networks:
-    def __init__(self, home: Path, fetch: Callable[[str], bytes] = _get):
+    def __init__(self, home: Path, fetch: Callable[[str], bytes] = _get, runways: Callable = lambda: None):
         self.dir = Path(home) / "networks"
+        self.runways = runways                            # the runway database, for drawing tower areas
+        self._zones: dict[str, Optional[list]] = {}
+        self._ends_by_apt: tuple = (None, {})
         self.fetch = fetch
         self._cache: dict[str, tuple[float, dict]] = {}
         self._spy: Optional[VatSpy] = None
@@ -359,6 +362,13 @@ class Networks:
                 g = spy.geometry(a["fir"])
                 if g:
                     out["sectors"][a["fir"]] = g
+        out["zones"] = {}                                 # tower areas, drawn from each airport's runways
+        for a in out["atc"]:
+            if a.get("kind") == "TWR":
+                icao = (a.get("callsign") or "").upper().split("_")[0]
+                z = self.tower_zone(icao)
+                if z:
+                    out["zones"][icao] = z
         out["busy"] = busy_airports(out.get("pilots") or [], spy)
         out["fetched"] = now
         self._cache[network] = (now, out)
@@ -377,6 +387,22 @@ class Networks:
             return
         for cs, pts in (d.get("trails") or {}).items():
             self.trails.seed(f"{network}:{cs}", pts)
+
+    def tower_zone(self, icao: str) -> Optional[list]:
+        from .towerzone import tower_zone
+        db = self.runways()
+        if db is None:
+            return None
+        if self._ends_by_apt[0] is not db:                # index the runway ends by airport once per database
+            idx: dict[str, list] = {}
+            for e in getattr(db, "ends", []) or []:
+                idx.setdefault(e.airport, []).append(e)
+            self._ends_by_apt = (db, idx)
+            self._zones = {}
+        if icao not in self._zones:
+            ends = self._ends_by_apt[1].get(icao) or (self._ends_by_apt[1].get("K" + icao) if len(icao) == 3 else None)
+            self._zones[icao] = tower_zone(ends) if ends else None
+        return self._zones[icao]
 
     def route_atc(self, network: str, points: list, origin: str, dest: str, pos=None, on_ground: bool = False) -> dict:
         """Online ATC along a planned route, in order, marked for where you are now (see routeatc.py)."""
