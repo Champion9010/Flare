@@ -328,7 +328,7 @@ const NET_COLORS = { flare: "#ff7a00", vatsim: null, ivao: "#38bdf8" };
 const FRIEND_COLOR = "#22c55e";
 const NET_NAMES = { flare: "Flare", vatsim: "VATSIM", ivao: "IVAO" };
 const SIM_NAMES = { msfs: "MSFS", xplane: "X-Plane" };
-const ATC_LETTER = { DEL: "D", GND: "G", TWR: "T", APP: "P", ATIS: "A" };     // airport badges (A is ATIS, as on VATSIM Radar)
+const ATC_LETTER = { DEL: "D", GND: "G", TWR: "T", ATIS: "A" };     // airport badges (A is ATIS, as on VATSIM Radar); approach and centre have none
 const ATC_COLORS = { DEL: "#71717a", GND: "#16a34a", TWR: "#dc2626", APP: "#d97706", ATIS: "#52525b" };
 function netColor(net) { return NET_COLORS[net] || (isDark() ? "#e4e4e7" : "#3f3f46"); }
 function paintNetDots() { document.querySelectorAll("[data-dot]").forEach((d) => d.style.background = netColor(d.dataset.dot)); }
@@ -579,9 +579,12 @@ async function pollNetworks() {
       const byAirport = {};
       for (const a of d.atc) if (a.lat !== null && (!a.fir || a.kind === "APP")) (byAirport[a.callsign.split("_")[0]] = byAirport[a.callsign.split("_")[0]] || []).push(a);
       for (const list of Object.values(byAirport)) {
-        const kinds = [...new Set(list.map((a) => a.kind))].sort((x, y) => ["DEL", "GND", "TWR", "APP", "ATIS"].indexOf(x) - ["DEL", "GND", "TWR", "APP", "ATIS"].indexOf(y));
+        // letters for the airport's own positions only: approach (like centre) shows as its area, and in the details
+        const kinds = [...new Set(list.map((a) => a.kind))].filter((k) => ATC_LETTER[k])
+          .sort((x, y) => ["DEL", "GND", "TWR", "ATIS"].indexOf(x) - ["DEL", "GND", "TWR", "ATIS"].indexOf(y));
+        if (!kinds.length) continue;
         L.marker([list[0].lat, list[0].lon], { icon: L.divIcon({ className: "", iconSize: [kinds.length * 13, 12],
-          html: `<div class="atc-icon">${kinds.map((k) => `<i style="background:${ATC_COLORS[k] || "#71717a"}">${ATC_LETTER[k] || k[0]}</i>`).join("")}</div>` }) })
+          html: `<div class="atc-icon">${kinds.map((k) => `<i style="background:${ATC_COLORS[k] || "#71717a"}">${ATC_LETTER[k]}</i>`).join("")}</div>` }) })
           .bindTooltip(list.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}`).join("<br>"))
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); selectAtc(net + "|@" + list[0].callsign.split("_")[0], null, null, list, net); })
           .addTo(g.atc);
