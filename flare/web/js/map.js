@@ -140,30 +140,23 @@ async function openMap() {
     MAP.traffic = new (trafficLayerClass())().addTo(MAP.map);
     MAP.selTrail = L.layerGroup().addTo(MAP.map);
     MAP.hoverTrail = L.layerGroup().addTo(MAP.map);
-    $("ml-radar").checked = localStorage.getItem("flare.radar") === "1";
-    $("ml-radar").onchange = () => { try { localStorage.setItem("flare.radar", $("ml-radar").checked ? "1" : "0"); } catch (e) {} radarLayer(); };
+    $("ml-radar").onchange = () => { saveMapOptions(); radarLayer(); };
     radarLayer();
     MAP.routes = L.layerGroup().addTo(MAP.map);
     MAP.busy = L.layerGroup().addTo(MAP.map);
     for (const id of ["ml-routes", "ml-busy"]) {
-      const key = "flare." + id;
-      try { const v = localStorage.getItem(key); if (v !== null) $(id).checked = v === "1"; } catch (e) {}
-      $(id).onchange = () => { try { localStorage.setItem(key, $(id).checked ? "1" : "0"); } catch (e) {}
-        id === "ml-routes" ? drawMyRoutes() : pollNetworks(); };
+      $(id).onchange = () => { saveMapOptions(); id === "ml-routes" ? drawMyRoutes() : pollNetworks(); };
     }
     drawMyRoutes();
-    $("ml-trails").checked = localStorage.getItem("flare.trails") === "1";      // off: only the aircraft you click
-    MAP.traffic.trails = $("ml-trails").checked;
-    $("ml-trails").onchange = () => { try { localStorage.setItem("flare.trails", $("ml-trails").checked ? "1" : "0"); } catch (e) {}
-      MAP.traffic.trails = $("ml-trails").checked; MAP.traffic._redraw(); };
+    MAP.traffic.trails = $("ml-trails").checked;                                // off: only the aircraft you click
+    $("ml-trails").onchange = () => { saveMapOptions(); MAP.traffic.trails = $("ml-trails").checked; MAP.traffic._redraw(); };
     MAP.map.on("resize", fitMinZoom);
     MAP.map.on("click", (e) => { if (!MAP.traffic.find(e.containerPoint)) clearAtcSel();
       if (MAP.planPinned) { MAP.planPinned = false; syncPlan(); } });
     MAP.ground = L.layerGroup().addTo(MAP.map);
     MAP.groundTiles = {};
     MAP.map.on("moveend", drawGround);
-    $("ml-ground").checked = localStorage.getItem("flare.ground") !== "0";
-    $("ml-ground").onchange = () => { try { localStorage.setItem("flare.ground", $("ml-ground").checked ? "1" : "0"); } catch (e) {} drawGround(); };
+    $("ml-ground").onchange = () => { saveMapOptions(); drawGround(); };
     L.control.zoom({ position: "bottomright" }).addTo(MAP.map);
     mapTiles();
     MAP.trail = L.layerGroup().addTo(MAP.map);
@@ -174,9 +167,7 @@ async function openMap() {
     $("map-panel-head").onclick = () => { $("map-panel").classList.toggle("collapsed");
       $("map-collapse").textContent = $("map-panel").classList.contains("collapsed") ? "▾" : "▴"; };
     $("map-style").onchange = async () => { renderApp(await post("/api/settings", { map_style: $("map-style").value })); mapTiles(); };
-    $("ml-plan").onchange = () => MAP.flight ? showFlightOnMap(MAP.flight) : drawPlan(MAP.livePlan, MAP.liveProcs);
-    $("ml-procs").checked = lsGet("flare.procs") !== "0";
-    $("ml-procs").onchange = () => { lsSet("flare.procs", $("ml-procs").checked ? "1" : "0");
+    for (const id of ["ml-plan", "ml-procs"]) $(id).onchange = () => { saveMapOptions();
       MAP.flight ? showFlightOnMap(MAP.flight) : drawPlan(MAP.livePlan, MAP.liveProcs); };
     document.querySelectorAll("[data-net]").forEach((cb) => cb.onchange = () => { saveLayers(); pollNetworks(true); });
     $("mp-live").onclick = () => { MAP.flight = null; stopPlayback(); liveMode(); };
@@ -192,9 +183,28 @@ function saveLayers() {
   const on = [...document.querySelectorAll("[data-net]")].filter((c) => c.checked).map((c) => c.dataset.net + ":" + c.dataset.what);
   post("/api/settings", { map_layers: on.join(",") });
 }
+// the Layers boxes, kept in Flare's settings so they come back after a restart ("Follow my aircraft" always starts on)
+const MAP_OPTS = ["ml-plan", "ml-procs", "ml-ground", "ml-trails", "ml-radar", "ml-routes", "ml-busy"];
+const MAP_OPTS_OLD = { "ml-procs": "flare.procs", "ml-ground": "flare.ground", "ml-trails": "flare.trails", "ml-radar": "flare.radar",
+  "ml-routes": "flare.ml-routes", "ml-busy": "flare.ml-busy" };        // where older versions kept them (browser storage)
+function saveMapOptions() {
+  post("/api/settings", { map_options: MAP_OPTS.map((id) => `${id.slice(3)}:${$(id).checked ? 1 : 0}`).join(",") });
+}
 function restoreLayers() {
-  const on = (((appInfo && appInfo.settings) || {}).map_layers || "").split(",");
+  // Flare opens on the map before its settings have loaded: wait for them (renderApp calls this again), or
+  // every box would come back at its default
+  if (!appInfo || !MAP.map) return;
+  const st = appInfo.settings || {}, on = (st.map_layers || "").split(",");
   document.querySelectorAll("[data-net]").forEach((c) => c.checked = on.includes(c.dataset.net + ":" + c.dataset.what));
+  const saved = Object.fromEntries((st.map_options || "").split(",").filter(Boolean).map((x) => x.split(":")));
+  for (const id of MAP_OPTS) {
+    const v = id.slice(3) in saved ? saved[id.slice(3)] : lsGet(MAP_OPTS_OLD[id]);
+    if (v === "1" || v === "0") $(id).checked = v === "1";
+  }
+  MAP.layersRestored = true;
+  MAP.traffic.trails = $("ml-trails").checked; MAP.traffic._redraw();
+  radarLayer(); drawMyRoutes(); drawGround(); pollNetworks(true);
+  MAP.flight ? showFlightOnMap(MAP.flight) : drawPlan(MAP.livePlan, MAP.liveProcs);
 }
 // ---- live
 function liveMode() {
@@ -438,7 +448,8 @@ function renderFlightCard(force) {
     ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
       <div class="ap" style="text-align:right">${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
-    ${f && f.origin ? `<div class="fc-procs">${f.origin_rwy ? `<span class="rwy" title="${t("Departure runway")}">RWY ${esc(f.origin_rwy)}</span>` : ""}${procs.map((p) => `<span class="${p.kind}" title="${p.kind === "sid" ? t("Departure procedure (SID)") : t("Arrival procedure (STAR)")}">${p.kind.toUpperCase()} ${esc(p.name)}</span>`).join("")}${f.destination_rwy ? `<span class="rwy" title="${t("Arrival runway")}">RWY ${esc(f.destination_rwy)}</span>` : ""}
+    ${f && f.origin ? `<div class="fc-procs">${f.origin_rwy ? `<span class="rwy" title="${t("Departure runway")}">RWY ${esc(f.origin_rwy)}</span>` : ""}${procs.map((p) => p.kind === "sid" ? `<span class="sid" title="${t("Departure procedure (SID)")}">SID ${esc(p.name)}</span>`
+      : `${f.destination_trans ? `<span class="star alt" title="${t("STAR transition")}">TRANS ${esc(f.destination_trans)}</span>` : ""}<span class="star" title="${t("Arrival procedure (STAR)")}">STAR ${esc(p.name)}</span>`).join("")}${f.destination_trans && !procs.some((p) => p.kind === "star") ? `<span class="star alt" title="${t("STAR transition")}">TRANS ${esc(f.destination_trans)}</span>` : ""}${f.destination_via ? `<span class="star alt" title="${t("Approach transition (VIA)")}">VIA ${esc(f.destination_via)}</span>` : ""}${f.destination_rwy ? `<span class="rwy" title="${t("Arrival runway")}">RWY ${esc(f.destination_rwy)}</span>` : ""}
       ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}
     ${peSides.length ? procEditor(f, "fc", peSides) : ""}
     <div class="fc-stats">

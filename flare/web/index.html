@@ -109,6 +109,10 @@
         <label class="mrow"><input type="checkbox" data-net="ivao" data-what="pilots"><i class="ndot" data-dot="ivao"></i> <span>IVAO traffic</span><b class="cnt" data-cnt="ivao:pilots"></b></label>
         <label class="mrow"><input type="checkbox" data-net="ivao" data-what="atc"><i class="ndot atc"></i> <span>IVAO ATC</span><b class="cnt" data-cnt="ivao:atc"></b></label>
         <div class="net-total" id="net-total"></div>
+        <div class="map-h">Friends</div>
+        <div style="display:flex;gap:4px"><input type="text" id="map-friend-add" class="wiz-input" style="flex:1;min-width:0;padding:4px 8px;font-size:12px" inputmode="numeric" placeholder="Flare ID or VATSIM/IVAO CID">
+          <button class="btn" id="map-friend-add-btn">Add</button></div>
+        <div id="map-friend-list" class="friend-list"></div>
         <div class="map-h">Flight party</div>
         <div id="party-box" class="map-sub"></div>
         <div class="map-sub" id="net-status"></div>
