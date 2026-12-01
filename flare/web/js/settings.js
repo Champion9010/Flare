@@ -253,8 +253,8 @@ function showView(v) {
   else { selectedId = null; renderLog(); renderHome(); }
   window.scrollTo(0, 0);
 }
-async function openLanding(id) {
-  selectedId = id; selectedDep = null; renderLog();
+async function openLanding(id, back) {
+  selectedId = id; selectedDep = null; reportBack = back || null; renderLog();
   const r = await (await fetch(`/api/landings/${id}`)).json();
   showView("report"); renderReport(r);
 }

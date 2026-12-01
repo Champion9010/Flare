@@ -1,18 +1,19 @@
 // Flare — flight and departure reports, the logbook's route map. Classic script: shares globals with the other files in js/.
 // ------------------------------------------------------------------ flights: report & charts
 async function openFlight(id) {
-  selectedFlight = id; selectedId = null; selectedDep = null; renderLog();
+  selectedFlight = id; selectedId = null; selectedDep = null; reportBack = null; renderLog();
   const r = await (await fetch(`/api/flights/${id}`)).json();
   showView("report"); renderReport(r);
 }
 function renderFlight(r) {
   current = r;
-  const t = r.times, d = r.distance, fu = r.fuel, sc = r.score, f = r.flight;
+  const tm = r.times, d = r.distance, fu = r.fuel, sc = r.score, f = r.flight;
   const circ = 2 * Math.PI * 40, off = circ * (1 - sc.total / 100);
   $("r-title").textContent = `Flight #${r.id ?? ""} · ${r.created_at.replace("T", " ")}`;
   $("btn-share").style.display = "none"; $("btn-replay").style.display = "none";
   $("btn-flightmap").style.display = "";
-  const seg = (label, min, color) => min ? `<div style="flex:${Math.max(min, 0.5)};background:${color};padding:4px 6px;color:#fff;font-size:11px;white-space:nowrap;overflow:hidden">${label} ${hm(min)}</div>` : "";
+  // each part at least as wide as its label, so a 1-minute taxi still reads "Taxi 1m"
+  const seg = (label, min, color) => min ? `<div style="flex:${Math.max(min, 0.5)} 1 0;min-width:max-content;background:${color};padding:4px 6px;color:#fff;font-size:11px;white-space:nowrap">${label} ${hm(min)}</div>` : "";
   const plan = f ? `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> planned ${esc(f.origin)} → ${esc(f.destination)}
       ${f.route_matches ? `<b style="color:var(--good)">✓ flown as planned</b>` : `<b style="color:var(--warn)">✗ route differs</b>`}
       ${f.actual_burn ? `<div style="margin-top:4px">Trip burn ${f.actual_burn.toLocaleString()} ${esc(f.units)}${f.burn_vs_plan !== undefined ? ` (${f.burn_vs_plan >= 0 ? "+" : ""}${f.burn_vs_plan.toLocaleString()} vs plan)` : ""}` +
@@ -29,11 +30,11 @@ function renderFlight(r) {
         stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
       <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div></div>
   ${plan}
-  <div style="display:flex;border-radius:8px;overflow:hidden;margin-top:14px">${seg("Taxi", t.taxi_out_min, "#52525b")}${seg("Air", t.air_min, css("--accent"))}${seg("Taxi", t.taxi_in_min, "#52525b")}</div>
+  <div style="display:flex;border-radius:8px;overflow:hidden;margin-top:14px">${seg("Taxi", tm.taxi_out_min, "#52525b")}${seg("Air", tm.air_min, css("--accent"))}${seg("Taxi", tm.taxi_in_min, "#52525b")}</div>
   <div class="grid">
-    <div><small>Block time</small><b>${hm(t.block_min)}</b></div>
-    <div><small>Air time</small><b>${hm(t.air_min)}</b></div>
-    <div><small>Taxi out / in</small><b>${t.taxi_out_min === null ? "—" : fmt(t.taxi_out_min, 0) + "m"} / ${t.taxi_in_min === null ? "—" : fmt(t.taxi_in_min, 0) + "m"}</b></div>
+    <div><small>Block time</small><b>${hm(tm.block_min)}</b></div>
+    <div><small>Air time</small><b>${hm(tm.air_min)}</b></div>
+    <div><small>Taxi out / in</small><b>${tm.taxi_out_min === null ? "—" : fmt(tm.taxi_out_min, 0) + "m"} / ${tm.taxi_in_min === null ? "—" : fmt(tm.taxi_in_min, 0) + "m"}</b></div>
     <div><small>Distance flown</small><b>${fmt(d.flown_nm)} nm</b></div>
     <div><small>Great circle</small><b>${fmt(d.great_circle_nm)} nm</b></div>
     <div><small>Cruise altitude</small><b>${r.max_alt_ft >= 18000 ? "FL" + Math.round(r.max_alt_ft / 100) : fmt(r.max_alt_ft) + " ft"}</b></div>
@@ -52,8 +53,9 @@ function renderFlight(r) {
     ${r.stand_out && r.stand_in ? " · " : ""}${r.stand_in ? `${t("arrived at stand")} <b>${esc(r.stand_in)}</b>` : ""}</div></div>` : ""}
   ${r.notes ? `<div class="section"><h3>${t("Notes")}</h3><div style="white-space:pre-wrap">${esc(r.notes)}</div></div>` : ""}`;
   $("r-body").innerHTML = h;
-  $("r-body").querySelectorAll("[data-fdep]").forEach((el) => el.onclick = () => openDeparture(+el.dataset.fdep));
-  $("r-body").querySelectorAll("[data-fland]").forEach((el) => el.onclick = () => openLanding(+el.dataset.fland));
+  const back = { flight: r.id, label: `${t("Flight")} #${r.id ?? ""}` };       // the departure/landing report gets a way back here
+  $("r-body").querySelectorAll("[data-fdep]").forEach((el) => el.onclick = () => openDeparture(+el.dataset.fdep, back));
+  $("r-body").querySelectorAll("[data-fland]").forEach((el) => el.onclick = () => openLanding(+el.dataset.fland, back));
   drawCharts();
 }
 function drawFlightCharts(r) {
@@ -98,7 +100,7 @@ function baseTiles(h) {
   h.tilesKey = tkey;
 }
 
-// ---- the logbook's map: every listed flight's route faintly; hover a row to light its route up, click a route to open it
+// ---- the logbook's map: every listed flight's route in altitude colours; hover a row to light its route up, click a route to open it
 const LOGM = { map: null, tiles: null, all: null, hi: null, routes: [], at: 0, fitted: false, hover: null };
 async function drawLogMap() {
   const box = $("log-map");
@@ -119,9 +121,11 @@ async function drawLogMap() {
     LOGM.newest = n; LOGM.fitted = false;
   }
   LOGM.all.clearLayers();
-  const faint = isDark() ? "#9b9ba3" : "#6b6b74";
   for (const r of LOGM.routes) {
-    L.polyline(r.pts.map((p) => [p[0], p[1]]), { color: faint, weight: 2, opacity: .45 })
+    // every route in altitude colours; an invisible wider line on top makes it easy to hover and click
+    const g = L.layerGroup().addTo(LOGM.all);
+    drawTrail(g, r.pts.map((p) => [0, p[0], p[1], p[2]]), 3, { weight: 2.5, opacity: .7, interactive: false });
+    L.polyline(r.pts.map((p) => [p[0], p[1]]), { color: "#000", weight: 12, opacity: 0 })
       .bindTooltip(`${esc(r.origin || "—")} → ${esc(r.destination || "—")} · ${new Date(r.created_at).toLocaleDateString()}`, { sticky: true })
       .on("mouseover", () => lightLogRoute(r.id)).on("mouseout", () => lightLogRoute(null))
       .on("click", () => openFlight(r.id)).addTo(LOGM.all);
@@ -182,8 +186,8 @@ async function drawRouteMap(r, tr) {
 }
 
 // ------------------------------------------------------------------ departures: report & charts
-async function openDeparture(id) {
-  selectedDep = id; selectedId = null; renderLog();
+async function openDeparture(id, back) {
+  selectedDep = id; selectedId = null; reportBack = back || null; renderLog();
   const r = await (await fetch(`/api/departures/${id}`)).json();
   showView("report"); renderReport(r);
 }
