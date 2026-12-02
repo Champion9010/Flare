@@ -15,10 +15,11 @@ function flightLine(r) {
       : ` · planned ${esc(f.destination_rwy)}, used ${esc(r.runway.ident)} ${ok(false)}`);
   else if (f.at_alternate) check = `${ok(false)} Diverted to alternate ${esc(f.alternate)}`;
   else if (f.landed_at) check = `${ok(false)} Landed at ${esc(f.landed_at)} (planned ${esc(f.destination)})`;
-  const ldw = f.actual_weight ? ` · LDW ${f.actual_weight.toLocaleString()} ${esc(f.units)}` +
-      (f.weight_vs_plan !== undefined ? ` (${f.weight_vs_plan >= 0 ? "+" : ""}${f.weight_vs_plan.toLocaleString()} vs plan)` : "") +
+  const pu = planUnit(f.units);
+  const ldw = f.actual_weight ? ` · LDW ${fmtW(f.actual_weight, pu)}` +
+      (f.weight_vs_plan !== undefined ? ` (${fmtW(f.weight_vs_plan, pu, true)} vs plan)` : "") +
       (f.overweight ? ` <b style="color:var(--bad)">overweight landing</b>` : "")
-    : f.planned_ldw ? ` · planned LDW ${Math.round(f.planned_ldw).toLocaleString()} ${esc(f.units)}` +
+    : f.planned_ldw ? ` · planned LDW ${fmtW(f.planned_ldw, pu)}` +
     (f.max_ldw && f.planned_ldw > f.max_ldw ? ` <b style="color:var(--bad)">over max</b>` : "") : "";
   return `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> ${esc(f.origin)} → ${esc(f.destination)}
     · ${esc(f.aircraft || "")}${f.registration ? " " + esc(f.registration) : ""}${ldw}${check ? `<div style="margin-top:4px">${check}</div>` : ""}</div>`;
@@ -58,7 +59,7 @@ function renderApp(info) {
     <div><small>Aircraft</small>${esc(f.aircraft_name || f.aircraft)} ${esc(f.registration || "")}</div>
     <div><small>From</small>${esc(f.origin)} ${f.origin_rwy ? "rwy " + esc(f.origin_rwy) : ""}</div>
     <div><small>To</small>${esc(f.destination)} ${f.destination_rwy ? "rwy " + esc(f.destination_rwy) : ""}${f.alternate ? ` (alt ${esc(f.alternate)})` : ""}</div>
-    <div><small>Planned landing weight</small>${f.planned_ldw ? Math.round(f.planned_ldw).toLocaleString() + " " + esc(f.units) : "—"}</div>
+    <div><small>Planned landing weight</small>${f.planned_ldw ? fmtW(f.planned_ldw, planUnit(f.units)) : "—"}</div>
     <div><small>Enroute</small>${f.ete_min ? `${Math.floor(f.ete_min / 60)}h ${String(f.ete_min % 60).padStart(2, "0")}m` : "—"}${f.cruise_alt ? ` · FL${Math.round(f.cruise_alt / 100)}` : ""}</div>
     <div style="grid-column:1/-1"><small>Route</small><span style="word-break:break-word">${esc(f.route || "—")}</span></div>
   </div><div class="row" style="margin-top:8px"><button class="btn" id="sb-clear">Clear flight</button></div>` : "";
@@ -112,6 +113,7 @@ function renderApp(info) {
   renderAccount(info);
   renderFriendList("friend-list"); renderFriendList("map-friend-list");
   if (document.activeElement !== $("callsign")) $("callsign").value = info.settings.callsign || "";
+  $("weight-units").value = info.settings.weight_units || "";
   if (document.activeElement !== $("vatsim-cid")) $("vatsim-cid").value = info.settings.vatsim_cid || "";
   const mi = info.map || {};
   $("mapbox-msg").textContent = t(mi.own_token ? (mi.mapbox_token ? "Using your own Mapbox token." : "That doesn't look like a Mapbox public token (it should start with pk.).")
@@ -227,6 +229,8 @@ $("private-pill").onclick = () => setVisible(true);
 $("pause-tod").onchange = async () => renderApp(await post("/api/settings", { pause_tod: $("pause-tod").checked }));
 $("discord-on").onchange = async () => renderApp(await post("/api/settings", { discord: $("discord-on").checked }));
 $("share-position").onchange = async () => renderApp(await post("/api/settings", { share_position: $("share-position").checked }));
+$("weight-units").onchange = async () => { renderApp(await post("/api/settings", { weight_units: $("weight-units").value }));
+  if (typeof loadLog === "function") loadLog(); if (current) renderReport(current); };
 $("vatsim-cid").onchange = async () => renderApp(await post("/api/settings", { vatsim_cid: $("vatsim-cid").value.replace(/\D/g, "").slice(0, 10) }));
 $("callsign").onchange = async () => renderApp(await post("/api/settings", { callsign: $("callsign").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 10) }));
 $("mapbox-token").onchange = async () => { mapboxFailed = false; renderApp(await post("/api/settings", { mapbox_token: $("mapbox-token").value.trim() })); if (MAP.map) mapTiles(); };
@@ -304,7 +308,7 @@ function renderHome() {
         <div><small>Alternate</small>${esc(f.alternate || "—")}</div>
         <div><small>Enroute</small>${f.ete_min ? `${Math.floor(f.ete_min / 60)}h ${String(f.ete_min % 60).padStart(2, "0")}m` : "—"}</div>
         <div><small>Cruise</small>${f.cruise_alt ? "FL" + Math.round(f.cruise_alt / 100) : "—"}</div>
-        <div><small>Planned landing weight</small>${f.planned_ldw ? Math.round(f.planned_ldw).toLocaleString() + " " + esc(f.units) : "—"}</div>
+        <div><small>Planned landing weight</small>${f.planned_ldw ? fmtW(f.planned_ldw, planUnit(f.units)) : "—"}</div>
       </div>
       <div class="row" style="margin-top:14px">
         <button class="btn ${flown ? "primary" : ""}" id="home-reimport">${flown ? "Import my next flight from SimBrief" : "Re-import from SimBrief"}</button>

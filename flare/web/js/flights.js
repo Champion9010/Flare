@@ -21,7 +21,7 @@ function renderFlight(r) {
   const seg = (label, min, color) => min ? `<div style="flex:${Math.max(min, 0.5)} 1 0;min-width:max-content;background:${color};padding:4px 6px;color:#fff;font-size:11px;white-space:nowrap">${label} ${hm(min)}</div>` : "";
   const plan = f ? `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> planned ${esc(f.origin)} → ${esc(f.destination)}
       ${f.route_matches ? `<b style="color:var(--good)">✓ flown as planned</b>` : `<b style="color:var(--warn)">✗ route differs</b>`}
-      ${f.actual_burn ? `<div style="margin-top:4px">Trip burn ${f.actual_burn.toLocaleString()} ${esc(f.units)}${f.burn_vs_plan !== undefined ? ` (${f.burn_vs_plan >= 0 ? "+" : ""}${f.burn_vs_plan.toLocaleString()} vs plan)` : ""}` +
+      ${f.actual_burn ? `<div style="margin-top:4px">Trip burn ${fmtW(f.actual_burn, planUnit(f.units))}${f.burn_vs_plan !== undefined ? ` (${fmtW(f.burn_vs_plan, planUnit(f.units), true)} vs plan)` : ""}` +
         `${f.block_vs_plan_min !== undefined ? ` · block ${f.block_vs_plan_min >= 0 ? "+" : ""}${f.block_vs_plan_min} min vs plan` : ""}</div>` : ""}
       ${f.arrival_delay_min !== undefined ? `<div style="margin-top:4px">${f.on_time ? `<b style="color:var(--good)">${t("On time")}</b>` : `<b style="color:var(--warn)">${t("Late")}</b>`}
         · ${t("arrived")} ${Math.abs(f.arrival_delay_min)} min ${f.arrival_delay_min <= 0 ? t("early") : t("late")}${f.off_block_delay_min !== undefined
@@ -44,8 +44,8 @@ function renderFlight(r) {
     <div><small>Great circle</small><b>${fmt(d.great_circle_nm)} nm</b></div>
     <div><small>Cruise altitude</small><b>${r.max_alt_ft >= 18000 ? "FL" + Math.round(r.max_alt_ft / 100) : fmt(r.max_alt_ft) + " ft"}</b></div>
     <div><small>Max ground speed</small><b>${fmt(r.max_gs_kt)} kt</b></div>
-    <div><small>Fuel used (block)</small><b>${fu.block_lb ? Math.round(fu.block_lb).toLocaleString() + " lb" : "—"}</b></div>
-    <div><small>Fuel remaining</small><b>${fu.remaining_lb ? Math.round(fu.remaining_lb).toLocaleString() + " lb" : "—"}</b></div>
+    <div><small>Fuel used (block)</small><b>${fu.block_lb ? fmtW(fu.block_lb) : "—"}</b></div>
+    <div><small>Fuel remaining</small><b>${fu.remaining_lb ? fmtW(fu.remaining_lb) : "—"}</b></div>
   </div>
   <div class="section"><h3>Departure &amp; landing</h3><div class="gates">
     ${r.departure_id ? `<div class="gate" style="cursor:pointer" data-fdep="${r.departure_id}"><span class="dot" style="background:${scoreColor(r.departure_score)}"></span>
@@ -65,13 +65,13 @@ function renderFlight(r) {
 }
 function drawFlightCharts(r) {
   const tr = (r.track || []).filter((p) => p[3] !== null);
-  $("ch-profile").textContent = "Altitude profile"; $("ch-vs").textContent = "Ground speed"; $("ch-spd").textContent = "Fuel on board";
+  $("ch-profile").textContent = "Altitude profile"; $("ch-vs").textContent = "Ground speed"; $("ch-spd").textContent = `Fuel on board (${wShowUnit("lb")})`;
   $("ch-rwy").textContent = "Route"; $("leg-profile").style.display = "none"; $("leg-spd").style.display = "none"; $("rwy-note").textContent = "";
   if (tr.length < 2) { ["c-profile", "c-vs", "c-spd", "c-rwy"].forEach((id) => noData($(id), "Not enough track data")); return; }
   const t0 = tr[0][0], xs = tr.map((p) => (p[0] - t0) / 60), X1 = Math.max(1, xs.at(-1));
   const pad = { l: 56, r: 12, t: 10, b: 24 };
   const series = (cv, idx, color, fmtY, fill) => {
-    const ys = tr.map((p) => p[idx]);
+    const ys = tr.map((p) => idx === 5 ? wConv(p[5], "lb") : p[idx]);      // fuel in the unit you chose
     if (ys.every((v) => v === null)) { noData($(cv), "No data"); return; }
     const vals = ys.filter((v) => v !== null), lo = fill ? 0 : Math.min(...vals) * 0.98, hi = Math.max(...vals) * 1.05 || 1;
     const { ctx, w, h } = setup($(cv));
@@ -206,8 +206,9 @@ function depPlanLine(r) {
   if (f.at_origin) check = `${ok(true)} Departed from ${esc(f.origin)}` + (f.planned_runway_used === null ? "" : f.planned_runway_used
       ? ` · planned runway ${esc(f.origin_rwy)} ${ok(true)}` : ` · planned ${esc(f.origin_rwy)}, used ${esc(r.runway.ident)} ${ok(false)}`);
   else if (f.departed_from) check = `${ok(false)} Departed from ${esc(f.departed_from)} (planned ${esc(f.origin)})`;
-  const tow = f.actual_weight ? ` · TOW ${f.actual_weight.toLocaleString()} ${esc(f.units)}` +
-    (f.weight_vs_plan !== undefined ? ` (${f.weight_vs_plan >= 0 ? "+" : ""}${f.weight_vs_plan.toLocaleString()} vs plan)` : "") +
+  const pu = planUnit(f.units);
+  const tow = f.actual_weight ? ` · TOW ${fmtW(f.actual_weight, pu)}` +
+    (f.weight_vs_plan !== undefined ? ` (${fmtW(f.weight_vs_plan, pu, true)} vs plan)` : "") +
     (f.overweight ? ` <b style="color:var(--bad)">over max takeoff weight</b>` : "") : "";
   return `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> ${esc(f.origin)} → ${esc(f.destination)} · ${esc(f.aircraft || "")}${tow}
     ${check ? `<div style="margin-top:4px">${check}</div>` : ""}</div>`;

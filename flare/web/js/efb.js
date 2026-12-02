@@ -175,7 +175,8 @@ async function renderEfb() {
     wireFlightForm(null); wireBookmarks();
     return;
   }
-  const fp = f.fuel_plan || {}, u = f.units || "kgs";
+  const fp = f.fuel_plan || {}, pu = planUnit(f.units), u = wShowUnit(pu);
+  const w0 = (v) => num0(wConv(v, pu));          // plan weights in the unit you chose (⚙ Settings → Units)
   const kv = (rows) => `<div class="efb-kv">${rows.filter((r) => r[1] !== null && r[1] !== undefined && r[1] !== "").map(([k, v]) => `<span>${t(k)}</span><b>${v}</b>`).join("")}</div>`;
   const ap = [["origin", f.origin, f.origin_name], ["destination", f.destination, f.destination_name], ["alternate", f.alternate, f.alternate_name]].filter((x) => x[1]);
   const prefile = Object.entries(f.prefile || {});
@@ -191,12 +192,12 @@ async function renderEfb() {
         ["Step climbs", f.step_climbs ? esc(f.step_climbs) : null], ["Cost index", f.cost_index ? esc(f.cost_index) : null],
         ["Average wind", f.avg_wind ? esc(f.avg_wind) + " kt" : null]])}
         ${f.route ? `<div class="efb-route">${esc(f.route)}</div>` : ""}</div>
-      <div class="efb-card"><h3>${t("Fuel")} (${esc(u)})</h3>${kv([["Taxi", num0(fp.taxi)], ["Trip", num0(fp.enroute_burn)], ["Contingency", num0(fp.contingency)],
-        ["Alternate", num0(fp.alternate_burn)], ["Reserve", num0(fp.reserve)], ["Extra", num0(fp.extra)], ["Minimum takeoff", num0(fp.min_takeoff)],
-        ["Planned takeoff", num0(fp.plan_takeoff)], ["Block (ramp)", num0(fp.plan_ramp)], ["Planned landing", num0(fp.plan_landing)]])}</div>
-      <div class="efb-card"><h3>${t("Weights")} (${esc(u)})</h3>${kv([["Passengers", f.pax !== null && f.pax !== undefined ? num0(f.pax) : null], ["Payload", num0(f.payload)],
-        ["Zero fuel weight", num0(f.zfw)], ["Takeoff weight", num0(f.planned_tow)], ["Max takeoff weight", num0(f.max_tow)],
-        ["Landing weight", num0(f.planned_ldw)], ["Max landing weight", num0(f.max_ldw)]])}</div>
+      <div class="efb-card"><h3>${t("Fuel")} (${esc(u)})</h3>${kv([["Taxi", w0(fp.taxi)], ["Trip", w0(fp.enroute_burn)], ["Contingency", w0(fp.contingency)],
+        ["Alternate", w0(fp.alternate_burn)], ["Reserve", w0(fp.reserve)], ["Extra", w0(fp.extra)], ["Minimum takeoff", w0(fp.min_takeoff)],
+        ["Planned takeoff", w0(fp.plan_takeoff)], ["Block (ramp)", w0(fp.plan_ramp)], ["Planned landing", w0(fp.plan_landing)]])}</div>
+      <div class="efb-card"><h3>${t("Weights")} (${esc(u)})</h3>${kv([["Passengers", f.pax !== null && f.pax !== undefined ? num0(f.pax) : null], ["Payload", w0(f.payload)],
+        ["Zero fuel weight", w0(f.zfw)], ["Takeoff weight", w0(f.planned_tow)], ["Max takeoff weight", w0(f.max_tow)],
+        ["Landing weight", w0(f.planned_ldw)], ["Max landing weight", w0(f.max_ldw)]])}</div>
       ${procCard(f)}
       <div class="efb-card" id="efb-net" style="display:none"></div>
       <div class="efb-card" style="grid-column:1/-1"><h3>${t("Weather")}</h3><div id="efb-wx">${ap.map(([k, icao, name]) =>

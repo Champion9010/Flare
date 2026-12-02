@@ -326,7 +326,7 @@ function drawPlayback() {
   P.marker.setLatLng(ll); P.marker.setIcon(planeIcon(hdg, "#ff8a1f", 28));
   const el = P.t - P.t0, dist = P.dist[i - 1] + (P.dist[i] - P.dist[i - 1]) * f, fuel = lerp(5);
   $("mp-read").innerHTML = [[t("Elapsed"), hm(el / 60)], [t("Altitude"), `${Math.round(lerp(3)).toLocaleString()} ft`], ["GS", `${Math.round(lerp(4))} kt`],
-    [t("Distance"), `${Math.round(dist)} nm`], fuel ? [t("Fuel"), `${Math.round(fuel).toLocaleString()} lb`] : null].filter(Boolean)
+    [t("Distance"), `${Math.round(dist)} nm`], fuel ? [t("Fuel"), fmtW(fuel)] : null].filter(Boolean)
     .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join("");
   $("mp-scrub").value = Math.round(1000 * el / ((P.t1 - P.t0) || 1));
 }

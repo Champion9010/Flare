@@ -24,7 +24,7 @@ DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile"
                     "leaderboard": True, "pilot_name": "", "lb_synced": 0, "lb_profile_sent": "",
                     "premium_cache": {}, "account_fid": 0, "licence_key": "", "licence_instance": "", "cloud_synced": 0,
                     "early_access": False, "autosave": True, "autosave_every": 5, "autosave_keep": 6,
-                    "pause_tod": False, "discord": True, "flight_notes": "", "network": "", "vatsim_cid": "", "window_frame": "custom", "bookmarks":
+                    "pause_tod": False, "discord": True, "flight_notes": "", "network": "", "vatsim_cid": "", "window_frame": "custom", "weight_units": "", "bookmarks":
                     "SimBrief|https://dispatch.simbrief.com/\nNavigraph Charts|https://charts.navigraph.com/\nVATSIM Radar|https://vatsim-radar.com/\nSkyVector|https://skyvector.com/"}
 
 

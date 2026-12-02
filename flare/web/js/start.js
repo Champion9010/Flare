@@ -358,7 +358,7 @@ function connect() {
   es.addEventListener("flight", (e) => {
     const r = JSON.parse(e.data);
     $("toast").innerHTML = `<div class="vs" style="font-size:30px">${esc(r.origin || "—")} → ${esc(r.destination || "—")} · <span style="color:${scoreColor(r.score.total)}">${r.score.grade}</span></div>
-      <div class="sub">Flight complete · block ${hm(r.times.block_min)} · ${fmt(r.distance.flown_nm)} nm${r.fuel.block_lb ? ` · ${Math.round(r.fuel.block_lb).toLocaleString()} lb fuel` : ""}</div>`;
+      <div class="sub">Flight complete · block ${hm(r.times.block_min)} · ${fmt(r.distance.flown_nm)} nm${r.fuel.block_lb ? ` · ${fmtW(r.fuel.block_lb)} fuel` : ""}</div>`;
     $("toast").classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => $("toast").classList.remove("show"), 10000);
     loadLog();
     lsSet("flare.free", "0"); FC.mode = null; HG.list = null;      // the flight is over: the card starts fresh
