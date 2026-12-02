@@ -884,6 +884,19 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     if ("share_position" in changes or "callsign" in changes) and engine.presence is not None:
                         engine.presence.kick()                  # private mode: leave the map straight away
                 return self._json(app.info())
+            if path == "/api/window/titlebar":
+                # the desktop window's title bar takes the colour of Flare's own header (light or dark theme)
+                import re
+                try:
+                    d = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                color = str(d.get("color") or "")
+                if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+                    return self._json({"error": "bad colour"}, 400)
+                if app.set_titlebar is not None:
+                    app.set_titlebar(bool(d.get("dark")), color)
+                return self._json({"ok": True, "window": app.set_titlebar is not None})
             if path == "/api/update/check":
                 app.check_update()
                 return self._json(app.info())

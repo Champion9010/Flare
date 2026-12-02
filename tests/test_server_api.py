@@ -127,3 +127,22 @@ def test_page_scripts_and_styles_exist_and_are_served(api):
     assert code == 200 and "text/css" in ctype
     for bad in ("/js/missing.js", "/js/.x.js", "/css/flare.js", "/js/..%2f..%2fserver.py", "/js/sub/x.js"):
         assert api[0](bad)[0] == 404, bad
+
+
+def test_window_titlebar_follows_the_theme(api):
+    call, app, _ = api
+    got = []
+    assert json.loads(call("/api/window/titlebar", "POST", {"dark": True, "color": "#141416"})[2]) == {"ok": True, "window": False}
+    app.set_titlebar = lambda dark, color: got.append((dark, color))
+    assert call("/api/window/titlebar", "POST", {"dark": False, "color": "#ffffff"})[0] == 200
+    assert call("/api/window/titlebar", "POST", {"dark": True, "color": "red"})[0] == 400
+    assert call("/api/window/titlebar", "POST", {"dark": True, "color": "#141416"}, flare=False)[0] == 403
+    assert got == [(False, "#ffffff")]
+
+
+def test_titlebar_colours():
+    from flare.gui import DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, colorref, titlebar_attributes
+    assert colorref("#141416") == 0x161414 and colorref("#ff8000") == 0x0080ff
+    attrs = dict(titlebar_attributes(True, "#141416"))
+    assert attrs[DWMWA_USE_IMMERSIVE_DARK_MODE] == 1 and attrs[DWMWA_CAPTION_COLOR] == 0x161414
+    assert dict(titlebar_attributes(False, "#ffffff"))[DWMWA_USE_IMMERSIVE_DARK_MODE] == 0

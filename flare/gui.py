@@ -51,6 +51,56 @@ def startup(app, show_main, close_splash, sleep=time.sleep) -> None:
     close_splash()
 
 
+# ------------------------------------------------------------------ title bar colour (Windows)
+DWMWA_USE_IMMERSIVE_DARK_MODE = 20     # Windows 10 (20H1) and 11: dark title bar
+DWMWA_BORDER_COLOR = 34                # Windows 11 only: exact colours
+DWMWA_CAPTION_COLOR = 35
+DWMWA_TEXT_COLOR = 36
+DARK_BAR = "#141416"                   # Flare's dark header (--header in flare.css)
+
+
+def colorref(hex_color: str) -> int:
+    """#rrggbb as a Windows COLORREF (0x00bbggrr)."""
+    h = hex_color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return (b << 16) | (g << 8) | r
+
+
+def titlebar_attributes(dark: bool, color: str) -> list:
+    """The DWM attributes that colour the title bar like Flare's own header: [(attribute, value)]."""
+    text = "#ededef" if dark else "#18181b"
+    return [(DWMWA_USE_IMMERSIVE_DARK_MODE, 1 if dark else 0), (DWMWA_CAPTION_COLOR, colorref(color)),
+            (DWMWA_TEXT_COLOR, colorref(text)), (DWMWA_BORDER_COLOR, colorref(color))]
+
+
+def window_handle(window, title: str) -> int:
+    try:
+        return int(window.native.Handle.ToInt64())
+    except Exception:
+        pass
+    try:
+        import ctypes
+        return int(ctypes.windll.user32.FindWindowW(None, title) or 0)
+    except Exception:
+        return 0
+
+
+def color_titlebar(hwnd: int, dark: bool, color: str) -> None:
+    """Paint the window's title bar. Windows 10 only takes dark/light; older versions ignore it all."""
+    if not hwnd:
+        return
+    try:
+        import ctypes
+        dwm = ctypes.windll.dwmapi
+        for attr, value in titlebar_attributes(dark, color):
+            v = ctypes.c_int(value)
+            dwm.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
+        # Windows 10 only repaints the caption when the frame changes: nudge it
+        ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+    except Exception:
+        log.debug("Couldn't colour the title bar", exc_info=True)
+
+
 def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> None:
     """Blocks on the GUI loop (must be called from the main thread)."""
     import webview
@@ -75,7 +125,16 @@ def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> 
         w = webview.create_window("Flare overlay", url + "panel", width=380, height=350,
                                   on_top=True, resizable=True, background_color="#0f0f10")
         w.events.closed += lambda: overlay.update(w=None)
+        w.events.shown += lambda: color_titlebar(window_handle(w, "Flare overlay"), True, "#0f0f10")
         overlay["w"] = w
+
+    bar = {"dark": True, "color": DARK_BAR}     # until the page says which theme it's showing
+
+    def set_titlebar(dark: bool, color: str) -> None:
+        bar.update(dark=dark, color=color)
+        color_titlebar(window_handle(main, title), dark, color)
+    main.events.shown += lambda: set_titlebar(bar["dark"], bar["color"])
+    app.set_titlebar = set_titlebar
 
     def on_main_closed():
         app.before_quit()                       # save the flight in progress before the windows go
