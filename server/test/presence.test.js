@@ -61,3 +61,25 @@ test("board keeps each pilot's path for the whole flight", () => {
   b.leave("x");
   assert.equal(b.track("x"), null);                                // private mode takes the path away too
 });
+
+test("the map survives a restart of the service", () => {
+  let now = 1_000_000;
+  const rows = new Map(), tracks = new Map();
+  const store = { save: (id, pilot, seen) => rows.set(id, { id, pilot, seen }), saveTrack: (id, tr) => tracks.set(id, { id, track: structuredClone(tr) }),
+    drop: (id) => { rows.delete(id); tracks.delete(id); }, dropOlder() {} };
+  const b = new Board(() => now, store);
+  const at = (lat, lon) => clean({ key: KEY, lat, lon, alt: 3000, dep: "ELLX", arr: "EGJB" })[0];
+  for (let i = 0; i < 10; i++) { b.report("v", at(49.6 + i * 0.01, 6.2)); now += 15_000; }
+  b.report("n", at(28.2, -14.4));
+  // the service restarts: a new board, filled from the store
+  const b2 = new Board(() => now, store);
+  b2.restore([...rows.values()], [...tracks.values()]);
+  assert.deepEqual(b2.snapshot().map((p) => p.id).sort(), ["n", "v"]);
+  assert.ok(b2.track("v").length >= 5);                 // the path as of its last save (once a minute)
+  b2.leave("v");
+  assert.ok(!rows.has("v") && !tracks.has("v"));        // going private removes the stored copy too
+  now += 120_000;
+  const b3 = new Board(() => now, store);
+  b3.restore([...rows.values()], [...tracks.values()]);
+  assert.deepEqual(b3.snapshot(), []);                   // nobody is brought back after they've timed out
+});
