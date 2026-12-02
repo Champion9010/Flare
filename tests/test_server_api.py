@@ -146,3 +146,28 @@ def test_titlebar_colours():
     attrs = dict(titlebar_attributes(True, "#141416"))
     assert attrs[DWMWA_USE_IMMERSIVE_DARK_MODE] == 1 and attrs[DWMWA_CAPTION_COLOR] == 0x161414
     assert dict(titlebar_attributes(False, "#ffffff"))[DWMWA_USE_IMMERSIVE_DARK_MODE] == 0
+
+
+def test_window_buttons(api):
+    call, app, _ = api
+    assert call("/api/window/minimize", "POST", {})[0] == 404           # a browser tab has no window to move
+    done = []
+
+    class Frame:
+        maximized = False
+
+        def minimize(self): done.append("min")
+
+        def toggle_maximize(self): self.maximized = not self.maximized; done.append("max")
+
+        def close(self): done.append("close")
+
+        def start(self, kind, edge=""): done.append((kind, edge))
+    app.window = Frame()
+    assert json.loads(call("/api/window/maximize", "POST", {})[2])["maximized"] is True
+    call("/api/window/minimize", "POST", {})
+    call("/api/window/resize", "POST", {"edge": "se"})
+    call("/api/window/move", "POST", {})
+    assert call("/api/window/move", "POST", {}, flare=False)[0] == 403
+    assert done == ["max", "min", ("resize", "se"), ("move", "")]
+    assert json.loads(call("/api/app")[2])["window_frame"] == "custom"

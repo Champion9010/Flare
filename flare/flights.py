@@ -39,6 +39,7 @@ class FlightBuilder:
         self.last: Optional[Sample] = None
         self.still_since: Optional[float] = None
         self.taxi_start: Optional[Sample] = None
+        self.taxi_start_wall: Optional[float] = None    # real (UTC) time of the block-off, for the flight card
 
     # ------------------------------------------------------------------ samples
     def feed(self, s: Sample) -> list[dict]:
@@ -75,6 +76,7 @@ class FlightBuilder:
                 if self.flight is None and (self.taxi_start is None or
                                             (self.still_since is not None and s.t - self.still_since >= GATE_STILL_S)):
                     self.taxi_start = s
+                    self.taxi_start_wall = time.time()
                 self.still_since = None
         else:
             self.still_since = None
@@ -100,6 +102,7 @@ class FlightBuilder:
                     why = "parked" if still >= PARKED_S else None
                 if why:
                     f["block_on"] = {**self._point(s), "t": self.still_since}   # when it stopped
+                    f["block_on_wall"] = time.time() - (s.t - self.still_since)
                     out += self._end(why)
         return out
 
@@ -114,6 +117,7 @@ class FlightBuilder:
         f = self._new(start or s)
         f["departure"] = rep
         f["block_off"] = self._point(start) if start else None
+        f["block_off_wall"] = self.taxi_start_wall if start else None
         f["takeoff"] = {"t": lift.get("sim_t", s.t if s else None), "fuel_lb": lift.get("fuel_lb"),
                         "lat": lift.get("lat"), "lon": lift.get("lon"), "created_at": rep.get("created_at")}
         if s is not None and lift.get("lat") is not None:

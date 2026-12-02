@@ -59,7 +59,7 @@ class Resume:
             "format": 1, "saved_at": time.time(),
             "plan": self.app.flight, "diversion": self.app.diversion,
             "flight": flight, "taxi_start": asdict(fb.taxi_start) if fb.taxi_start else None,
-            "still_since": fb.still_since,
+            "still_since": fb.still_since, "taxi_start_wall": fb.taxi_start_wall,
             "live": {"points": points, "landings": landings, **live_state},
             "last": {"lat": s.lat, "lon": s.lon, "t": s.t, "on_ground": s.on_ground} if s else None,
         }
@@ -96,6 +96,7 @@ class Resume:
             fb.flight = {**snap["flight"], "_prev": None, "_track_t": -1e9}
         fb.taxi_start = _sample(snap.get("taxi_start"))
         fb.still_since = snap.get("still_since")
+        fb.taxi_start_wall = snap.get("taxi_start_wall")
         lv = snap.get("live") or {}
         if lv.get("ended") or not (snap.get("flight") or snap.get("plan")):
             # that flight was logged, cancelled or ended: there's nothing to carry on, so its trail stays gone

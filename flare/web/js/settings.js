@@ -30,6 +30,10 @@ function genDate(g) {
 }
 function renderApp(info) {
   appInfo = info;
+  document.body.classList.toggle("custom-frame", info.window_frame === "custom");
+  if (info.window_frame === "custom") document.body.classList.toggle("win-max", !!info.window_maximized);
+  if ($("frame-opt")) { $("frame-opt").style.display = info.window_frame === "custom" || (info.settings || {}).window_frame === "windows" ? "" : "none";
+    $("frame-custom").checked = (info.settings || {}).window_frame !== "windows"; }
   if (typeof MAP !== "undefined" && MAP.map) setTimeout(renderFlightCard, 0);
   if (typeof MAP !== "undefined" && MAP.map && !MAP.layersRestored) restoreLayers();
   if (typeof MAP !== "undefined" && MAP.map && RATC.flightId !== (info.flight && info.flight.id) + "|" + ((info.settings || {}).network || "")) {
@@ -385,3 +389,21 @@ function renderHome() {
   const hp = $("home-panel"); if (hp) hp.onclick = (e) => { e.preventDefault(); $("modal").classList.add("show"); };
   const hs = $("home-share"); if (hs) hs.onclick = async () => openShare(await (await fetch(`/api/landings/${hs.dataset.id}`)).json());
 }
+
+$("frame-custom").onchange = async () => renderApp(await post("/api/settings", { window_frame: $("frame-custom").checked ? "custom" : "windows" }));
+// ---- Flare's own title bar (Windows): drag the top bar to move, double-click it to maximise, drag an edge to resize
+function winAction(act, body) { return post("/api/window/" + act, body || {}).then((r) => {
+  if (r && r.maximized !== undefined) document.body.classList.toggle("win-max", !!r.maximized); }).catch(() => {}); }
+document.querySelector("header").addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || !document.body.classList.contains("custom-frame")) return;
+  if (e.target.closest("button, a, input, select, textarea, label, [data-nodrag]")) return;
+  if (e.detail === 2) return;                                         // the second click of a double-click
+  winAction("move");
+});
+document.querySelector("header").addEventListener("dblclick", (e) => {
+  if (!document.body.classList.contains("custom-frame") || e.target.closest("button, a, input, select, textarea")) return;
+  winAction("maximize");
+});
+document.querySelectorAll("[data-win]").forEach((b) => b.onclick = () => winAction(b.dataset.win));
+document.querySelectorAll("#win-edges [data-edge]").forEach((el) => el.addEventListener("mousedown", (e) => {
+  if (e.button === 0) { e.preventDefault(); winAction("resize", { edge: el.dataset.edge }); } }));

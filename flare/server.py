@@ -336,6 +336,13 @@ def panel_summary(rep: Optional[dict]) -> Optional[dict]:
     }
 
 
+def block_times(fb) -> dict:
+    """Real (UTC) block times of the flight in progress, for the flight card: {off, on, airborne}."""
+    f = fb.flight or {}
+    off = f.get("block_off_wall") if f else (fb.taxi_start_wall if fb.taxi_start is not None else None)
+    return {"off": off, "on": f.get("block_on_wall"), "airborne": bool(f.get("takeoff")) and not f.get("touchdown")}
+
+
 def panel_state(engine: "Engine", logbook: Logbook, app=None) -> dict:
     s = engine.last_sample
     rep = engine.last_report
@@ -490,7 +497,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                                    "plan": (app.flight or {}).get("route_points") if app else None,
                                    "procedures": (app.flight or {}).get("procedures") if app else None,
                                    "diversion": app.diversion if app else None, "paused": engine.paused,
-                                   "landings": engine.live.landings_snapshot(), "trail_gen": engine.live.gen})
+                                   "landings": engine.live.landings_snapshot(), "trail_gen": engine.live.gen,
+                                   "block": block_times(engine.flights)})
             if path == "/api/routes":
                 from .efb import airport_position
                 rows = logbook.query_all("""SELECT origin, destination, COUNT(*) AS n FROM flights
@@ -884,6 +892,24 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     if ("share_position" in changes or "callsign" in changes) and engine.presence is not None:
                         engine.presence.kick()                  # private mode: leave the map straight away
                 return self._json(app.info())
+            if path.startswith("/api/window/") and path.rsplit("/", 1)[1] in ("minimize", "maximize", "close", "move", "resize"):
+                # Flare's own window buttons and title bar (winframe.py)
+                if app.window is None:
+                    return self._json({"error": "not available"}, 404)
+                act = path.rsplit("/", 1)[1]
+                try:
+                    d = json.loads(body or b"{}")
+                except ValueError:
+                    d = {}
+                if act == "minimize":
+                    app.window.minimize()
+                elif act == "maximize":
+                    app.window.toggle_maximize()
+                elif act == "close":
+                    threading.Thread(target=app.window.close, daemon=True).start()   # answer first
+                else:
+                    app.window.start(act, str((d or {}).get("edge") or "") if isinstance(d, dict) else "")
+                return self._json({"ok": True, "maximized": app.window.maximized})
             if path == "/api/window/titlebar":
                 # the desktop window's title bar takes the colour of Flare's own header (light or dark theme)
                 import re

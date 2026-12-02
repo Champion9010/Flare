@@ -40,7 +40,15 @@
     <div class="lt"><b id="l-g">—</b><small>G</small></div>
     <div class="lt"><b id="l-wind">—</b><small>Wind</small></div>
   </div>
+  <div class="winctl" id="winctl">
+    <button data-win="minimize" title="Minimise"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
+    <button data-win="maximize" title="Maximise"><svg viewBox="0 0 10 10" class="i-max"><rect x=".5" y=".5" width="9" height="9"/></svg>
+      <svg viewBox="0 0 10 10" class="i-restore"><rect x=".5" y="2.5" width="7" height="7"/><path d="M2.5 2.5v-2h7v7h-2"/></svg></button>
+    <button data-win="close" class="close" title="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+  </div>
 </header>
+<div class="win-edges" id="win-edges"><i data-edge="n"></i><i data-edge="s"></i><i data-edge="e"></i><i data-edge="w"></i>
+  <i data-edge="nw"></i><i data-edge="ne"></i><i data-edge="sw"></i><i data-edge="se"></i></div>
 <div class="banner" id="banner"><span class="grow" id="banner-text"></span>
   <button class="btn primary" id="banner-btn"></button><button class="btn" id="banner-later">Later</button></div>
 
@@ -346,6 +354,11 @@
     <div class="row"><select id="lang-select" style="background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit">
       <option value="auto">Automatic (Windows language)</option><option value="en">English</option><option value="de">Deutsch</option>
       <option value="fr">Français</option><option value="es">Español</option></select></div>
+    <div id="frame-opt" style="display:none">
+      <h3 style="margin-top:14px">Window</h3>
+      <label class="row"><input type="checkbox" id="frame-custom"> Use Flare's own title bar (window buttons in Flare's top bar)</label>
+      <div class="msg">Turn this off to get the standard Windows title bar back. Restart Flare to apply the change.</div>
+    </div>
   </section>
   <section>
     <h3>Help</h3>
