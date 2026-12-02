@@ -676,3 +676,8 @@ body.custom-frame:not(.win-max) .win-edges { display: block; }
 .win-edges [data-edge="se"] { right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; }
 .win-edges [data-edge="ne"] { right: 0; top: 0; width: 8px; height: 8px; cursor: nesw-resize; }
 .win-edges [data-edge="sw"] { left: 0; bottom: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.fct-sched { cursor: pointer; } .fct-sched:hover { color: var(--text); }
+.fc-times-ed { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 0 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.fc-times-ed > b { flex-basis: 100%; font-size: 13px; }
+.fc-times-ed label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
+.fc-times-ed input { width: 90px; }

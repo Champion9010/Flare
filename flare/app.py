@@ -57,6 +57,37 @@ class Settings:
         return dict(self.data)
 
 
+def schedule_times(out_text, in_text, now: Optional[float] = None) -> tuple:
+    """Scheduled off/on blocks typed as UTC clock times ("16:30", "1630") -> (unix, unix), each None if blank.
+
+    The departure is today, or tomorrow if that time was more than 6 hours ago; the arrival is the first
+    time after the departure (so 23:10 -> 01:40 crosses midnight)."""
+    import re
+    from datetime import datetime, timedelta, timezone
+    now = time.time() if now is None else now
+
+    def hm(v):
+        m = re.fullmatch(r"\s*(\d{1,2})[:.h]?(\d{2})\s*Z?\s*", str(v or ""), re.I)
+        if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+            return None
+        return int(m.group(1)), int(m.group(2))
+    day = datetime.fromtimestamp(now, timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    o, i = hm(out_text), hm(in_text)
+    out_ts = in_ts = None
+    if o:
+        t0 = day + timedelta(hours=o[0], minutes=o[1])
+        if t0.timestamp() < now - 6 * 3600:
+            t0 += timedelta(days=1)
+        out_ts = t0.timestamp()
+    if i:
+        base = datetime.fromtimestamp(out_ts, timezone.utc) if out_ts else datetime.fromtimestamp(now - 6 * 3600, timezone.utc)
+        t1 = base.replace(hour=i[0], minute=i[1], second=0, microsecond=0)
+        if t1 <= base:
+            t1 += timedelta(days=1)
+        in_ts = t1.timestamp()
+    return out_ts, in_ts
+
+
 class AppContext:
     def __init__(self, home: Path, updater: Updater, settings: Settings, detector=None,
                  runways_path: Optional[Path] = None, publish: Optional[Callable[[str, dict], None]] = None):
@@ -294,10 +325,27 @@ class AppContext:
             "cruise_alt": str(alt_ft) if alt_ft else "", "units": "kgs", "route_points": pts if len(pts) == 2 else [],
             "prefile": {}, "metar": {}, "fuel_plan": {}, "hangar_id": hangar_id,
         }
+        so, si = schedule_times(data.get("sched_out"), data.get("sched_in"))
+        if so or si:
+            self.flight.update(sched_out=so, sched_in=si)
         self._park_aircraft(self.flight)
         (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
         self.publish("app", self.info())
         return {"ok": True, "flight": self.flight}
+
+    def set_schedule(self, data: dict) -> dict:
+        """Scheduled off-blocks and on-blocks times (UTC) for the current plan; blank clears one."""
+        if not self.flight:
+            return {"error": "Plan a flight first"}
+        for k in ("sched_out", "sched_in"):
+            v = str(data.get(k) or "").strip()
+            if v and schedule_times(v, None)[0] is None:
+                return {"error": "Type times as HH:MM (UTC), e.g. 16:30"}
+        so, si = schedule_times(data.get("sched_out"), data.get("sched_in"))
+        self.flight = {**self.flight, "sched_out": so, "sched_in": si}
+        (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
+        self.publish("app", self.info())
+        return {"ok": True}
 
     def _park_aircraft(self, flight: Optional[dict]) -> None:
         """A planned flight in an aircraft that isn't in the hangar yet adds it there, parked at the departure airport."""

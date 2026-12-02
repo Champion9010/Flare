@@ -115,3 +115,25 @@ def test_routes_endpoint(tmp_path):
         assert [(r["from"], r["to"], r["n"]) for r in d["routes"]] == [(a, b, 3)]     # unknown airports left out
     finally:
         srv.shutdown()
+
+
+def test_simbrief_times_in_either_format():
+    from flare.simbrief import _schedule
+    unix = _schedule({"times": {"sched_out": "1795000000", "sched_in": "1795003600", "taxi_in": "300"}})
+    iso = _schedule({"times": {"sched_out": "2026-11-18T11:06:40Z", "sched_in": "2026-11-18T12:06:40+00:00", "taxi_in": "00:05:00"}})
+    assert unix == {"sched_out": 1795000000, "sched_in": 1795003600, "taxi_in_min": 5}
+    assert iso == {"sched_out": 1795000000, "sched_in": 1795003600, "taxi_in_min": 5}
+    est = _schedule({"times": {"sched_out": "", "est_out": "1795000000", "est_in": "1795003600"}})
+    assert est["sched_out"] == 1795000000 and est["sched_in"] == 1795003600
+    assert _schedule({}) == {"sched_out": None, "sched_in": None, "taxi_in_min": None}
+
+
+def test_scheduled_times_typed_by_hand(tmp_path):
+    from datetime import datetime, timezone
+    from flare.app import schedule_times
+    now = datetime(2026, 12, 2, 15, 0, tzinfo=timezone.utc).timestamp()
+    hm = lambda ts: datetime.fromtimestamp(ts, timezone.utc).strftime("%d %H:%M")
+    assert [hm(x) for x in schedule_times("16:35", "19:30", now)] == ["02 16:35", "02 19:30"]
+    assert [hm(x) for x in schedule_times("2310", "01:40", now)] == ["02 23:10", "03 01:40"]       # over midnight
+    assert hm(schedule_times("03:00", "", now)[0]) == "03 03:00"                                  # tomorrow morning
+    assert schedule_times("25:00", "x", now) == (None, None)

@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Optional
+
+log = logging.getLogger(__name__)
 
 FETCH_URL = "https://www.simbrief.com/api/xml.fetcher.php"
 
@@ -25,6 +28,46 @@ def _num(v: Any) -> Optional[float]:
         return float(v)
     except (TypeError, ValueError):
         return None
+
+
+def _when(v: Any) -> Optional[float]:
+    """A SimBrief time as a Unix timestamp: Unix seconds ("1733155200") or ISO 8601 ("2026-12-02T15:40:00Z")."""
+    n = _num(v)
+    if n is not None:
+        return n if n > 1e8 else None
+    from datetime import datetime, timezone
+    t = str(v or "").strip()
+    if not t:
+        return None
+    try:
+        d = datetime.fromisoformat(t.replace("Z", "+00:00").replace(" ", "T"))
+    except ValueError:
+        return None
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def _secs(v: Any) -> Optional[float]:
+    """A SimBrief duration in seconds: "300" or "00:05:00"."""
+    n = _num(v)
+    if n is not None:
+        return n
+    parts = str(v or "").strip().split(":")
+    if 2 <= len(parts) <= 3 and all(p.isdigit() for p in parts):
+        h, m, sec = (int(x) for x in (parts + ["0"])[:3])
+        return h * 3600 + m * 60 + sec
+    return None
+
+
+def _schedule(ofp: dict) -> dict:
+    """Scheduled off/on blocks (SimBrief's estimated ones when the schedule is missing) and planned taxi-in."""
+    times = ofp.get("times") if isinstance(ofp.get("times"), dict) else {}
+    out = _when(times.get("sched_out")) or _when(times.get("est_out"))
+    inn = _when(times.get("sched_in")) or _when(times.get("est_in"))
+    taxi_in = _secs(times.get("taxi_in"))
+    if not out or not inn:
+        log.info("SimBrief plan has no schedule times: %s",
+                 {k: times.get(k) for k in ("sched_out", "sched_in", "est_out", "est_in") if k in times} or sorted(times)[:20])
+    return {"sched_out": out, "sched_in": inn, "taxi_in_min": round(taxi_in / 60) if taxi_in else None}
 
 
 def parse_ofp(ofp: dict) -> dict:
@@ -80,7 +123,7 @@ def parse_ofp(ofp: dict) -> dict:
         "procedures": _procedures(ofp),
         # EFB details
         "alternate_name": _s(ofp, "alternate", "name"),
-        "sched_out": _num(_s(ofp, "times", "sched_out")), "sched_in": _num(_s(ofp, "times", "sched_in")), "taxi_in_min": round(_num(_s(ofp, "times", "taxi_in")) / 60) if _num(_s(ofp, "times", "taxi_in")) else None,
+        **_schedule(ofp),
         "cost_index": _s(ofp, "general", "costindex"), "step_climbs": _s(ofp, "general", "stepclimb_string"),
         "avg_wind": _s(ofp, "general", "avg_wind_comp"), "air_distance": _num(_s(ofp, "general", "air_distance")),
         "fuel_plan": {k: _num(_s(ofp, "fuel", k)) for k in ("taxi", "enroute_burn", "contingency", "alternate_burn", "reserve",
