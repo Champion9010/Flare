@@ -74,6 +74,7 @@ class AppContext:
         self.discord: Any = None                  # DiscordPresence, set by the app (its status shows in Settings)
         self.hangar: Any = None                   # Hangar, set by the app (manual flights pick an aircraft from it)
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
+        self.set_titlebar: Optional[Callable[[bool, str], None]] = None   # colours the window's title bar (desktop window)
         self.quit_hooks: list[Callable[[], None]] = []   # run before Flare closes (e.g. save the flight in progress)
         self.quit: Callable[[], None] = self._quit
         updater.listeners.append(lambda st: self.publish("app", self.info()))

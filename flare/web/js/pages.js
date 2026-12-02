@@ -339,7 +339,18 @@ function applyTheme(theme) {
   $("btn-theme").title = t({ light: "Theme: light", dark: "Theme: dark" }[theme] || "Theme: automatic");
   if (typeof MAP !== "undefined" && MAP.map) { mapTiles(); pollNetworks(); }
   if (current) requestAnimationFrame(drawCharts);
+  syncTitlebar();
 }
+// the desktop window's title bar takes the header's colour, so it blends into Flare's top bar
+function syncTitlebar() {
+  const m = getComputedStyle(document.querySelector("header")).backgroundColor.match(/\d+/g);
+  if (!m || m.length < 3) return;
+  const color = "#" + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join("");
+  if (syncTitlebar.last === color) return;
+  syncTitlebar.last = color;
+  post("/api/window/titlebar", { dark: isDark(), color }).catch(() => {});
+}
+try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncTitlebar); } catch (e) { /* old engine */ }
 $("btn-theme").onclick = async () => {
   const cur = (appInfo && appInfo.settings && appInfo.settings.theme) || "auto";
   const next = { auto: "light", light: "dark", dark: "auto" }[cur];
