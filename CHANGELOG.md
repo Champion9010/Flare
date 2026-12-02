@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.4.4] - 2026-12-02
+## [1.4.5] - 2026-12-02
 
 ### Added
 - **Airports on the map, as on VATSIM Radar.** Each airport shows its ICAO code with its ATC letters under it, and next to them a coloured count of its traffic on VATSIM or IVAO: departures (green ▲, on the ground waiting to leave), locals (purple, flying from and back to the same airport), prefiles (white, VATSIM flight plans filed by pilots who aren't connected yet), arrivals (amber ▼, on their way in) and landed (red ▼). Hover a count for the list: callsign, aircraft, where they're going or coming from (arrivals sorted by distance to go) and the pilot's name, or CID for prefiles. Click a pilot in the list to find them on the map. Airports with ATC always show; zoom in to see quieter ones.
@@ -15,6 +15,7 @@ All notable changes to Flare. Newest first.
 - **ATIS is yellow and delivery blue.** The airport ATC letters are now coloured like VATSIM Radar: D blue, G green, T red and A (ATIS) yellow.
 
 ### Fixed
+- **The taxi route bar is back at the bottom of the map.** It had moved into the column on the right, on top of Layers and ATC on your route.
 - **Flare pilots no longer vanish from the map now and then.** The Flare live service kept everyone's position only in memory, so whenever Cloudflare restarted it (which happens from time to time) every pilot disappeared until their next report, and their recorded path was lost. It now keeps positions and paths in its database and picks them straight back up after a restart.
 - **Flare pilots no longer flicker on the map.** When your sim paused, opened a menu or was loading, Flare stopped getting data and took you off the live map within 10 seconds, then put you back when the data returned, so other pilots saw you disappear and come back. Flare now keeps showing your last position for up to 5 minutes while the sim is still connected, and only leaves the map straight away when you go private or close the sim.
 - **Click a Flare pilot to see their whole flight.** The Flare live service now records each Flare pilot's path for the flight (up to 12 hours), so clicking them shows their trail from the start, not just the part your Flare saw since you opened it. A new flight plan starts a new path, and going private removes it.
