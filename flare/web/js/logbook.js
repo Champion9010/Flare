@@ -69,7 +69,7 @@ function renderLog() {
     $("log").innerHTML = fsort.length ? fsort.map((r) => r.kind === "flight" ? `<tr data-flight="${r.id}" class="${r.id === selectedFlight ? "sel" : ""}">
       <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight_no || "—")}</td><td>${esc(r.aircraft || "—")}</td>
       <td>${esc(r.origin || "—")}</td><td>${esc(r.destination || "—")}</td><td>${hm(r.block_min)}</td><td>${hm(r.air_min)}</td>
-      <td>${fmt(r.distance_nm)} nm</td><td>${r.fuel_lb ? Math.round(r.fuel_lb).toLocaleString() + " lb" : "—"}</td>
+      <td>${fmt(r.distance_nm)} nm</td><td>${r.fuel_lb ? fmtW(r.fuel_lb) : "—"}</td>
       <td>${grade(r)}</td>
       <td><button class="del" title="Delete" data-delflight="${r.id}">✕</button></td></tr>`
       : `<tr ${r.kind === "landing" ? `data-id="${r.id}"` : `data-dep="${r.id}"`} class="part">

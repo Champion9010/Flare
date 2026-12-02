@@ -27,8 +27,7 @@ function renderReport(r) {
       <div class="vs" style="color:${vsColor(t.vs_fpm)}">${fmt(t.vs_fpm)}<small> fpm</small></div>
       <div class="label">${esc(t.label)}</div>
       <div class="sub">${esc(r.aircraft || "")}${rw ? ` · ${esc(rw.airport)} ${esc(rw.ident)}` : ""}
-        · <span title="Source of the landing rate">${t.vs_source === "simulator" ? "sim touchdown value" : "vertical speed"}</span>
-        ${t.vs_source === "simulator" && t.vs_contact_fpm !== undefined ? ` · V/S at contact ${fmt(t.vs_contact_fpm)} fpm` : ""}${onlineTag(r)}</div>
+        · <span title="${t.vs_source === "simulator" ? "The landing rate MSFS records at the moment the wheels touch, the figure landing-rate tools use. The V/S needle reads differently around touchdown (it jumps as the gear compresses), so it isn't shown here." : "This simulator doesn't record a touchdown rate, so Flare uses the vertical speed at contact."}" style="cursor:help;border-bottom:1px dotted currentColor">${t.vs_source === "simulator" ? "landing rate from MSFS" : "vertical speed at contact"}</span>${onlineTag(r)}</div>
     </div>
     <div class="ring"><svg width="92" height="92"><circle cx="46" cy="46" r="40" fill="none" stroke="${css("--panel2")}" stroke-width="8"/>
       <circle cx="46" cy="46" r="40" fill="none" stroke="${scoreColor(sc.total)}" stroke-width="8" stroke-linecap="round"
