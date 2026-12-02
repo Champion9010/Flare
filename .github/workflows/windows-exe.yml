@@ -56,7 +56,8 @@ jobs:
             $v = $m.Matches[0].Groups[1].Value
           }
           $auto = "false"
-          if ("${{ github.ref }}" -eq "refs/heads/main" -and "${{ github.event_name }}" -eq "push") {
+          # a manual run on main counts too: GitHub doesn't start workflows for an app's push that changes them
+          if ("${{ github.ref }}" -eq "refs/heads/main" -and ("${{ github.event_name }}" -eq "push" -or "${{ github.event_name }}" -eq "workflow_dispatch")) {
             if (-not (git tag --list "v$v")) { $auto = "true" }
           }
           "VERSION=$v" >> $env:GITHUB_ENV
@@ -78,7 +79,7 @@ jobs:
       # deployed from server/ and its address is built into the app. Needs the CLOUDFLARE_API_TOKEN secret
       # (and CLOUDFLARE_ACCOUNT_ID if the token can see more than one account).
       - name: Deploy the Flare live service
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
