@@ -2,6 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.4] - 2026-12-02
+
+### Added
+- **Airports on the map, as on VATSIM Radar.** Each airport shows its ICAO code with its ATC letters under it, and next to them a coloured count of its traffic on VATSIM or IVAO: departures (green ▲, on the ground waiting to leave), locals (purple, flying from and back to the same airport), prefiles (white, VATSIM flight plans filed by pilots who aren't connected yet), arrivals (amber ▼, on their way in) and landed (red ▼). Hover a count for the list: callsign, aircraft, where they're going or coming from (arrivals sorted by distance to go) and the pilot's name, or CID for prefiles. Click a pilot in the list to find them on the map. Airports with ATC always show; zoom in to see quieter ones.
+
+### Changed
+- **ATIS is yellow and delivery blue.** The airport ATC letters are now coloured like VATSIM Radar: D blue, G green, T red and A (ATIS) yellow.
+
 ## [1.3.14] - 2026-12-01
 
 ### Added

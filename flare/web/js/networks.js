@@ -329,7 +329,7 @@ const FRIEND_COLOR = "#22c55e";
 const NET_NAMES = { flare: "Flare", vatsim: "VATSIM", ivao: "IVAO" };
 const SIM_NAMES = { msfs: "MSFS", xplane: "X-Plane" };
 const ATC_LETTER = { DEL: "D", GND: "G", TWR: "T", ATIS: "A" };     // airport badges (A is ATIS, as on VATSIM Radar); approach and centre have none
-const ATC_COLORS = { DEL: "#71717a", GND: "#16a34a", TWR: "#dc2626", APP: "#d97706", ATIS: "#52525b" };
+const ATC_COLORS = { DEL: "#2563eb", GND: "#16a34a", TWR: "#dc2626", APP: "#d97706", ATIS: "#eab308" };
 function netColor(net) { return NET_COLORS[net] || (isDark() ? "#e4e4e7" : "#3f3f46"); }
 function paintNetDots() { document.querySelectorAll("[data-dot]").forEach((d) => d.style.background = netColor(d.dataset.dot)); }
 function friendSet() {
@@ -419,7 +419,8 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
   },
   _hideTip() { if (this._tip && this._map) this._map.removeLayer(this._tip); this._tip = null; hoverTrail(null); },
   _hover(e) {
-    const p = this.find(e.containerPoint);
+    const over = e.originalEvent && e.originalEvent.target;          // an airport's counts or its list are on top
+    const p = over && over.closest && over.closest("[data-apt], #apt-pop") ? null : this.find(e.containerPoint);
     this._map.getContainer().style.cursor = p ? "pointer" : "";
     hoverTrail(p);
     if (!p) return this._hideTip();
@@ -576,21 +577,14 @@ async function pollNetworks() {
           .addTo(g.atc);
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
       }
-      const byAirport = {};
-      for (const a of d.atc) if (a.lat !== null && (!a.fir || a.kind === "APP")) (byAirport[a.callsign.split("_")[0]] = byAirport[a.callsign.split("_")[0]] || []).push(a);
-      for (const list of Object.values(byAirport)) {
-        // letters for the airport's own positions only: approach (like centre) shows as its area, and in the details
-        const kinds = [...new Set(list.map((a) => a.kind))].filter((k) => ATC_LETTER[k])
-          .sort((x, y) => ["DEL", "GND", "TWR", "ATIS"].indexOf(x) - ["DEL", "GND", "TWR", "ATIS"].indexOf(y));
-        if (!kinds.length) continue;
-        L.marker([list[0].lat, list[0].lon], { icon: L.divIcon({ className: "", iconSize: [kinds.length * 13, 12],
-          html: `<div class="atc-icon">${kinds.map((k) => `<i style="background:${ATC_COLORS[k] || "#71717a"}">${ATC_LETTER[k]}</i>`).join("")}</div>` }) })
-          .bindTooltip(list.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}`).join("<br>"))
-          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); selectAtc(net + "|@" + list[0].callsign.split("_")[0], null, null, list, net); })
-          .addTo(g.atc);
-      }
+      APTS.atc[net] = d.atc;
     }
+    if (w.pilots && d.airports) APTS.traffic[net] = d.airports;
   }
+  for (const net of Object.keys(APTS.atc)) if (!nets.includes(net) || !wanted[net].atc) delete APTS.atc[net];
+  for (const net of Object.keys(APTS.traffic)) if (!nets.includes(net) || !wanted[net].pilots) delete APTS.traffic[net];
+  APTS.pilots = traffic;
+  drawAirports();
   MAP.busy.clearLayers();
   if ($("ml-busy").checked) {
     const seen = {};
@@ -614,6 +608,112 @@ async function pollNetworks() {
     (nF ? ` · ${nF} ${t(nF === 1 ? "friend" : "friends")}` : "") : "";
   $("net-status").innerHTML = status.join("<br>");
   if (nets.length) MAP.netTimer = setTimeout(pollNetworks, 15000);
+}
+// ---- airports, as on VATSIM Radar: the ICAO, its ATC letters, and its traffic counted by kind (hover a count for the list)
+const APTS = { atc: {}, traffic: {}, pilots: [] };
+const APT_KINDS = [                                    // [kind, title, symbol, colour]
+  ["dep", "Departures", "▲", "#22c55e"], ["local", "Locals", "▬", "#a855f7"], ["prefile", "Prefiles", "▬", null],
+  ["arr", "Arrivals", "▼", "#f59e0b"], ["landed", "Landed", "▼", "#ef4444"]];
+function aptKindColor(c) { return c || (isDark() ? "#e4e4e7" : "#52525b"); }
+function drawAirports() {
+  if (!MAP.map) return;
+  if (!MAP.apts) {
+    MAP.map.createPane("apts").style.zIndex = 640;     // above the aircraft, so the counts can be hovered
+    MAP.apts = L.layerGroup().addTo(MAP.map); MAP.map.on("zoomend moveend", () => drawAirports()); wireAptPop();
+  }
+  const pop = $("apt-pop");
+  if (pop && pop.style.display === "block") { MAP.aptPending = true; return; }   // redraw once the list closes
+  MAP.aptPending = false;
+  MAP.apts.clearLayers();
+  const apts = {};                                     // icao -> {lat, lon, atc: [[net, a]], counts, lists}
+  const get = (icao, lat, lon) => apts[icao] || (apts[icao] = { icao, lat, lon, atc: [], lists: Object.fromEntries(APT_KINDS.map((k) => [k[0], []])) });
+  for (const [net, list] of Object.entries(APTS.atc))
+    for (const a of list) if (a.lat !== null && ATC_LETTER[a.kind] && (!a.fir || a.kind === "APP")) get(a.callsign.split("_")[0], a.lat, a.lon).atc.push([net, a]);
+  for (const [net, list] of Object.entries(APTS.atc))           // approach shows in the details, not as a letter
+    for (const a of list) if (a.kind === "APP" && a.lat !== null && apts[a.callsign.split("_")[0]]) apts[a.callsign.split("_")[0]].atc.push([net, a]);
+  for (const [net, map] of Object.entries(APTS.traffic))
+    for (const [icao, e] of Object.entries(map)) { const x = get(icao, e.lat, e.lon); for (const [k] of APT_KINDS) for (const r of e[k] || []) x.lists[k].push({ ...r, net }); }
+  // how much traffic an airport needs to show at this zoom (airports with ATC always show)
+  const z = MAP.map.getZoom(), need = z >= 7 ? 1 : z >= 6 ? 3 : z >= 5 ? 6 : z >= 4 ? 12 : 25;
+  const view = MAP.map.getBounds().pad(0.2);
+  const shown = Object.values(apts).map((a) => ({ ...a, n: APT_KINDS.reduce((s, [k]) => s + a.lists[k].length, 0) }))
+    .filter((a) => (a.atc.some(([, x]) => x.kind !== "APP") || a.n >= need) && view.contains([a.lat, a.lon]))
+    .sort((x, y) => y.n - x.n).slice(0, 400);
+  MAP.aptShown = {};
+  for (const a of shown) {
+    MAP.aptShown[a.icao] = a;
+    const kinds = [...new Set(a.atc.map(([, x]) => x.kind))].filter((k) => ATC_LETTER[k])
+      .sort((x, y) => ["DEL", "GND", "TWR", "ATIS"].indexOf(x) - ["DEL", "GND", "TWR", "ATIS"].indexOf(y));
+    const counts = APT_KINDS.filter(([k]) => a.lists[k].length).map(([k, , sym, c]) =>
+      `<span data-apt="${esc(a.icao)}" data-k="${k}" style="color:${aptKindColor(c)}"><i>${sym}</i>${a.lists[k].length}</span>`).join("");
+    L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "apt-marker", iconSize: [0, 0],
+      html: `<div class="apt"><div class="apt-l"><b>${esc(a.icao)}</b>${kinds.length ? `<div class="atc-icon" data-apt="${esc(a.icao)}" data-k="atc">${kinds.map((k) =>
+        `<i style="background:${ATC_COLORS[k] || "#71717a"};color:${k === "ATIS" ? "#1c1917" : "#fff"}">${ATC_LETTER[k]}</i>`).join("")}</div>` : ""}</div>
+        ${counts ? `<div class="apt-n">${counts}</div>` : ""}</div>` }), keyboard: false, pane: "apts" })
+      .addTo(MAP.apts);
+  }
+}
+// the list that opens when you hover a count (it stays open while the mouse is on it)
+function wireAptPop() {
+  const box = MAP.map.getContainer();
+  let pop = $("apt-pop");
+  if (!pop) { pop = document.createElement("div"); pop.id = "apt-pop"; pop.className = "apt-pop"; box.appendChild(pop); }
+  L.DomEvent.disableClickPropagation(pop); L.DomEvent.disableScrollPropagation(pop);
+  let hideT;
+  const hide = () => { hideT = setTimeout(() => { pop.style.display = "none"; pop.dataset.key = ""; if (MAP.aptPending) drawAirports(); }, 250); };
+  box.addEventListener("mouseover", (e) => {
+    const el = e.target.closest && e.target.closest("[data-apt]");
+    if (el) { clearTimeout(hideT); showAptPop(el); } else if (e.target.closest && e.target.closest("#apt-pop")) clearTimeout(hideT);
+  });
+  box.addEventListener("mouseout", (e) => { if (e.target.closest && e.target.closest("[data-apt], #apt-pop")) hide(); });
+  box.addEventListener("click", (e) => {
+    const el = e.target.closest && e.target.closest("[data-apt]");
+    if (el) {                                          // the ATC letters open the controllers' details
+      L.DomEvent.stop(e);
+      const a = MAP.aptShown[el.dataset.apt];
+      if (a && el.dataset.k === "atc") { const owners = a.atc.map(([, x]) => x); selectAtc(a.atc[0][0] + "|@" + a.icao, null, null, owners, a.atc[0][0]); }
+      return;
+    }
+    const row = e.target.closest && e.target.closest("#apt-pop [data-cs]");
+    if (row) {                                         // a pilot in the list: show them on the map
+      const p = (APTS.pilots || []).find((x) => x.callsign === row.dataset.cs && x.net === row.dataset.net);
+      if (p) { MAP.map.panTo([p.lat, p.lon]); showPilot(p); }
+    }
+  });
+}
+function showAptPop(el) {
+  const pop = $("apt-pop"), a = MAP.aptShown[el.dataset.apt], k = el.dataset.k;
+  if (!a || !pop) return;
+  const key = a.icao + "|" + k;
+  if (pop.dataset.key === key && pop.style.display === "block") return;
+  pop.dataset.key = key;
+  let title, color, rows;
+  if (k === "atc") {
+    title = `${a.icao} ATC`; color = ATC_COLORS.TWR;
+    rows = a.atc.map(([net, x]) => `<div class="apt-row"><b class="cs">${esc(x.callsign)}</b><span class="dot">•</span>${esc(x.freq || "—")}
+      ${x.controller ? `<span class="dot">•</span><b>${esc(x.controller)}</b>` : ""}${Object.keys(APTS.atc).length > 1 ? `<span class="dot">•</span>${NET_NAMES[net] || net}` : ""}</div>`);
+  } else {
+    const kind = APT_KINDS.find((x) => x[0] === k);
+    title = `${a.icao} ${t(kind[1])}`; color = aptKindColor(kind[3]);
+    const inbound = k === "arr" || k === "landed";
+    const live = new Set((APTS.pilots || []).map((p) => p.net + ":" + p.callsign));
+    rows = a.lists[k].map((r) => {
+      const other = inbound ? r.dep : r.arr;
+      return `<div class="apt-row ${live.has(r.net + ":" + r.cs) ? "go" : ""}" data-cs="${esc(r.cs || "")}" data-net="${esc(r.net)}"><b class="cs">${esc(r.cs || "")}</b>
+        ${r.dep || r.arr ? `<span class="dot">•</span>${esc(r.ac || "")}${other ? `<span class="dot">•</span>${t(inbound ? "from" : "to")} <b>${esc(other)}</b>` : ""}`
+          : `<span class="dot">•</span>${t("No flight plan")}`}
+        ${r.nm !== null && r.nm !== undefined ? `<span class="dot">•</span>${r.nm.toLocaleString()} nm` : ""}
+        <span class="dot">•</span><b>${esc(k === "prefile" ? String(r.cid || "") : r.name || String(r.cid || ""))}</b></div>`;
+    });
+  }
+  pop.innerHTML = `<div class="apt-t" style="color:${color}">${esc(title)}</div><div class="apt-rows">${rows.join("")}</div>`;
+  const br = MAP.map.getContainer().getBoundingClientRect(), r = el.getBoundingClientRect();
+  pop.style.display = "block";
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let x = r.right - br.left + 10, y = r.top - br.top - 14;
+  if (x + w > br.width - 8) x = Math.max(8, r.left - br.left - w - 10);
+  y = Math.max(8, Math.min(y, br.height - h - 8));
+  pop.style.left = x + "px"; pop.style.top = y + "px";
 }
 // ---- you on VATSIM (connection, filed plan, squawk) and the ATIS at your airports
 const NETME = { timer: null, data: null };

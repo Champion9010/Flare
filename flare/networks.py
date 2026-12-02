@@ -155,7 +155,14 @@ def normalise_vatsim(d: dict, spy: VatSpy) -> dict:
         pilots.append({"callsign": p.get("callsign"), "lat": lat, "lon": lon, "alt": _num(p.get("altitude")) or 0,
                        "hdg": _num(p.get("heading")) or 0, "gs": _num(p.get("groundspeed")) or 0,
                        "type": (fp.get("aircraft_short") or fp.get("aircraft") or "").split("/")[0],
-                       "dep": fp.get("departure"), "arr": fp.get("arrival"), "name": p.get("name"), "cid": p.get("cid")})
+                       "dep": fp.get("departure"), "arr": fp.get("arrival"), "name": p.get("name"), "cid": p.get("cid"),
+                       "ac": fp.get("aircraft_faa") or fp.get("aircraft_short") or ""})
+    prefiles = []
+    for p in d.get("prefiles") or []:
+        fp = p.get("flight_plan") or {}
+        if fp.get("departure"):
+            prefiles.append({"callsign": p.get("callsign"), "dep": fp.get("departure"), "arr": fp.get("arrival"),
+                             "ac": fp.get("aircraft_faa") or fp.get("aircraft_short") or "", "name": p.get("name"), "cid": p.get("cid")})
     atc = []
     for c in list(d.get("controllers") or []) + [dict(a, facility=-1) for a in (d.get("atis") or [])]:
         cs = c.get("callsign") or ""
@@ -167,7 +174,7 @@ def normalise_vatsim(d: dict, spy: VatSpy) -> dict:
         if c.get("atis_code"):
             a["code"] = str(c["atis_code"]).strip()[:1]
         atc.append(a)
-    return {"pilots": pilots, "atc": atc}
+    return {"pilots": pilots, "atc": atc, "prefiles": prefiles}
 
 
 def normalise_ivao(d: dict, spy: VatSpy) -> dict:
@@ -183,7 +190,8 @@ def normalise_ivao(d: dict, spy: VatSpy) -> dict:
         pilots.append({"callsign": p.get("callsign"), "lat": lat, "lon": lon, "alt": _num(tr.get("altitude")) or 0,
                        "hdg": _num(tr.get("heading")) or 0, "gs": _num(tr.get("groundSpeed")) or 0,
                        "type": ac.get("icaoCode") if isinstance(ac, dict) else fp.get("aircraftId"),
-                       "dep": fp.get("departureId"), "arr": fp.get("arrivalId"), "cid": p.get("userId")})
+                       "dep": fp.get("departureId"), "arr": fp.get("arrivalId"), "cid": p.get("userId"),
+                       "ac": _ivao_type(ac, fp)})
     atc = []
     for c in (clients.get("atcs") or []) + (clients.get("atis") or []):
         cs = c.get("callsign") or ""
@@ -204,6 +212,99 @@ def normalise_ivao(d: dict, spy: VatSpy) -> dict:
             a["lat"], a["lon"] = _num(tr.get("latitude")), _num(tr.get("longitude"))
         atc.append(a)
     return {"pilots": pilots, "atc": atc}
+
+
+def _ivao_type(ac, fp) -> str:
+    """IVAO aircraft as VATSIM writes it: H/B772 for heavies, A20N otherwise."""
+    if not isinstance(ac, dict):
+        return str(fp.get("aircraftId") or "")
+    icao = str(ac.get("icaoCode") or "")
+    return f"{ac['wakeTurbulence']}/{icao}" if icao and ac.get("wakeTurbulence") in ("H", "J") else icao
+
+
+# ------------------------------------------------------------------ airport traffic lists
+GROUND_KT = 50          # slower than this, close to an airport: on the ground there
+NEAR_NM = 6             # how close counts as "at" the airport
+KINDS = ("dep", "local", "prefile", "arr", "landed")
+
+
+def _nm(lat1, lon1, lat2, lon2) -> float:
+    import math
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 2 * 3440.065 * math.asin(math.sqrt(min(1.0, a)))
+
+
+def _nearest_airport(spy: "VatSpy", lat: float, lon: float, max_nm: float) -> Optional[str]:
+    grid = getattr(spy, "_grid", None)
+    if grid is None:                                   # airports by 1-degree square, built once
+        grid = {}
+        for icao, (a_lat, a_lon, _) in spy.airports.items():
+            grid.setdefault((int(a_lat // 1), int(a_lon // 1)), []).append(icao)
+        spy._grid = grid
+    best, best_d = None, max_nm
+    gy, gx = int(lat // 1), int(lon // 1)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            for icao in grid.get((gy + dy, gx + dx), ()):
+                a = spy.airports[icao]
+                d = _nm(lat, lon, a[0], a[1])
+                if d < best_d:
+                    best, best_d = icao, d
+    return best
+
+
+def airport_traffic(pilots: list, prefiles: list, spy: "VatSpy") -> dict:
+    """Each airport's traffic, as on VATSIM Radar: {icao: {lat, lon, dep, local, prefile, arr, landed}}.
+
+    dep:     on the ground at their departure airport (or on the ground there without a flight plan)
+    local:   departing and arriving at the same airport
+    prefile: filed but not connected yet (VATSIM only)
+    arr:     on the way in (airborne, or anywhere but on the ground at their departure airport)
+    landed:  on the ground at their destination"""
+    out: dict = {}
+
+    def add(icao, kind, row):
+        icao = (icao or "").upper()
+        ap = spy.airports.get(icao)
+        if not ap:
+            return
+        e = out.get(icao)
+        if e is None:
+            e = out[icao] = {"lat": ap[0], "lon": ap[1], **{k: [] for k in KINDS}}
+        e[kind].append(row)
+
+    def at(p, icao) -> Optional[float]:
+        ap = spy.airports.get((icao or "").upper())
+        return _nm(p["lat"], p["lon"], ap[0], ap[1]) if ap else None
+
+    for p in pilots:
+        row = {"cs": p.get("callsign"), "ac": p.get("ac") or p.get("type") or "", "name": p.get("name") or "",
+               "cid": p.get("cid"), "dep": p.get("dep") or "", "arr": p.get("arr") or ""}
+        dep, arr = (p.get("dep") or "").upper(), (p.get("arr") or "").upper()
+        slow = (p.get("gs") or 0) < GROUND_KT
+        if not dep and not arr:
+            if slow:
+                icao = _nearest_airport(spy, p["lat"], p["lon"], 3)
+                if icao:
+                    add(icao, "dep", row)
+            continue
+        if dep and dep == arr:
+            add(dep, "local", row)
+            continue
+        d_dep, d_arr = at(p, dep), at(p, arr)
+        if slow and d_arr is not None and d_arr < NEAR_NM:
+            add(arr, "landed", row)
+        elif slow and d_dep is not None and d_dep < NEAR_NM:
+            add(dep, "dep", row)
+        elif arr:
+            add(arr, "arr", {**row, "nm": round(d_arr) if d_arr is not None else None})
+    for p in prefiles or []:
+        add(p.get("dep"), "prefile", {"cs": p.get("callsign"), "ac": p.get("ac") or "", "name": p.get("name") or "",
+                                      "cid": p.get("cid"), "dep": p.get("dep") or "", "arr": p.get("arr") or ""})
+    for e in out.values():
+        e["arr"].sort(key=lambda r: r["nm"] if r.get("nm") is not None else 1e9)
+    return out
 
 
 def busy_airports(pilots: list, spy: "VatSpy", top: int = 25) -> list:
@@ -377,6 +478,7 @@ class Networks:
                 if z:
                     out["zones"][icao] = z
         out["busy"] = busy_airports(out.get("pilots") or [], spy)
+        out["airports"] = airport_traffic(out.get("pilots") or [], out.get("prefiles") or [], spy)
         out["fetched"] = now
         self._cache[network] = (now, out)
         return out
