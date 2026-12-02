@@ -80,7 +80,7 @@ def parse_ofp(ofp: dict) -> dict:
         "procedures": _procedures(ofp),
         # EFB details
         "alternate_name": _s(ofp, "alternate", "name"),
-        "sched_out": _num(_s(ofp, "times", "sched_out")), "sched_in": _num(_s(ofp, "times", "sched_in")),
+        "sched_out": _num(_s(ofp, "times", "sched_out")), "sched_in": _num(_s(ofp, "times", "sched_in")), "taxi_in_min": round(_num(_s(ofp, "times", "taxi_in")) / 60) if _num(_s(ofp, "times", "taxi_in")) else None,
         "cost_index": _s(ofp, "general", "costindex"), "step_climbs": _s(ofp, "general", "stepclimb_string"),
         "avg_wind": _s(ofp, "general", "avg_wind_comp"), "air_distance": _num(_s(ofp, "general", "air_distance")),
         "fuel_plan": {k: _num(_s(ofp, "fuel", k)) for k in ("taxi", "enroute_burn", "contingency", "alternate_burn", "reserve",

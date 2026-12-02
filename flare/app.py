@@ -24,7 +24,7 @@ DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile"
                     "leaderboard": True, "pilot_name": "", "lb_synced": 0, "lb_profile_sent": "",
                     "premium_cache": {}, "account_fid": 0, "licence_key": "", "licence_instance": "", "cloud_synced": 0,
                     "early_access": False, "autosave": True, "autosave_every": 5, "autosave_keep": 6,
-                    "pause_tod": False, "discord": True, "flight_notes": "", "network": "", "vatsim_cid": "", "bookmarks":
+                    "pause_tod": False, "discord": True, "flight_notes": "", "network": "", "vatsim_cid": "", "window_frame": "custom", "bookmarks":
                     "SimBrief|https://dispatch.simbrief.com/\nNavigraph Charts|https://charts.navigraph.com/\nVATSIM Radar|https://vatsim-radar.com/\nSkyVector|https://skyvector.com/"}
 
 
@@ -75,6 +75,7 @@ class AppContext:
         self.hangar: Any = None                   # Hangar, set by the app (manual flights pick an aircraft from it)
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
         self.set_titlebar: Optional[Callable[[bool, str], None]] = None   # colours the window's title bar (desktop window)
+        self.window: Any = None                   # WinFrame: Flare's own window buttons, move and resize (winframe.py)
         self.quit_hooks: list[Callable[[], None]] = []   # run before Flare closes (e.g. save the flight in progress)
         self.quit: Callable[[], None] = self._quit
         updater.listeners.append(lambda st: self.publish("app", self.info()))
@@ -108,6 +109,8 @@ class AppContext:
             "discord_status": getattr(self.discord, "status", "") if self._discord() else "",
             "simbrief_status": self.simbrief_status,
             "msfs_panel": self.msfs_panel_info(),
+            "window_frame": "custom" if self.window is not None else "",
+            "window_maximized": bool(getattr(self.window, "maximized", False)),
         }
 
     # ------------------------------------------------------------- in-sim panel

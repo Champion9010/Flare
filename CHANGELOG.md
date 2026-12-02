@@ -2,13 +2,16 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.4.1] - 2026-12-02
+## [1.4.2] - 2026-12-02
 
 ### Added
 - **Airports on the map, as on VATSIM Radar.** Each airport shows its ICAO code with its ATC letters under it, and next to them a coloured count of its traffic on VATSIM or IVAO: departures (green ▲, on the ground waiting to leave), locals (purple, flying from and back to the same airport), prefiles (white, VATSIM flight plans filed by pilots who aren't connected yet), arrivals (amber ▼, on their way in) and landed (red ▼). Hover a count for the list: callsign, aircraft, where they're going or coming from (arrivals sorted by distance to go) and the pilot's name, or CID for prefiles. Click a pilot in the list to find them on the map. Airports with ATC always show; zoom in to see quieter ones.
 
+- **Block times on the flight card.** The flight card on the map now shows off blocks and on blocks in real (UTC) time, like Volanta: the actual time once it's happened, an estimate before (on blocks from your distance to go and ground speed in the air, plus taxi-in), each with its scheduled time from your SimBrief plan, and whether you're early, on time or late.
+- **Flare's own title bar.** On Windows, Flare no longer has the Windows title bar: minimise, maximise and close are in Flare's top bar, like Volanta. Drag the top bar to move the window, double-click it (or drag it to the top of the screen) to maximise, drag it away to restore, and drag any edge or corner to resize. Maximised, Flare stops at the taskbar. Prefer the standard title bar? Turn it off in ⚙ Settings → Window and restart Flare.
+
 ### Changed
-- **The window's title bar matches Flare.** On Windows 11 the bar at the top of the Flare window (with minimise, maximise and close) is now the same colour as Flare's own top bar, dark or light with your theme, so it no longer shows as a white strip. Windows 10 gets a dark title bar with the dark theme. The overlay window's bar is dark too.
+- **The window's title bar matches Flare.** With the standard Windows title bar, on Windows 11 the bar at the top of the Flare window (with minimise, maximise and close) is now the same colour as Flare's own top bar, dark or light with your theme, so it no longer shows as a white strip. Windows 10 gets a dark title bar with the dark theme. The overlay window's bar is dark too.
 - **ATIS is yellow and delivery blue.** The airport ATC letters are now coloured like VATSIM Radar: D blue, G green, T red and A (ATIS) yellow.
 
 ## [1.3.14] - 2026-12-01

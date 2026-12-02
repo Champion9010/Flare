@@ -346,6 +346,7 @@ function connect() {
     selectedDep = r.id; selectedId = null; reportBack = null; showView("report"); renderReport(r); });
   es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); pbToast(r); loadLog(); if (onMap()) return; selectedId = r.id; reportBack = null; showView("report"); renderReport(r); });
   es.addEventListener("app", (e) => renderApp(JSON.parse(e.data)));
+  es.addEventListener("window", (e) => document.body.classList.toggle("win-max", !!JSON.parse(e.data).maximized));
   es.addEventListener("notice", (e) => {
     const n = JSON.parse(e.data), el = document.createElement("div");
     el.className = "notice-toast";

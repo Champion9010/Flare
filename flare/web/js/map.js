@@ -232,7 +232,7 @@ async function pollLive(first) {
   MAP.paused = !!d.paused;
   drawLandings(d.landings || []);
   const s = d.sample;
-  MAP.lastSample = s; MAP.lastStatus = d.status; MAP.lastDiversion = d.diversion;
+  MAP.lastSample = s; MAP.lastStatus = d.status; MAP.lastDiversion = d.diversion; MAP.lastBlock = d.block || null;
   renderFlightCard();
   if (!MAP.divert) MAP.divert = L.layerGroup().addTo(MAP.map);
   MAP.divert.clearLayers();
@@ -451,6 +451,7 @@ function renderFlightCard(force) {
     ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
       <div class="ap" style="text-align:right">${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
+    ${f ? fcTimes(f, toGo, s) : ""}
     ${f && f.origin ? `<div class="fc-procs">${fcProcChips(f, procs)}
       ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}
     ${peSides.length ? procEditor(f, "fc", peSides) : ""}
@@ -492,6 +493,29 @@ function renderFlightCard(force) {
   };
 }
 
+// off blocks and on blocks in real (UTC) time, against the schedule: actual once it's happened, estimated before
+function fcTimes(f, toGo, s) {
+  const b = MAP.lastBlock || {}, now = Date.now() / 1000;
+  const hhmm = (u) => u ? new Date(u * 1000).toISOString().slice(11, 16) : "—";
+  const planBlock = f.sched_in && f.sched_out ? f.sched_in - f.sched_out : f.block_min ? f.block_min * 60 : null;
+  const off = b.off || null;
+  const offEst = off ? null : f.sched_out && f.sched_out > now ? f.sched_out : now;
+  let on = b.on || null, onEst = null;
+  if (!on) {
+    if (b.airborne && toGo !== null && s && s.gs_kt > 80) onEst = now + toGo / s.gs_kt * 3600 + (f.taxi_in_min || 5) * 60;
+    else if (planBlock) onEst = (off || offEst) + planBlock;
+  }
+  if (!f.sched_out && !f.sched_in && !off && !on && !onEst) return "";
+  const arr = on || onEst;
+  const delay = arr && f.sched_in ? Math.round((arr - f.sched_in) / 60) : null;
+  const st = delay === null || Math.abs(delay) > 24 * 60 ? null : delay < -5 ? ["Early", "good"] : delay <= 15 ? ["On time", "good"] : ["Late", "bad"];
+  const side = (label, actual, est, sched) => `<div class="fct-side"><small>${t(label)} (UTC)</small>
+    <b>${actual ? hhmm(actual) : `<span class="est">${t("est")}</span> ${hhmm(est)}`}</b>
+    <small>${f[sched] ? `${t("Scheduled")}: ${hhmm(f[sched])}` : "&nbsp;"}</small></div>`;
+  return `<div class="fc-times">${side("Off blocks", off, offEst, "sched_out")}
+    <div class="fct-mid"><span class="pl">✈</span>${st ? `<span class="fct-st ${st[1]}"><i></i>${t(st[0])}</span>` : ""}</div>
+    <div style="text-align:right">${side("On blocks", on, onEst, "sched_in")}</div></div>`;
+}
 // the flight card's runway and procedure chips: departure, then a dash, then the arrival in the order you fly it
 function fcProcChips(f, procs) {
   const chip = (cls, title, text) => `<span class="${cls}" title="${t(title)}">${esc(text)}</span>`;

@@ -1106,3 +1106,17 @@ Object.assign(I18N.es, { "ATIS": "ATIS", "landing": "aterrizaje", "departing": "
 Object.assign(I18N.de, { "Locals": "Lokal", "Prefiles": "Vorab aufgegeben", "Arrivals": "Ankünfte", "Landed": "Gelandet", "No flight plan": "Kein Flugplan", "to": "nach", "from": "von" });
 Object.assign(I18N.fr, { "Locals": "Locaux", "Prefiles": "Plans déposés", "Arrivals": "Arrivées", "Landed": "Posés", "No flight plan": "Pas de plan de vol", "to": "vers", "from": "de" });
 Object.assign(I18N.es, { "Locals": "Locales", "Prefiles": "Planes presentados", "Arrivals": "Llegadas", "Landed": "Aterrizados", "No flight plan": "Sin plan de vuelo", "to": "a", "from": "de" });
+// Block times on the flight card
+Object.assign(I18N.de, { "Off blocks": "Off-Block", "On blocks": "On-Block", "est": "ca.", "Scheduled": "Geplant", "Early": "Früh" });
+Object.assign(I18N.fr, { "Off blocks": "Départ cales", "On blocks": "Arrivée cales", "est": "est.", "Scheduled": "Prévu", "Early": "En avance" });
+Object.assign(I18N.es, { "Off blocks": "Fuera calzos", "On blocks": "En calzos", "est": "est.", "Scheduled": "Programado", "Early": "Adelantado" });
+// Flare's own title bar
+Object.assign(I18N.de, { "Window": "Fenster", "Use Flare's own title bar (window buttons in Flare's top bar)": "Flares eigene Titelleiste verwenden (Fensterknöpfe in Flares oberer Leiste)",
+  "Turn this off to get the standard Windows title bar back. Restart Flare to apply the change.": "Schalte das aus, um die normale Windows-Titelleiste zurückzubekommen. Starte Flare neu, damit es wirkt.",
+  "Minimise": "Minimieren", "Maximise": "Maximieren" });
+Object.assign(I18N.fr, { "Window": "Fenêtre", "Use Flare's own title bar (window buttons in Flare's top bar)": "Utiliser la barre de titre de Flare (boutons de la fenêtre dans la barre du haut de Flare)",
+  "Turn this off to get the standard Windows title bar back. Restart Flare to apply the change.": "Désactivez pour retrouver la barre de titre Windows standard. Redémarrez Flare pour appliquer le changement.",
+  "Minimise": "Réduire", "Maximise": "Agrandir" });
+Object.assign(I18N.es, { "Window": "Ventana", "Use Flare's own title bar (window buttons in Flare's top bar)": "Usar la barra de título de Flare (botones de la ventana en la barra superior de Flare)",
+  "Turn this off to get the standard Windows title bar back. Restart Flare to apply the change.": "Desactívalo para recuperar la barra de título normal de Windows. Reinicia Flare para aplicar el cambio.",
+  "Minimise": "Minimizar", "Maximise": "Maximizar" });
