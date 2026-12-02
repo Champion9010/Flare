@@ -60,9 +60,15 @@ def test_shares_only_when_connected_and_fresh(tmp_path):
     d = p.online()
     assert [x["callsign"] for x in d["pilots"]] == ["EZY1"] and d["sharing"]     # ourselves filtered out
     assert settings.get("presence_key") == body["key"]                            # stable identity
-    eng.last_sample_wall = time.time() - 60                                       # sim went quiet
+    eng.last_sample_wall = time.time() - 60                                       # sim paused or in a menu:
     p.cycle()
-    assert calls[-2][0] == "DELETE" and calls[-1][0] == "GET"                     # leave at once, keep showing traffic
+    assert calls[-1][0] == "POST"                                                 # still on the map (no flicker)
+    eng.last_sample_wall = time.time() - 400                                      # sim went quiet for good
+    p.cycle()
+    assert calls[-2][0] == "DELETE" and calls[-1][0] == "GET"                     # leave, keep showing traffic
+    eng.last_sample_wall, eng.status = time.time(), "Simulator disconnected"      # the sim closed: off at once
+    p.cycle()
+    assert calls[-1][0] != "POST"
 
 
 def test_opt_out_demo_and_own_callsign(tmp_path):
@@ -141,3 +147,21 @@ def test_map_layer_boxes_are_kept_in_settings(tmp_path):
     s.update({"map_options": "trails:1,radar:0,busy:0", "map_layers": "flare:pilots,vatsim:pilots"})
     again = Settings(tmp_path / "s.json")                     # Flare restarted
     assert again.get("map_options") == "trails:1,radar:0,busy:0" and again.get("map_layers") == "flare:pilots,vatsim:pilots"
+
+
+def test_clicked_flare_pilot_gets_the_whole_flight_from_the_service(monkeypatch):
+    from flare.presence import Presence
+    monkeypatch.setenv("FLARE_SERVER", "https://live.example")
+    asked = []
+
+    def get(url, timeout=10):
+        asked.append(url)
+        return {"track": [[49.4, -2.6, 0], [49.5, -2.5, 3000], [49.6, -2.4, 9000]]}
+    settings = type("S", (), {"get": lambda self, k: {"share_position": True, "presence_key": "a" * 32}.get(k),
+                              "update": lambda self, d: None})()
+    pr = Presence(settings, engine=None, get=get, enabled=False)
+    pr.trails.add("flare:0123456789abcdef", 49.61, -2.39, 9500)          # all we've seen ourselves
+    tr = pr.trail("0123456789abcdef")
+    assert asked == ["https://live.example/v1/track?net=flare&id=0123456789abcdef"]
+    assert len(tr) == 4 and tr[0] == [49.4, -2.6, 0] and tr[-1] == [49.61, -2.39, 9500]
+    assert pr.trail("not-an-id") is None and len(asked) == 1           # nothing odd is sent to the service

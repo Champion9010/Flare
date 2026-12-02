@@ -24,7 +24,7 @@ from . import __version__
 log = logging.getLogger(__name__)
 
 INTERVAL_S = 15
-FRESH_S = 10            # the simulator must have sent data this recently to share
+FRESH_S = 300           # keep sharing the last position this long without new data (sim paused, in a menu, loading)
 STALE_S = 90            # traffic older than this is dropped from the map
 
 
@@ -163,6 +163,20 @@ class Presence:
                                 "color": p.get("color"), "party": p.get("party")}
                                for p in pilots if p.get("lat") is not None and p.get("lon") is not None],
                     "atc": [], "sectors": {}, "error": self.error, "sharing": self.sharing}
+
+    def trail(self, uid: str) -> Optional[list]:
+        """A Flare pilot's whole flight so far: from the live service, which records it, if it has more than we've seen."""
+        import re
+        local = self.trails.full(f"flare:{uid}") or []
+        base = server_url()
+        if base and re.fullmatch(r"[0-9a-f]{16}", uid or ""):
+            try:
+                remote = self.get(f"{base}/v1/track?net=flare&id={uid}").get("track") or []
+                if len(remote) > len(local):
+                    return remote + local[-1:]
+            except (OSError, ValueError) as e:
+                log.debug("Couldn't load %s's track from the Flare service: %s", uid, e)
+        return local or None
 
     def kick(self) -> None:
         """Settings changed (e.g. private mode): report or leave the map now, not at the next cycle."""

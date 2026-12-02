@@ -5,6 +5,7 @@
 //   POST   /v1/position     {key, lat, lon, ...}          -> {id, fid, pilots}
 //   DELETE /v1/position     {key}
 //   GET    /v1/traffic                                     -> {pilots}
+//   GET    /v1/track?net=flare&id=<pilot id>               -> {track: [[lat, lon, alt], ...]}  (this flight's path)
 //   POST   /v1/flights      {key, name?, hidden?, flights: [...]}  -> {accepted, fid}
 //   POST   /v1/profile      {key, name?, hidden?}           -> profile
 //   POST   /v1/me           {key, period, sort}             -> own totals, rank, premium
@@ -96,6 +97,10 @@ export class Presence {
     const ip = request.headers.get("CF-Connecting-IP") || "local";
 
     if (path === "/v1/traffic" && method === "GET") return json({ pilots: this.traffic() });
+    if (path === "/v1/track" && method === "GET") {
+      const id = String(url.searchParams.get("id") || "");
+      return json({ track: /^[0-9a-f]{16}$/.test(id) ? this.board.track(id) || [] : [] });
+    }
 
     // public profile + live tracking (premium pilots who switched it on)
     const pm = path.match(/^\/(p|v1\/pilot)\/(\d{8})$/);
@@ -235,6 +240,9 @@ export default {
     if (url.pathname === "/v1/health") return json({ ok: true, service: "flare-live" });
     if (url.pathname === "/") return json({ service: "flare-live", docs: "https://github.com/Champion9010/Flare" });
     if (!url.pathname.startsWith("/v1/") && !/^\/p\/\d{8}$/.test(url.pathname)) return json({ error: "not found" }, 404);
+    if (url.pathname === "/v1/track" && url.searchParams.get("net") === "flare") {   // Flare pilots' paths live with their positions
+      return env.PRESENCE.get(env.PRESENCE.idFromName("global")).fetch(request);
+    }
     if (url.pathname === "/v1/track" || url.pathname === "/v1/trails" || url.pathname === "/v1/tracks/status") {
       return env.TRACKS.get(env.TRACKS.idFromName("global")).fetch(request);
     }

@@ -620,7 +620,7 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if len(parts) == 6 and parts[4] == "trail":
                     net, who = parts[3], urllib.parse.unquote(parts[5])
                     if net == "flare":
-                        tr = engine.presence.trails.full(f"flare:{who}") if engine.presence else None
+                        tr = engine.presence.trail(who) if engine.presence else None
                     else:
                         tr = engine.networks.trail(net, who) if engine.networks else None
                     return self._json({"trail": tr or []})

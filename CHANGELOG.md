@@ -15,6 +15,8 @@ All notable changes to Flare. Newest first.
 - **ATIS is yellow and delivery blue.** The airport ATC letters are now coloured like VATSIM Radar: D blue, G green, T red and A (ATIS) yellow.
 
 ### Fixed
+- **Flare pilots no longer flicker on the map.** When your sim paused, opened a menu or was loading, Flare stopped getting data and took you off the live map within 10 seconds, then put you back when the data returned, so other pilots saw you disappear and come back. Flare now keeps showing your last position for up to 5 minutes while the sim is still connected, and only leaves the map straight away when you go private or close the sim.
+- **Click a Flare pilot to see their whole flight.** The Flare live service now records each Flare pilot's path for the flight (up to 12 hours), so clicking them shows their trail from the start, not just the part your Flare saw since you opened it. A new flight plan starts a new path, and going private removes it.
 - **Fewer antivirus false alarms when downloading Flare.** Flare.exe is now built with its own copy of the launcher that starts it, instead of the ready-made one many other programs (including some malware) share, which antivirus programs often flag on sight. It also carries its name, version and publisher in its file properties.
 - **Scheduled times from SimBrief.** The flight card could show no scheduled off-blocks and on-blocks times for a SimBrief flight. Flare now reads SimBrief's times whether they come as timestamps or as dates and times, and uses SimBrief's estimated times when the plan has no schedule. Import your plan again (or restart Flare) to pick them up.
 
