@@ -1120,3 +1120,7 @@ Object.assign(I18N.fr, { "Window": "Fenêtre", "Use Flare's own title bar (windo
 Object.assign(I18N.es, { "Window": "Ventana", "Use Flare's own title bar (window buttons in Flare's top bar)": "Usar la barra de título de Flare (botones de la ventana en la barra superior de Flare)",
   "Turn this off to get the standard Windows title bar back. Restart Flare to apply the change.": "Desactívalo para recuperar la barra de título normal de Windows. Reinicia Flare para aplicar el cambio.",
   "Minimise": "Minimizar", "Maximise": "Maximizar" });
+Object.assign(I18N.de, { "Scheduled times (UTC)": "Geplante Zeiten (UTC)", "Set scheduled times": "Geplante Zeiten festlegen", "add": "hinzufügen", "Type times as HH:MM (UTC), e.g. 16:30": "Zeiten als HH:MM (UTC) eingeben, z. B. 16:30" });
+Object.assign(I18N.fr, { "Scheduled times (UTC)": "Horaires prévus (UTC)", "Set scheduled times": "Définir les horaires prévus", "add": "ajouter", "Type times as HH:MM (UTC), e.g. 16:30": "Saisissez les heures au format HH:MM (UTC), ex. 16:30" });
+Object.assign(I18N.es, { "Scheduled times (UTC)": "Horarios previstos (UTC)", "Set scheduled times": "Fijar horarios previstos", "add": "añadir", "Type times as HH:MM (UTC), e.g. 16:30": "Escribe las horas como HH:MM (UTC), p. ej. 16:30" });
+Object.assign(I18N.de, { "Cancel": "Abbrechen" }); Object.assign(I18N.fr, { "Cancel": "Annuler" }); Object.assign(I18N.es, { "Cancel": "Cancelar" });

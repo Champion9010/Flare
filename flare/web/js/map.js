@@ -397,6 +397,8 @@ function renderFlightCard(force) {
       <input class="wiz-input" id="fp-alternate" placeholder="${t("Alternate")}" maxlength="4" value="${esc(g.alternate || "")}">
       <input class="wiz-input" id="fp-cruise" placeholder="${t("Cruise")} (FL360)" maxlength="5" value="${g.cruise_alt ? "FL" + Math.round(g.cruise_alt / 100) : ""}">
       <input class="wiz-input" id="fp-registration" placeholder="${t("Registration")}" maxlength="10" value="${esc(g.registration || "")}">
+      <input class="wiz-input" id="fp-sched_out" placeholder="${t("Off blocks")} (UTC) 16:30" maxlength="5" value="${g.sched_out ? new Date(g.sched_out * 1000).toISOString().slice(11, 16) : ""}">
+      <input class="wiz-input" id="fp-sched_in" placeholder="${t("On blocks")} (UTC) 19:30" maxlength="5" value="${g.sched_in ? new Date(g.sched_in * 1000).toISOString().slice(11, 16) : ""}">
       <select class="wiz-input" id="fp-net"><option value="">${t("Offline")}</option>${Object.entries(NETWORKS).map(([k, n]) =>
         `<option value="${k}" ${(g.net || ((appInfo || {}).settings || {}).network || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select>
       <input class="wiz-input full" id="fp-route" placeholder="${t("Route (optional)")}" value="${esc(g.route || "")}"></div>
@@ -407,7 +409,8 @@ function renderFlightCard(force) {
       const val = (id) => $("fp-" + id).value;
       await post("/api/settings", { network: val("net") });
       const r = await post("/api/flight/manual", { callsign: val("callsign"), aircraft: val("aircraft"), origin: val("origin"), destination: val("destination"),
-        alternate: val("alternate"), cruise_alt: val("cruise"), registration: val("registration"), route: val("route"), hangar_id: FC.acId || null });
+        alternate: val("alternate"), cruise_alt: val("cruise"), registration: val("registration"), route: val("route"), hangar_id: FC.acId || null,
+        sched_out: val("sched_out"), sched_in: val("sched_in") });
       if (r.error) { $("fp-msg").textContent = t(r.error); return; }
       FC.mode = null; FC.prefill = null; FC.acId = undefined; lsSet("flare.free", "0"); loadApp();
     };
@@ -481,6 +484,15 @@ function renderFlightCard(force) {
   if ($("fc-prefile")) $("fc-prefile").onclick = () => prefile(f, net, $("fc-msg"));
   if ($("fc-addplan")) $("fc-addplan").onclick = () => { FC.mode = "plan"; renderFlightCard(); };
   $("fc-notes").onclick = () => $("btn-notes").click();
+  card.querySelectorAll(".fct-sched").forEach((el) => el.onclick = () => { FC.schedEdit = true; renderFlightCard(true); $("fs-out").focus(); });
+  if ($("fs-go")) {
+    $("fs-cancel").onclick = () => { FC.schedEdit = false; renderFlightCard(true); };
+    $("fs-go").onclick = async () => {
+      const r = await post("/api/flight/schedule", { sched_out: $("fs-out").value, sched_in: $("fs-in").value });
+      if (r.error) { $("fs-msg").textContent = t(r.error); return; }
+      FC.schedEdit = false; renderApp(r); renderFlightCard(true);
+    };
+  }
   if ($("fc-pe-edit")) $("fc-pe-edit").onclick = () => { FC.procEdit = true; renderFlightCard(true); };
   if ($("fc-pe-go")) wireProcEditor(f, "fc", peSides, () => renderFlightCard(true));
   $("fc-end").onclick = async () => {
@@ -505,13 +517,17 @@ function fcTimes(f, toGo, s) {
     if (b.airborne && toGo !== null && s && s.gs_kt > 80) onEst = now + toGo / s.gs_kt * 3600 + (f.taxi_in_min || 5) * 60;
     else if (planBlock) onEst = (off || offEst) + planBlock;
   }
-  if (!f.sched_out && !f.sched_in && !off && !on && !onEst) return "";
+  if (FC.schedEdit) return `<div class="fc-times-ed dep-ed"><b>${t("Scheduled times (UTC)")}</b>
+    <label>${t("Off blocks")}<input class="wiz-input" id="fs-out" maxlength="5" placeholder="16:30" value="${f.sched_out ? hhmm(f.sched_out) : ""}"></label>
+    <label>${t("On blocks")}<input class="wiz-input" id="fs-in" maxlength="5" placeholder="19:30" value="${f.sched_in ? hhmm(f.sched_in) : ""}"></label>
+    <div class="pe-act"><button class="btn primary" id="fs-go">${t("Set")}</button><button class="btn" id="fs-cancel">${t("Cancel")}</button></div>
+    <div class="msg" id="fs-msg" style="flex-basis:100%;margin:0"></div></div>`;
   const arr = on || onEst;
   const delay = arr && f.sched_in ? Math.round((arr - f.sched_in) / 60) : null;
   const st = delay === null || Math.abs(delay) > 24 * 60 ? null : delay < -5 ? ["Early", "good"] : delay <= 15 ? ["On time", "good"] : ["Late", "bad"];
   const side = (label, actual, est, sched) => `<div class="fct-side"><small>${t(label)} (UTC)</small>
     <b>${actual ? hhmm(actual) : `<span class="est">${t("est")}</span> ${hhmm(est)}`}</b>
-    <small>${f[sched] ? `${t("Scheduled")}: ${hhmm(f[sched])}` : "&nbsp;"}</small></div>`;
+    <small class="fct-sched" title="${t("Set scheduled times")}">${t("Scheduled")}: ${f[sched] ? hhmm(f[sched]) : `<u>${t("add")}</u>`}</small></div>`;
   return `<div class="fc-times">${side("Off blocks", off, offEst, "sched_out")}
     <div class="fct-mid"><span class="pl">✈</span>${st ? `<span class="fct-st ${st[1]}"><i></i>${t(st[0])}</span>` : ""}</div>
     <div style="text-align:right">${side("On blocks", on, onEst, "sched_in")}</div></div>`;

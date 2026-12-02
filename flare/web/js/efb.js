@@ -113,7 +113,9 @@ function flightForm(f) {
       <input class="wiz-input" id="mf-alternate" style="width:90px" maxlength="4" placeholder="${t("Alternate")}" value="${v("alternate")}">
       <input class="wiz-input" id="mf-aircraft" style="width:90px" maxlength="4" placeholder="${t("Type")} (A20N)" value="${v("aircraft")}">
       <input class="wiz-input" id="mf-registration" style="width:110px" maxlength="10" placeholder="${t("Registration")}" value="${v("registration")}">
-      <input class="wiz-input" id="mf-cruise" style="width:100px" maxlength="5" placeholder="${t("Cruise")} (FL360)" value="${f.cruise_alt ? "FL" + Math.round(f.cruise_alt / 100) : ""}"></div>
+      <input class="wiz-input" id="mf-cruise" style="width:100px" maxlength="5" placeholder="${t("Cruise")} (FL360)" value="${f.cruise_alt ? "FL" + Math.round(f.cruise_alt / 100) : ""}">
+      <input class="wiz-input" id="mf-sched_out" style="width:150px" maxlength="5" placeholder="${t("Off blocks")} (UTC) 16:30" value="${f.sched_out ? new Date(f.sched_out * 1000).toISOString().slice(11, 16) : ""}">
+      <input class="wiz-input" id="mf-sched_in" style="width:150px" maxlength="5" placeholder="${t("On blocks")} (UTC) 19:30" value="${f.sched_in ? new Date(f.sched_in * 1000).toISOString().slice(11, 16) : ""}"></div>
     <input class="wiz-input" id="mf-route" style="width:100%;margin-top:8px" placeholder="${t("Route (optional)")}" value="${v("route")}">
     ${f.origin && f.destination ? procEditor(f, "efb", ["dep", "arr"]) : ""}
     <div class="row" style="margin-top:8px;flex-wrap:wrap">
@@ -128,7 +130,7 @@ function wireFlightForm(f) {
   $("mf-save").onclick = async () => {
     const r = await post("/api/flight/manual", { callsign: $("mf-callsign").value, origin: $("mf-origin").value, destination: $("mf-destination").value,
       alternate: $("mf-alternate").value, aircraft: $("mf-aircraft").value, registration: $("mf-registration").value,
-      cruise_alt: $("mf-cruise").value, route: $("mf-route").value });
+      cruise_alt: $("mf-cruise").value, route: $("mf-route").value, sched_out: $("mf-sched_out").value, sched_in: $("mf-sched_in").value });
     if (r.error) $("mf-msg").textContent = t(r.error); else renderEfb();
   };
   $("mf-net").onchange = async () => { renderApp(await post("/api/settings", { network: $("mf-net").value })); renderEfb(); };
