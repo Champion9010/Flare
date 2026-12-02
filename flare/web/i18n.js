@@ -1102,3 +1102,7 @@ Object.assign(I18N.es, { "ATIS": "ATIS", "landing": "aterrizaje", "departing": "
   "approach": "aproximación", "Full ATIS": "ATIS completo", "New ATIS": "Nuevo ATIS", "information": "información", "is current": "en vigor", "was": "antes", "Flown on": "Volado en", "as": "como",
   "Your VATSIM CID": "Tu CID de VATSIM",
   "With your CID, Flare finds you on VATSIM: it checks your prefile and filed plan against your plan, shows the squawk ATC gave you, and marks flights flown online in your logbook. Without it, Flare looks for your callsign and your aircraft's position.": "Con tu CID, Flare te encuentra en VATSIM: compara tu plan presentado con tu plan, muestra el squawk que te dio ATC y marca en el libro de vuelo los vuelos hechos en línea. Sin él, Flare busca tu indicativo y la posición de tu avión." });
+// Airports on the map
+Object.assign(I18N.de, { "Locals": "Lokal", "Prefiles": "Vorab aufgegeben", "Arrivals": "Ankünfte", "Landed": "Gelandet", "No flight plan": "Kein Flugplan", "to": "nach", "from": "von" });
+Object.assign(I18N.fr, { "Locals": "Locaux", "Prefiles": "Plans déposés", "Arrivals": "Arrivées", "Landed": "Posés", "No flight plan": "Pas de plan de vol", "to": "vers", "from": "de" });
+Object.assign(I18N.es, { "Locals": "Locales", "Prefiles": "Planes presentados", "Arrivals": "Llegadas", "Landed": "Aterrizados", "No flight plan": "Sin plan de vuelo", "to": "a", "from": "de" });

@@ -269,3 +269,24 @@ def test_ground_keeps_holding_points_and_refreshes_old_tiles(tmp_path):
     old.write_text(json.dumps({"taxiways": [], "stands": []}), encoding="utf-8")
     down = Ground(tmp_path, runways=lambda: db, fetch=lambda q: (_ for _ in ()).throw(OSError("down")))
     assert down.tile(x, y) == {"taxiways": [], "stands": []}                          # offline: the old tile still shows
+
+
+def test_airport_traffic_lists_like_vatsim_radar():
+    from flare.networks import VatSpy, airport_traffic
+    spy = VatSpy("[Airports]\nEGLL|Heathrow|51.4775|-0.4614|LON|EGTT|0\nLFMN|Nice|43.6584|7.2159|NCE|LFMM|0\n"
+                 "EGKK|Gatwick|51.1481|-0.1903|LGW|EGTT|0\n")
+    P = lambda cs, lat, lon, gs, dep, arr: {"callsign": cs, "lat": lat, "lon": lon, "gs": gs, "dep": dep, "arr": arr,
+                                           "ac": "A20N/L", "name": "Pilot", "cid": 1}
+    pilots = [P("DEP1", 51.47, -0.45, 0, "EGLL", "LFMN"),         # at the gate at Heathrow
+              P("ARR1", 48.0, 2.0, 450, "LFMN", "EGLL"),          # on the way in
+              P("LAND1", 51.47, -0.47, 12, "LFMN", "EGLL"),       # just landed
+              P("LOC1", 51.5, -0.3, 200, "EGLL", "EGLL"),         # local flight
+              P("NOFP", 51.149, -0.19, 0, None, None),            # at Gatwick without a plan
+              P("GONE", 47.0, 3.0, 450, "EGLL", "LFMN")]          # airborne out of Heathrow: an arrival at Nice
+    pre = [{"callsign": "PRE1", "dep": "EGLL", "arr": "KJFK", "ac": "H/B77W/L", "cid": 2}]
+    a = airport_traffic(pilots, pre, spy)
+    names = lambda icao, k: [r["cs"] for r in a[icao][k]]
+    assert names("EGLL", "dep") == ["DEP1"] and names("EGLL", "arr") == ["ARR1"] and names("EGLL", "landed") == ["LAND1"]
+    assert names("EGLL", "local") == ["LOC1"] and names("EGLL", "prefile") == ["PRE1"]
+    assert names("EGKK", "dep") == ["NOFP"] and names("LFMN", "arr") == ["GONE"]
+    assert 150 < a["EGLL"]["arr"][0]["nm"] < 300

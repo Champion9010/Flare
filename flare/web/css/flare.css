@@ -625,3 +625,21 @@ body.view-map { overflow: hidden; }
 .net-atis summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 4px; }
 .pe-atis { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .online-tag { color: var(--good); }
+/* airports on the map: ICAO, ATC letters and traffic counts (networks.js drawAirports) */
+.apt-marker { overflow: visible; }
+.apt { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 5px; pointer-events: none; }
+.apt-l { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.apt-l b { font: 800 11.5px/1 system-ui; color: var(--text); letter-spacing: .02em;
+  text-shadow: -1px -1px 0 var(--panel), 1px -1px 0 var(--panel), -1px 1px 0 var(--panel), 1px 1px 0 var(--panel), 0 0 4px var(--panel); }
+.apt .atc-icon { pointer-events: auto; cursor: pointer; }
+.apt-n { display: flex; flex-direction: column; gap: 0; pointer-events: auto; }
+.apt-n span { font: 800 10.5px/12px system-ui; cursor: default; white-space: nowrap;
+  text-shadow: -1px -1px 0 var(--panel), 1px -1px 0 var(--panel), -1px 1px 0 var(--panel), 1px 1px 0 var(--panel); }
+.apt-n i { font-style: normal; font-size: 8px; margin-right: 2px; display: inline-block; width: 8px; }
+.apt-pop { position: absolute; z-index: 1000; display: none; background: color-mix(in srgb, var(--panel) 96%, transparent); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.35); min-width: 220px; max-width: min(460px, 80%); }
+.apt-t { font-weight: 700; font-size: 15px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+.apt-rows { padding: 6px; display: grid; gap: 4px; max-height: 320px; overflow-y: auto; }
+.apt-row { background: var(--panel2); border-radius: 6px; padding: 7px 10px; font-size: 12.5px; white-space: nowrap; }
+.apt-row.go { cursor: pointer; } .apt-row.go:hover { background: color-mix(in srgb, var(--panel2) 70%, var(--line)); }
+.apt-row .cs { color: #4f7cff; } .apt-row .dot { color: var(--muted); margin: 0 6px; }
