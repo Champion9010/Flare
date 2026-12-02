@@ -25,7 +25,21 @@ jobs:
       - name: Install build tools
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller==6.11.1 pytest "pywebview>=5.3,<6" SimConnect
+          pip install pytest "pywebview>=5.3,<6" SimConnect
+
+      # PyInstaller's ready-made launcher is shared by a lot of malware, so antivirus programs often flag any exe
+      # built with it. Compiling the launcher here gives Flare.exe its own, which cuts those false alarms.
+      - name: Install PyInstaller with its own launcher
+        shell: pwsh
+        run: |
+          $env:PYINSTALLER_COMPILE_BOOTLOADER = "1"
+          pip install --no-binary pyinstaller "pyinstaller==6.11.1"
+          if ($LASTEXITCODE -ne 0) {
+            "::warning::Couldn't compile PyInstaller's launcher; using the ready-made one"
+            pip install "pyinstaller==6.11.1"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          exit 0
 
       - name: Run tests
         run: python -m pytest -q

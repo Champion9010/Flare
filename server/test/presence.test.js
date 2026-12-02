@@ -44,3 +44,42 @@ test("board expires, throttles and rate-limits", () => {
   now += 60_000;
   assert.equal(b.rateLimited("1.2.3.4"), false);
 });
+
+test("board keeps each pilot's path for the whole flight", () => {
+  let now = 1_000_000;
+  const b = new Board(() => now);
+  const at = (lat, lon, extra = {}) => clean({ key: KEY, lat, lon, alt: 5000, dep: "EGJB", arr: "EGLL", ...extra })[0];
+  for (let i = 0; i < 300; i++) { b.report("x", at(49.4 + i * 0.01, -2.6 + i * 0.01)); now += 15_000; }
+  assert.equal(b.track("x").length, 300);
+  assert.deepEqual(b.track("x")[0], [49.4, -2.6, 5000]);
+  b.report("x", at(52.4, 0.4)); now += 15_000;                   // parked: no new points for a minute
+  b.report("x", at(52.4, 0.4)); now += 15_000;
+  assert.equal(b.track("x").length, 301);
+  b.report("x", at(52.4, 0.41, { dep: "EGLL", arr: "EGJB" }));   // a new flight plan: a new path
+  assert.equal(b.track("x").length, 1);
+  assert.equal(b.track("nobody"), null);
+  b.leave("x");
+  assert.equal(b.track("x"), null);                                // private mode takes the path away too
+});
+
+test("the map survives a restart of the service", () => {
+  let now = 1_000_000;
+  const rows = new Map(), tracks = new Map();
+  const store = { save: (id, pilot, seen) => rows.set(id, { id, pilot, seen }), saveTrack: (id, tr) => tracks.set(id, { id, track: structuredClone(tr) }),
+    drop: (id) => { rows.delete(id); tracks.delete(id); }, dropOlder() {} };
+  const b = new Board(() => now, store);
+  const at = (lat, lon) => clean({ key: KEY, lat, lon, alt: 3000, dep: "ELLX", arr: "EGJB" })[0];
+  for (let i = 0; i < 10; i++) { b.report("v", at(49.6 + i * 0.01, 6.2)); now += 15_000; }
+  b.report("n", at(28.2, -14.4));
+  // the service restarts: a new board, filled from the store
+  const b2 = new Board(() => now, store);
+  b2.restore([...rows.values()], [...tracks.values()]);
+  assert.deepEqual(b2.snapshot().map((p) => p.id).sort(), ["n", "v"]);
+  assert.ok(b2.track("v").length >= 5);                 // the path as of its last save (once a minute)
+  b2.leave("v");
+  assert.ok(!rows.has("v") && !tracks.has("v"));        // going private removes the stored copy too
+  now += 120_000;
+  const b3 = new Board(() => now, store);
+  b3.restore([...rows.values()], [...tracks.values()]);
+  assert.deepEqual(b3.snapshot(), []);                   // nobody is brought back after they've timed out
+});

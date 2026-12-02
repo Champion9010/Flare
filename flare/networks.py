@@ -59,6 +59,7 @@ class VatSpy:
 
     def __init__(self, dat_text: str = "", geojson: Optional[dict] = None, tracon: Optional[dict] = None):
         self.airports: dict[str, tuple[float, float, str]] = {}
+        self._grid: Optional[dict] = None              # airports by 1-degree square (airport_traffic)
         self.fir_prefix: dict[str, str] = {}          # callsign prefix -> boundary id
         self.fir_name: dict[str, str] = {}
         self.boundaries: dict[str, dict] = {}
@@ -236,7 +237,7 @@ def _nm(lat1, lon1, lat2, lon2) -> float:
 
 
 def _nearest_airport(spy: "VatSpy", lat: float, lon: float, max_nm: float) -> Optional[str]:
-    grid = getattr(spy, "_grid", None)
+    grid = spy._grid
     if grid is None:                                   # airports by 1-degree square, built once
         grid = {}
         for icao, (a_lat, a_lon, _) in spy.airports.items():

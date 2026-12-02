@@ -5,6 +5,7 @@
 //   POST   /v1/position     {key, lat, lon, ...}          -> {id, fid, pilots}
 //   DELETE /v1/position     {key}
 //   GET    /v1/traffic                                     -> {pilots}
+//   GET    /v1/track?net=flare&id=<pilot id>               -> {track: [[lat, lon, alt], ...]}  (this flight's path)
 //   POST   /v1/flights      {key, name?, hidden?, flights: [...]}  -> {accepted, fid}
 //   POST   /v1/profile      {key, name?, hidden?}           -> profile
 //   POST   /v1/me           {key, period, sort}             -> own totals, rank, premium
@@ -42,10 +43,32 @@ function sameSecret(a, b) {
 export class Presence {
   constructor(state, env) {
     this.env = env;
-    this.board = new Board();
     this.sql = state.storage.sql;
     stats.migrate(this.sql);
     premium.migrate(this.sql);
+    // Live positions and paths are kept in storage too: Cloudflare restarts Durable Objects now and then, and
+    // with them only in memory everyone vanished from the map until their next report.
+    this.started = Date.now();
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS live (id TEXT PRIMARY KEY, pilot TEXT NOT NULL, seen INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS live_track (id TEXT PRIMARY KEY, track TEXT NOT NULL, seen INTEGER NOT NULL)`);
+    const sql = this.sql;
+    let lastPrune = 0;
+    this.board = new Board(() => Date.now(), {
+      save: (id, pilot, seen) => sql.exec("INSERT OR REPLACE INTO live (id, pilot, seen) VALUES (?, ?, ?)", id, JSON.stringify(pilot), seen),
+      saveTrack: (id, tr) => sql.exec("INSERT OR REPLACE INTO live_track (id, track, seen) VALUES (?, ?, ?)", id, JSON.stringify(tr), tr.seen),
+      drop: (id) => { sql.exec("DELETE FROM live WHERE id = ?", id); sql.exec("DELETE FROM live_track WHERE id = ?", id); },
+      dropOlder: (cut, tcut) => {
+        if (Date.now() - lastPrune < 60_000) return;
+        lastPrune = Date.now();
+        sql.exec("DELETE FROM live WHERE seen < ?", cut);
+        sql.exec("DELETE FROM live_track WHERE seen < ?", tcut);
+      },
+    });
+    try {
+      this.board.restore(
+        sql.exec("SELECT id, pilot, seen FROM live").toArray().map((r) => ({ id: r.id, pilot: JSON.parse(r.pilot), seen: r.seen })),
+        sql.exec("SELECT id, track FROM live_track").toArray().map((r) => ({ id: r.id, track: JSON.parse(r.track) })));
+    } catch (e) { console.log("Couldn't restore the live map:", e); }
     this._premium = null;
     this._parties = null;
     this._premiumAt = 0;
@@ -95,7 +118,11 @@ export class Presence {
     const path = url.pathname, method = request.method;
     const ip = request.headers.get("CF-Connecting-IP") || "local";
 
-    if (path === "/v1/traffic" && method === "GET") return json({ pilots: this.traffic() });
+    if (path === "/v1/traffic" && method === "GET") return json({ pilots: this.traffic(), started: this.started });
+    if (path === "/v1/track" && method === "GET") {
+      const id = String(url.searchParams.get("id") || "");
+      return json({ track: /^[0-9a-f]{16}$/.test(id) ? this.board.track(id) || [] : [] });
+    }
 
     // public profile + live tracking (premium pilots who switched it on)
     const pm = path.match(/^\/(p|v1\/pilot)\/(\d{8})$/);
@@ -235,6 +262,9 @@ export default {
     if (url.pathname === "/v1/health") return json({ ok: true, service: "flare-live" });
     if (url.pathname === "/") return json({ service: "flare-live", docs: "https://github.com/Champion9010/Flare" });
     if (!url.pathname.startsWith("/v1/") && !/^\/p\/\d{8}$/.test(url.pathname)) return json({ error: "not found" }, 404);
+    if (url.pathname === "/v1/track" && url.searchParams.get("net") === "flare") {   // Flare pilots' paths live with their positions
+      return env.PRESENCE.get(env.PRESENCE.idFromName("global")).fetch(request);
+    }
     if (url.pathname === "/v1/track" || url.pathname === "/v1/trails" || url.pathname === "/v1/tracks/status") {
       return env.TRACKS.get(env.TRACKS.idFromName("global")).fetch(request);
     }

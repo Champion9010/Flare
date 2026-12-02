@@ -54,9 +54,23 @@ export function clean(body) {
   }, null];
 }
 
+// Each Flare pilot's flight path, so anyone who clicks them sees the whole flight (not just what their own
+// Flare has seen since it started). Kept in memory with the live positions.
+export const TRACK_MAX = 2880;          // 12 h at one point every 15 s
+export const TRACK_KEEP_MS = 30 * 60_000; // kept 30 min after the pilot's last report (a sim restart keeps the flight)
+const TRACK_MIN_MOVE = 0.0002;          // ~20 m: parked aircraft add a point at most once a minute
+const TRACK_JUMP = 3;                   // degrees: a teleport starts a new path
+
+export const TRACK_SAVE_MS = 60_000;    // a pilot's path is written to storage at most once a minute
+
+// Where the board keeps a copy so a restart of the service doesn't wipe the map (see index.js). No-op by default.
+const NO_STORE = { save() {}, saveTrack() {}, drop() {}, dropOlder() {} };
+
 export class Board {
-  constructor(now = () => Date.now()) {
+  constructor(now = () => Date.now(), store = NO_STORE) {
     this.now = now;
+    this.store = store;
+    this.tracks = new Map();   // id -> {pts: [[lat, lon, alt]], t, dep, arr, seen}
     this.pilots = new Map();   // id -> {pilot, seen}
     this.ips = new Map();      // ip -> {minute, count}
     this._snap = null;
@@ -77,14 +91,56 @@ export class Board {
     if (!prev && this.pilots.size >= MAX_PILOTS) { this.prune(); if (this.pilots.size >= MAX_PILOTS) return "full"; }
     this.pilots.set(id, { pilot: { id, ...pilot }, seen: now });
     this._snap = null;
+    this.addTrack(id, pilot, now);
+    this.store.save(id, this.pilots.get(id).pilot, now);
+    const tr = this.tracks.get(id);
+    if (tr && now - (tr.saved || 0) >= TRACK_SAVE_MS) { tr.saved = now; this.store.saveTrack(id, tr); }
     return null;
   }
 
-  leave(id) { if (this.pilots.delete(id)) this._snap = null; }
+  /** Put back what the store kept (after the service restarted). */
+  restore(pilots, tracks) {
+    const now = this.now();
+    for (const { id, pilot, seen } of pilots) if (now - seen < TTL_MS) this.pilots.set(id, { pilot, seen });
+    for (const { id, track } of tracks) if (now - track.seen < TRACK_KEEP_MS) this.tracks.set(id, track);
+    this._snap = null;
+  }
+
+  addTrack(id, p, now) {
+    let tr = this.tracks.get(id);
+    // a new flight plan, or a jump across the map, starts a new path
+    if (tr && ((p.dep || p.arr) && (p.dep !== tr.dep || p.arr !== tr.arr))) tr = null;
+    if (!tr) { tr = { pts: [], t: 0, dep: p.dep, arr: p.arr, seen: now }; this.tracks.set(id, tr); }
+    tr.seen = now;
+    const last = tr.pts[tr.pts.length - 1];
+    if (last) {
+      const moved = Math.max(Math.abs(p.lat - last[0]), Math.abs(p.lon - last[1]));
+      if (moved > TRACK_JUMP) tr.pts = [];
+      else if (moved < TRACK_MIN_MOVE && now - tr.t < 60_000) return;
+    }
+    tr.pts.push([p.lat, p.lon, p.alt]);
+    tr.t = now;
+    if (tr.pts.length > TRACK_MAX) tr.pts.splice(0, tr.pts.length - TRACK_MAX);
+  }
+
+  /** The pilot's path so far ([[lat, lon, alt], ...], oldest first), or null. */
+  track(id) {
+    const tr = this.tracks.get(id);
+    return tr && this.pilots.has(id) ? tr.pts : null;
+  }
+
+  leave(id) {                 // private mode or the sim closed: gone from the map, and their path with them
+    this.tracks.delete(id);
+    if (this.pilots.delete(id)) this._snap = null;
+    this.store.drop(id);
+  }
 
   prune() {
     const cut = this.now() - TTL_MS;
     for (const [id, e] of this.pilots) if (e.seen < cut) { this.pilots.delete(id); this._snap = null; }
+    const tcut = this.now() - TRACK_KEEP_MS;
+    for (const [id, tr] of this.tracks) if (tr.seen < tcut) this.tracks.delete(id);
+    this.store.dropOlder(cut, tcut);
     const minute = Math.floor(this.now() / 60_000);
     for (const [ip, e] of this.ips) if (e.minute !== minute) this.ips.delete(ip);
   }

@@ -11,6 +11,7 @@ once it leaves the window. The geometry is in plain functions below so it can be
 """
 from __future__ import annotations
 
+import ctypes
 import logging
 import threading
 import time
@@ -52,10 +53,9 @@ def unmaximized(cursor: tuple, max_rect: tuple, normal_size: tuple, work: tuple)
 # -------------------------------------------------------------------------------- Win32
 class WinFrame:
     def __init__(self, hwnd: Callable[[], int], fallback=None, publish: Callable[[str, dict], None] = lambda e, d: None):
-        import ctypes
         from ctypes import wintypes
         self.ct, self.wt = ctypes, wintypes
-        self.u = ctypes.windll.user32
+        self.u = getattr(ctypes, "windll").user32
         self._hwnd = hwnd
         self.fallback = fallback                 # the pywebview window: minimise/close/maximise if Win32 fails
         self.publish = publish
@@ -98,8 +98,10 @@ class WinFrame:
 
     def _work(self, point: Optional[tuple] = None) -> tuple:
         """The work area (the screen without the taskbar) of the monitor under a point, or the window's."""
-        class MONITORINFO(self.ct.Structure):
-            _fields_ = [("cbSize", self.wt.DWORD), ("rcMonitor", self.wt.RECT), ("rcWork", self.wt.RECT), ("dwFlags", self.wt.DWORD)]
+        from ctypes import wintypes
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
         mon = self.u.MonitorFromPoint(self.wt.POINT(*point), 2) if point else self.u.MonitorFromWindow(self.hwnd(), 2)
         mi = MONITORINFO()
         mi.cbSize = self.ct.sizeof(MONITORINFO)
@@ -126,7 +128,7 @@ class WinFrame:
     def toggle_maximize(self) -> None:
         if not self.hwnd():
             return
-        if self.maximized:
+        if self.normal is not None:
             rect, self.normal = self.normal, None
             self._set(rect)
         else:
@@ -160,8 +162,8 @@ class WinFrame:
                 if kind == "resize":
                     self._set(resized(r0, edge, dx, dy, min_w, min_h))
                 else:
-                    if self.maximized:                           # dragging a maximised window restores it
-                        n = self.normal
+                    n = self.normal
+                    if n is not None:                            # dragging a maximised window restores it
                         r0 = unmaximized(c, r0, (n[2] - n[0], n[3] - n[1]), self._work(c))
                         c0 = c
                         self.normal = None

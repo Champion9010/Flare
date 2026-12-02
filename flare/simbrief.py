@@ -60,7 +60,8 @@ def _secs(v: Any) -> Optional[float]:
 
 def _schedule(ofp: dict) -> dict:
     """Scheduled off/on blocks (SimBrief's estimated ones when the schedule is missing) and planned taxi-in."""
-    times = ofp.get("times") if isinstance(ofp.get("times"), dict) else {}
+    raw = ofp.get("times")
+    times: dict = raw if isinstance(raw, dict) else {}
     out = _when(times.get("sched_out")) or _when(times.get("est_out"))
     inn = _when(times.get("sched_in")) or _when(times.get("est_in"))
     taxi_in = _secs(times.get("taxi_in"))

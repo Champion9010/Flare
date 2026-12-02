@@ -81,7 +81,7 @@ def window_handle(window, title: str) -> int:
         pass
     try:
         import ctypes
-        return int(ctypes.windll.user32.FindWindowW(None, title) or 0)
+        return int(getattr(ctypes, "windll").user32.FindWindowW(None, title) or 0)
     except Exception:
         return 0
 
@@ -92,12 +92,12 @@ def color_titlebar(hwnd: int, dark: bool, color: str) -> None:
         return
     try:
         import ctypes
-        dwm = ctypes.windll.dwmapi
+        dwm = getattr(ctypes, "windll").dwmapi
         for attr, value in titlebar_attributes(dark, color):
             v = ctypes.c_int(value)
             dwm.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
         # Windows 10 only repaints the caption when the frame changes: nudge it
-        ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+        getattr(ctypes, "windll").user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
     except Exception:
         log.debug("Couldn't colour the title bar", exc_info=True)
 
@@ -144,7 +144,7 @@ def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> 
         w.events.shown += lambda: color_titlebar(window_handle(w, "Flare overlay"), True, "#0f0f10")
         overlay["w"] = w
 
-    bar = {"dark": True, "color": DARK_BAR}     # until the page says which theme it's showing
+    bar: dict = {"dark": True, "color": DARK_BAR}     # until the page says which theme it's showing
 
     def set_titlebar(dark: bool, color: str) -> None:
         bar.update(dark=dark, color=color)
