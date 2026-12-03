@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 
 TILE_Z = 12
 CACHE_S = 30 * 24 * 3600
+EMPTY_CACHE_S = 24 * 3600   # a tile with no runways or taxiways at all: ask again after a day, in case Overpass was having a bad day
 RETRY_S = 600
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 QUERY = """[out:json][timeout:40];
@@ -81,9 +82,12 @@ def simplify(data: dict) -> dict:
 
 
 class Ground:
-    def __init__(self, home: Path, runways: Callable = lambda: None, fetch: Callable[[str], bytes] = _overpass):
+    def __init__(self, home: Path, runways: Callable = lambda: None, fetch: Callable[[str], bytes] = _overpass,
+                 airports: Callable = lambda: None):
         self.dir = Path(home) / "ground"
         self.runways, self.fetch = runways, fetch
+        self.airports = airports                    # VATSpy's airports {icao: (lat, lon, name)}: some airports' runways have no
+                                                    # coordinates in OurAirports (Biggin Hill), so they'd never get a layout
         self._failed: dict[str, float] = {}
         self._lock = threading.Lock()               # one Overpass request at a time (fair use)
 
@@ -119,18 +123,28 @@ class Ground:
     @staticmethod
     def _fresh(p: Path) -> bool:
         """Cached within CACHE_S, and from a version that keeps holding points (older tiles are fetched again)."""
-        if not p.is_file() or time.time() - p.stat().st_mtime >= CACHE_S:
+        if not p.is_file():
             return False
+        age = time.time() - p.stat().st_mtime
         try:
-            return b'"holds"' in p.read_bytes()
+            raw = p.read_bytes()
         except OSError:
             return False
+        if b'"runways":[]' in raw and b'"taxiways":[]' in raw and age >= EMPTY_CACHE_S:
+            return False
+        return age < CACHE_S and b'"holds"' in raw
 
     def has_airport(self, s: float, w: float, n: float, e: float) -> bool:
         ends = getattr(self.runways(), "ends", None)
         if not ends:
             return True                              # no runway data: let Overpass decide
-        return any(s <= r.lat <= n and w <= r.lon <= e for r in ends)
+        if any(s <= r.lat <= n and w <= r.lon <= e for r in ends):
+            return True
+        try:
+            apts = self.airports() or {}
+        except Exception:                            # the airport list is only a fallback: never break the map over it
+            apts = {}
+        return any(s <= a[0] <= n and w <= a[1] <= e for a in apts.values())
 
     def tile(self, x: int, y: int) -> dict:
         if not (0 <= x < 2 ** TILE_Z and 0 <= y < 2 ** TILE_Z):
@@ -151,7 +165,12 @@ class Ground:
             if self._fresh(p):                       # fetched while we waited
                 return json.loads(p.read_text(encoding="utf-8"))
             try:
-                d = simplify(json.loads(self.fetch(QUERY.format(s=s, w=w, n=n, e=e))))
+                raw = json.loads(self.fetch(QUERY.format(s=s, w=w, n=n, e=e)))
+                remark = str(raw.get("remark") or "")
+                if "error" in remark.lower() or "timed out" in remark.lower():
+                    # a busy Overpass answers 200 with no elements and says why in "remark": that's a failure, not an empty airport
+                    raise OSError(remark[:200])
+                d = simplify(raw)
             except (OSError, ValueError) as ex:
                 log.warning("Airport layout for tile %s unavailable: %s", key, ex)
                 self._failed[key] = time.time()
