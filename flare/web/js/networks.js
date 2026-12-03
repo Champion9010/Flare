@@ -459,6 +459,19 @@ function linkTwins(flarePilots, netPilots) {
   return twins;
 }
 
+// Where each friend is online right now: friend ID -> [{net, callsign}] (a Flare pilot on VATSIM is listed under both)
+function friendsOnline(feeds, twins, friends) {
+  const out = new Map();
+  for (const [net, d] of feeds) for (const p of (d && !d.error && d.pilots) || []) {
+    const tw = twins.get(p);
+    for (const id of [pilotId(p), tw && tw.id]) {
+      if (!id || !friends.has(id)) continue;
+      const list = out.get(id) || out.set(id, []).get(id);
+      if (!list.some((x) => x.net === net)) list.push({ net, callsign: p.callsign || "" });
+    }
+  }
+  return out;
+}
 // Your own aircraft on VATSIM/IVAO: Flare already draws you (orange), so the network's copy, a few seconds behind,
 // isn't drawn again. It's you when the CID is your VATSIM CID, or your callsign is within a few miles of you.
 function isMe(net, p, me, my) {
@@ -622,8 +635,12 @@ function showPilot(p) {
   const id = tw && tw.net === "flare" && tw.id ? tw.id : pilotId(p);   // a Flare ID follows the pilot onto any network
   const isFriend = !!p.friend;
   const idLabel = p.net === "flare" ? t("Flare ID") : "CID";
-  const twinLine = tw ? `<br><span style="color:#a1a1aa">${tw.net === "flare" ? `${t("Flare pilot")} · ${t("Flare ID")}`
-    : `${t("Flying on")} ${NET_NAMES[tw.net] || tw.net} · CID`} ${esc(tw.id)}</span>` : "";
+  // is a Flare pilot also connected to VATSIM/IVAO? (only said when those networks could be checked)
+  const checked = (MAP.netsChecked || []).map((n) => NET_NAMES[n] || n);
+  const dot = (on) => `<i class="on-dot${on ? " on" : ""}"></i>`;
+  const twinLine = tw ? `<br><span style="color:#a1a1aa">${tw.net === "flare" ? `${t("Flare pilot")} · ${t("Flare ID")} ${esc(tw.id)}`
+      : `${dot(true)}${t("Online on")} ${NET_NAMES[tw.net] || tw.net} · CID ${esc(tw.id)}`}</span>`
+    : p.net === "flare" && checked.length ? `<br><span style="color:#a1a1aa">${dot(false)}${t("Not online on")} ${checked.join(" " + t("or") + " ")}</span>` : "";
   $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>
     <div class="atc-one">
       <div class="atc-cs" style="color:${p.color}">${esc(p.callsign)} ${p.premium ? premiumBadge(20) : ""}</div>
@@ -655,16 +672,20 @@ async function pollNetworks() {
   const wanted = {};
   document.querySelectorAll("[data-net]").forEach((c) => { (wanted[c.dataset.net] = wanted[c.dataset.net] || {})[c.dataset.what] = c.checked; });
   const nets = Object.keys(wanted).filter((n) => wanted[n].pilots || wanted[n].atc);
-  // Flare's own feed is also read (not drawn) when only VATSIM/IVAO traffic is on, to spot Flare pilots flying there
-  const fetchNets = nets.some((n) => wanted[n].pilots) && !nets.includes("flare") && wanted.flare ? nets.concat("flare") : nets;
+  // With any traffic on, every network's pilots are read (only the ticked ones are drawn): that's how Flare knows which
+  // Flare pilots are also on VATSIM/IVAO, and which friends are online anywhere
+  const fetchNets = nets.some((n) => wanted[n].pilots) ? [...new Set(nets.concat(Object.keys(wanted)))] : nets;
   const fetched = await Promise.all(fetchNets.map(async (net) => {
     try { return [net, await (await fetch(`/api/net/${net}`)).json()]; }
     catch (e) { return [net, { pilots: [], atc: [], error: "offline" }]; }
   }));
   const results = fetched.filter(([net]) => nets.includes(net));
   const flareFeed = (fetched.find(([net]) => net === "flare") || [, {}])[1].pilots || [];
-  const twins = linkTwins(flareFeed, fetched.filter(([net, d]) => net !== "flare" && wanted[net].pilots)
-    .flatMap(([net, d]) => (d.pilots || []).map((p) => [net, p])));
+  const netFeeds = fetched.filter(([net, d]) => net !== "flare" && !d.error);
+  const twins = linkTwins(flareFeed, netFeeds.flatMap(([net, d]) => (d.pilots || []).map((p) => [net, p])));
+  MAP.netsChecked = netFeeds.map(([net]) => net);
+  MAP.friendsOnline = friendsOnline(fetched, twins, friendSet());
+  if (typeof renderFriendList === "function") { renderFriendList("friend-list"); renderFriendList("map-friend-list"); }
   const flareShown = nets.includes("flare") && wanted.flare.pilots;
   const meAt = MAP.me ? MAP.me.getLatLng() : null, my = myIdentity();
   const friends = friendSet(), traffic = [], hidden = [], status = [];

@@ -170,7 +170,15 @@ $("pilot-name").onchange = async () => renderApp(await post("/api/settings", { p
 // friends: in Settings and in the map's Layers panel (Flare IDs and VATSIM/IVAO CIDs are numbers)
 function renderFriendList(id) {
   const fl = [...friendSet()], el = $(id);
-  el.innerHTML = fl.length ? fl.map((f) => `<span class="friend-chip">★ ${esc(f)} <button data-unfriend="${esc(f)}" title="${t("Remove")}">✕</button></span>`).join("")
+  const on = typeof MAP !== "undefined" && MAP.friendsOnline;           // known once the map has loaded traffic
+  const status = (f) => {
+    if (!on) return "";
+    const where = on.get(f);
+    return where ? `<i class="on-dot on"></i><b>${esc(where[0].callsign)}</b> · ${where.map((x) => NET_NAMES[x.net] || x.net).join(" + ")}`
+      : `<i class="on-dot"></i><span class="off">${t("offline")}</span>`;
+  };
+  el.innerHTML = fl.length ? fl.map((f) => `<span class="friend-chip" title="${on ? t(on.has(f) ? "online" : "offline") : ""}">★ ${esc(f)} ${status(f)}`
+    + ` <button data-unfriend="${esc(f)}" title="${t("Remove")}">✕</button></span>`).join("")
     : `<span class="msg">${t("No friends added yet.")}</span>`;
   el.querySelectorAll("[data-unfriend]").forEach((b) => b.onclick = () => setFriend(b.dataset.unfriend, false));
 }

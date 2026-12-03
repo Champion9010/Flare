@@ -515,6 +515,10 @@ body.view-map { overflow: hidden; }
 .friend-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .friend-chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 99px; padding: 2px 4px 2px 10px; font-size: 12px; color: #22c55e; }
 .friend-chip button { background: none; border: 0; color: var(--muted); cursor: pointer; }
+.on-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #71717a; margin: 0 5px 1px 2px; vertical-align: middle; }
+.on-dot.on { background: #22c55e; box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 30%, transparent); }
+.friend-chip b { color: var(--text); font-weight: 600; }
+.friend-chip .off { color: var(--muted); }
 .leaflet-interactive:focus, .leaflet-marker-icon:focus { outline: none; }
 .atc-card { display: none; position: absolute; right: 12px; bottom: 28px; z-index: 1000; width: 340px; max-height: 60%; overflow: auto;
   background: rgba(15,15,16,.94); color: #f4f4f5; border: 1px solid #2e2e33; border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
