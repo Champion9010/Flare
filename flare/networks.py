@@ -337,7 +337,7 @@ def _lines(v) -> list:
 RADIO_WORDS = {"radar", "director", "approach", "departure", "arrival", "control", "terminal", "final", "information"}
 
 
-def _radio_word(name: str) -> Optional[str]:
+def _radio_word(name: Optional[str]) -> Optional[str]:
     w = (name or "").split()
     return w[-1] if len(w) > 1 and w[-1].lower() in RADIO_WORDS else None
 
