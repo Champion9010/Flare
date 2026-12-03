@@ -459,6 +459,21 @@ function linkTwins(flarePilots, netPilots) {
   return twins;
 }
 
+// Your own aircraft on VATSIM/IVAO: Flare already draws you (orange), so the network's copy, a few seconds behind,
+// isn't drawn again. It's you when the CID is your VATSIM CID, or your callsign is within a few miles of you.
+function isMe(net, p, me, my) {
+  if (!me) return false;
+  if (net === "vatsim" && my.cid && String(p.cid || "") === my.cid) return true;
+  const cs = String(p.callsign || "").toUpperCase();
+  return !!cs && my.callsigns.includes(cs) && Math.abs(p.lat - me.lat) <= TWIN_DEG && Math.abs(p.lon - me.lng) <= TWIN_DEG;
+}
+function myIdentity() {
+  const st = (appInfo && appInfo.settings) || {}, f = (appInfo && appInfo.flight) || {};
+  const nm = typeof NETME !== "undefined" && NETME.data && NETME.data.me;
+  const callsigns = [st.callsign, f.callsign, f.flight, nm && nm.callsign].filter(Boolean).map((c) => String(c).toUpperCase().replace(/\s/g, ""));
+  return { cid: String(st.vatsim_cid || ""), callsigns };
+}
+
 // All traffic is drawn on one canvas: thousands of aircraft stay smooth while panning and zooming.
 const PLANE_PATH = new Path2D("M12 1.5c.8 0 1.3.9 1.3 2v5.6l8.2 4.6v2l-8.2-2.4v4.9l2.3 1.7V21L12 20l-3.6 1v-1.6l2.3-1.7v-4.9l-8.2 2.4v-2l8.2-4.6V3.5c0-1.1.5-2 1.3-2z");
 let TrafficLayer = null;          // built once Leaflet has loaded
@@ -651,6 +666,7 @@ async function pollNetworks() {
   const twins = linkTwins(flareFeed, fetched.filter(([net, d]) => net !== "flare" && wanted[net].pilots)
     .flatMap(([net, d]) => (d.pilots || []).map((p) => [net, p])));
   const flareShown = nets.includes("flare") && wanted.flare.pilots;
+  const meAt = MAP.me ? MAP.me.getLatLng() : null, my = myIdentity();
   const friends = friendSet(), traffic = [], hidden = [], status = [];
   let nP = 0, nA = 0, nF = 0;
   document.querySelectorAll("[data-cnt]").forEach((el) => el.textContent = "");
@@ -674,7 +690,8 @@ async function pollNetworks() {
       for (const p of d.pilots) {
         const tw = twins.get(p);
         const fr = friends.has(pilotId(p)) || !!(tw && friends.has(tw.id));
-        const dup = tw && tw.net === "flare" && flareShown;   // drawn once, as the Flare pilot
+        const dup = (tw && tw.net === "flare" && flareShown)   // drawn once, as the Flare pilot
+          || (net !== "flare" && isMe(net, p, meAt, my));       // or it's you, already drawn as your own aircraft
         if (fr && !dup) nF++;
         const inParty = net === "flare" && p.party && myParty() && p.party === myParty().code;
         (dup ? hidden : traffic).push({ ...p, net, friend: fr, inParty, twin: tw ? { net: tw.net, id: tw.id } : null,

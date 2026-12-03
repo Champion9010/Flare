@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.5.3] - 2026-12-03
+## [1.5.4] - 2026-12-03
 
 ### Added
 - **Runways with their markings and numbers.** Zoom in on an airport and its runways are now drawn to their real width with the paint you'd see from the cockpit: the runway number at each end (with L, R or C), facing the aircraft landing on it, the dashed centreline, the threshold piano keys, the aiming point blocks, the touchdown zone bars and the edge lines. The numbers show from the first zoom level the airport layout appears at, and the rest of the markings come in as you zoom closer.
@@ -10,6 +10,7 @@ All notable changes to Flare. Newest first.
 - **Flare friends flying on VATSIM or IVAO.** Flare now spots a Flare pilot who is also connected to VATSIM or IVAO (same callsign, same place) and treats them as one pilot: add them once, by their Flare ID or their CID, and they show in green on Flare and on that network. Click them on the map to see both, "Flying on VATSIM · CID …" on a Flare pilot and "Flare pilot · Flare ID …" on a VATSIM or IVAO pilot. Add friend on a VATSIM or IVAO pilot who uses Flare saves their Flare ID, which follows them onto any network. With both Flare and VATSIM traffic on, they're drawn once instead of as two aircraft on top of each other.
 
 ### Fixed
+- **Your own aircraft no longer shows twice when you fly on VATSIM or IVAO.** With VATSIM or IVAO traffic on, the network's copy of your aircraft was drawn a few seconds behind your own (orange) one. Flare now recognises it, by your VATSIM CID in Settings or by your callsign right next to you, and draws you once.
 - **Airport layouts that never loaded.** When the OpenStreetMap server Flare asks for an airport's layout was busy, it could answer with nothing but an error note, and Flare saved that as "this airport has no taxiways" for a month, so some airports (such as Biggin Hill) never showed their runways and taxiways. Flare now treats that answer as a failure and tries again shortly, and an airport that comes back empty is checked again after a day, which also fixes airports already stuck. Flare also now loads the layout of airports whose runways have no position in its runway database.
 - **Your trail on the map no longer loses its start.** When Flare restarted or restored your trail while the map was open, the map only fetched the newest part of it, so your track could start part-way through the flight until you reopened Flare. It now reloads the whole trail. A break in the trail (after slewing) also no longer stops the newer part from being drawn.
 

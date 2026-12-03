@@ -361,3 +361,26 @@ console.log(JSON.stringify([tw.get(vat[0][1]), tw.get(flare[0]), tw.has(vat[1][1
     f.write_text(script, encoding="utf-8")
     out = subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [{"net": "flare", "id": "49053042"}, {"net": "vatsim", "id": "1234567"}, False, False, False]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="node not installed")
+def test_your_own_vatsim_aircraft_is_not_drawn_twice(tmp_path):
+    """Flare draws you already: your VATSIM copy is found by your CID, or your callsign close to you."""
+    import re
+    import subprocess
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "flare/web/js/networks.js").read_text(encoding="utf-8")
+    fns = re.search(r"const TWIN_DEG = [^\n]*\n", src).group(0) + re.search(r"function isMe\(.*?\n}\n", src, re.S).group(0)
+    script = fns + """
+const me = {lat: 49.5, lng: 0.1}, my = {cid: "1234567", callsigns: ["EZY17JR"]};
+console.log(JSON.stringify([
+  isMe("vatsim", {callsign: "XYZ", cid: 1234567, lat: 10, lon: 10}, me, my),   // your CID, wherever it is
+  isMe("vatsim", {callsign: "EZY17JR", cid: 9, lat: 49.55, lon: 0.05}, me, my), // your callsign, next to you
+  isMe("ivao", {callsign: "EZY17JR", cid: 9, lat: 49.55, lon: 0.05}, me, my),
+  isMe("vatsim", {callsign: "EZY17JR", cid: 9, lat: 52, lon: 0.1}, me, my),     // same callsign, far away
+  isMe("vatsim", {callsign: "BAW1", cid: 9, lat: 49.5, lon: 0.1}, me, my),      // someone else next to you
+  isMe("vatsim", {callsign: "EZY17JR", cid: 1234567, lat: 49.5, lon: 0.1}, null, my)]));  // no aircraft of yours drawn"""
+    f = tmp_path / "me.js"
+    f.write_text(script, encoding="utf-8")
+    out = subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [True, True, True, False, False, False]
