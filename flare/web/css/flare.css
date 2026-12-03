@@ -107,6 +107,14 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .banner.show { display: flex; }
 .banner .grow { flex: 1; min-width: 200px; }
+/* on the map the update notice floats at the top, between the flight card and Layers, instead of pushing the map down */
+body.view-map .banner.show { position: fixed; z-index: 25; top: calc(var(--hdr, 56px) + 12px); left: calc(72px + (100vw - 72px) / 2);
+  transform: translateX(-50%); width: max-content; max-width: min(440px, calc(100vw - 100px)); flex-wrap: nowrap; gap: 10px;
+  padding: 7px 8px 7px 14px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel)); box-shadow: 0 6px 24px rgba(0,0,0,.3); font-size: 13px; }
+body.view-map .banner.show .grow { min-width: 0; }
+body.view-map .banner.show::before { content: "⬆"; color: var(--accent); font-weight: 700; }
+body.view-map .banner.show .btn { padding: 4px 12px; border-radius: 999px; white-space: nowrap; }
 .btn.primary { background: linear-gradient(180deg, var(--brand2), var(--brand)); color: #fff; border-color: var(--brand);
   font-weight: 600; text-shadow: 0 1px 1px rgba(0,0,0,.25); }
 .btn.primary:hover { filter: brightness(1.08); border-color: var(--brand2); }
