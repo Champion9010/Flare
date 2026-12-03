@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.5.1] - 2026-12-03
+## [1.5.2] - 2026-12-03
 
 ### Added
 - **Runways with their markings and numbers.** Zoom in on an airport and its runways are now drawn to their real width with the paint you'd see from the cockpit: the runway number at each end (with L, R or C), facing the aircraft landing on it, the dashed centreline, the threshold piano keys, the aiming point blocks, the touchdown zone bars and the edge lines. The numbers show from the first zoom level the airport layout appears at, and the rest of the markings come in as you zoom closer.
@@ -10,6 +10,7 @@ All notable changes to Flare. Newest first.
 
 ### Fixed
 - **Airport layouts that never loaded.** When the OpenStreetMap server Flare asks for an airport's layout was busy, it could answer with nothing but an error note, and Flare saved that as "this airport has no taxiways" for a month, so some airports (such as Biggin Hill) never showed their runways and taxiways. Flare now treats that answer as a failure and tries again shortly, and an airport that comes back empty is checked again after a day, which also fixes airports already stuck. Flare also now loads the layout of airports whose runways have no position in its runway database.
+- **Your trail on the map no longer loses its start.** When Flare restarted or restored your trail while the map was open, the map only fetched the newest part of it, so your track could start part-way through the flight until you reopened Flare. It now reloads the whole trail. A break in the trail (after slewing) also no longer stops the newer part from being drawn.
 
 ## [1.4.6] - 2026-12-02
 
