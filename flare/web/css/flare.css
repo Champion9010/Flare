@@ -642,6 +642,14 @@ body.view-map { overflow: hidden; }
 /* you on VATSIM and the ATIS (networks.js) */
 .fc-net { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; font-size: 12px; margin: -2px 0 10px; }
 .fc-net .sep { color: var(--muted); }
+/* mini METARs on the flight card */
+.fc-wxs { display: grid; gap: 4px; margin: -2px 0 10px; }
+.fc-wx { display: grid; grid-template-columns: 42px 1.3fr 1fr 1fr; gap: 8px; align-items: center; font-size: 13px;
+  font-variant-numeric: tabular-nums; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: help; }
+.fc-wx > b { font-size: 12px; letter-spacing: .02em; }
+.fc-wx span { white-space: nowrap; font-weight: 700; line-height: 1.2; }
+.fc-wx span small { display: block; color: var(--muted); font-weight: 500; font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em; }
+.fc-wx > .sub { grid-column: 2 / -1; font-size: 12px; }
 .fc-net .good, #efb-net .good { color: var(--good); }
 .fc-net .bad, #efb-net .bad { color: var(--warn); }
 .net-checks { margin-top: 8px; font-size: 13px; display: grid; gap: 3px; }

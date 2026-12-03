@@ -37,11 +37,14 @@ def _f(v) -> Optional[float]:
 
 
 # ----------------------------------------------------------------------------- finding you
-def find_me(feed: dict, cid: str = "", callsign: str = "", pos=None) -> Optional[dict]:
+def find_me(feed: dict, cid: str = "", callsign: str = "", pos=None, plan: Optional[dict] = None) -> Optional[dict]:
     """Your connection in the raw VATSIM feed ({pilots, prefiles}), or None.
 
-    pos: (lat, lon, alt_ft) of your aircraft. Without a CID, a callsign match must be within 50 nm of you
-    (someone else may use the same callsign), and a position match must be the only aircraft that close."""
+    pos: (lat, lon, alt_ft[, heading, gs_kt, on_ground]) of your aircraft. With a CID, only that CID is you: not
+    finding it means you're not online. Without one, a callsign match must be within 50 nm of you (someone else may
+    use the same callsign), and a position match must be the only aircraft that close, in the air, on your heading
+    and speed, and not filed to a different airport from your plan (on the ground at a busy airport, or parked
+    next to someone, the nearest aircraft is often someone else)."""
     pilots = feed.get("pilots") or []
     prefiles = feed.get("prefiles") or []
     cid = str(cid or "").strip()
@@ -53,6 +56,7 @@ def find_me(feed: dict, cid: str = "", callsign: str = "", pos=None) -> Optional
         for p in prefiles:
             if str(p.get("cid")) == cid:
                 return _me(p, "prefiled", "cid")
+        return None                                   # your CID isn't online: whoever else is nearby, it isn't you
     near = lambda p, nm: pos is None or (_f(p.get("latitude")) is not None and _f(p.get("longitude")) is not None and
                                          _nm(pos[0], pos[1], _f(p["latitude"]), _f(p["longitude"])) <= nm)
     if cs:
@@ -60,10 +64,28 @@ def find_me(feed: dict, cid: str = "", callsign: str = "", pos=None) -> Optional
             if (p.get("callsign") or "").upper() == cs and near(p, 50):
                 return _me(p, "connected", "callsign")
     if pos is not None:
+        hdg, gs, on_ground = (tuple(pos[3:6]) + (None, None, None))[:3]
+        if on_ground or (gs is not None and gs < 60):
+            return None                               # on the ground: too easily someone else at the same airport
         close = [p for p in pilots if near(p, 3) and abs((_f(p.get("altitude")) or 0) - (pos[2] if len(pos) > 2 else 0)) < 1000]
-        if len(close) == 1:
+        if len(close) == 1 and _same_flight(close[0], hdg, gs, plan):
             return _me(close[0], "connected", "position")
     return None
+
+
+def _same_flight(p: dict, hdg, gs, plan: Optional[dict]) -> bool:
+    """Whether an aircraft at your position flies like you: heading, speed and, if both are known, its destination."""
+    ph, pg = _f(p.get("heading")), _f(p.get("groundspeed"))
+    if hdg is not None and ph is not None and abs((ph - hdg + 180) % 360 - 180) > 30:
+        return False
+    if gs is not None and pg is not None and abs(pg - gs) > 60:
+        return False
+    fp = p.get("flight_plan") or {}
+    for fk, pk in (("arrival", "destination"), ("departure", "origin")):
+        a, b = (fp.get(fk) or "").upper(), ((plan or {}).get(pk) or "").upper()
+        if a and b and a != b:
+            return False
+    return True
 
 
 def _me(p: dict, state: str, how: str) -> dict:
@@ -256,10 +278,12 @@ class OnlineWatch:
         n = self.settings.get("network") or ""
         return n if n in ("vatsim", "ivao") else ""
 
-    def _pos(self):
+    def _pos(self, full: bool = False):
         s = self.engine.last_sample
         if s is None or time.time() - getattr(self.engine, "last_sample_wall", 0) > 60:
             return None
+        if full:                                      # heading, speed and on-ground too, to tell you from your neighbours
+            return (s.lat, s.lon, s.alt_ft, getattr(s, "heading_deg", None), getattr(s, "gs_kt", None), getattr(s, "on_ground", None))
         return (s.lat, s.lon, s.alt_ft)
 
     def callsign(self) -> str:
@@ -277,7 +301,7 @@ class OnlineWatch:
         if net == "vatsim":
             try:
                 feed = self.networks.vatsim_feed()
-                me = find_me(feed, out["cid"], self.callsign(), self._pos())
+                me = find_me(feed, out["cid"], self.callsign(), self._pos(full=True), f or None)
             except Exception as e:
                 log.debug("VATSIM lookup failed: %s", e)
                 feed, me = {}, None

@@ -342,7 +342,36 @@ async function openFlightMap(id) {
   MAP.flight = f; showView("map");
 }
 // ---- flight deck (start a flight / follow it)
-const FC = { mode: null };
+const FC = { mode: null, wx: { key: "", at: 0, data: {} } };
+// mini METARs on the flight card: wind, QNH and temperature for the performance page (departure while you're on the
+// ground, the destination always), from the EFB's live METARs, refreshed every 5 minutes
+function fcWx(f, s, dest) {
+  const ids = [s && s.on_ground && f.origin && f.origin !== dest ? f.origin : null, dest].filter(Boolean);
+  if (!ids.length) return "";
+  const key = ids.join(",");
+  if ((key !== FC.wx.key || Date.now() - FC.wx.at > 300000) && !FC.wx.busy) {
+    FC.wx.busy = true; FC.wx.key = key; FC.wx.at = Date.now();
+    fetch(`/api/efb/metar?ids=${key}`).then((r) => r.json()).then((d) => { FC.wx.data = { ...FC.wx.data, ...(d.metars || {}) }; renderFlightCard(); })
+      .catch(() => {}).finally(() => { FC.wx.busy = false; });
+  }
+  const rows = ids.map((icao) => {
+    const m = FC.wx.data[icao];
+    if (!m) return "";
+    if (!m.raw) return `<div class="fc-wx"><b>${esc(icao)}</b><span class="sub">${t("No METAR")}</span></div>`;
+    const w = m.wind, pad3 = (n) => String(n).padStart(3, "0");
+    const wind = !w ? "—" : w.spd === 0 ? t("Calm") : `${w.dir === null ? "VRB" : pad3(w.dir) + "°"}/${w.spd}${w.gust ? "G" + w.gust : ""} kt`;
+    const hasQ = m.qnh_hpa !== null && m.qnh_hpa !== undefined;
+    // the QNH in the unit the airport reports it (hPa, or inHg in North America); the other unit and the dew point on hover
+    const qnh = !hasQ ? "—" : m.qnh_unit === "inHg" ? m.qnh_inhg.toFixed(2) : String(m.qnh_hpa);
+    const temp = m.temp === null || m.temp === undefined ? "—" : `${m.temp}°C`;
+    const more = [hasQ ? (m.qnh_unit === "inHg" ? `QNH ${m.qnh_hpa} hPa` : `QNH ${m.qnh_inhg.toFixed(2)} inHg`) : "",
+      m.dew !== null && m.dew !== undefined ? `${t("Dew point")} ${m.dew}°C` : ""].filter(Boolean).join(" · ");
+    return `<div class="fc-wx" title="${esc(m.raw + (more ? "\n" + more : ""))}"><b>${esc(icao)}</b>
+      <span><small>${t("Wind")}</small>${wind}</span><span><small>QNH${hasQ && m.qnh_unit === "inHg" ? " inHg" : ""}</small>${qnh}</span>
+      <span><small>${t("Temp")}</small>${temp}</span></div>`;
+  }).join("");
+  return rows ? `<div class="fc-wxs">${rows}</div>` : "";
+}
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 function nmBetween(a, b) {
@@ -466,6 +495,7 @@ function renderFlightCard(force) {
       ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}
     ${peSides.length ? procEditor(f, "fc", peSides) : ""}
     ${f ? fcNetLine() : ""}
+    ${f ? fcWx(f, s, destId) : ""}
     <div class="fc-stats">
       ${stat("Altitude (MSL)", fcAlt(s), "fc-alt")}
       ${stat("Ground speed", fcGs(s), "fc-gs")}
