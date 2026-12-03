@@ -100,7 +100,8 @@ def bests_summary(logbook) -> dict:
           "ROUND(AVG(score)) avg_score FROM landings WHERE kind != 'preliminary' AND {k} IS NOT NULL AND {k} != '' " \
           "GROUP BY {k} ORDER BY n DESC, softest LIMIT 30"
     return {"overall": {k: (dict(v) if v else None) for k, v in overall.items()},
-            "aircraft": rows(per.format(k="aircraft")), "airports": rows(per.format(k="airport"))}
+            "aircraft": rows(per.format(k="aircraft")), "airports": rows(per.format(k="airport")),
+            "most_flown": logbook.most_flown(10)}
 
 
 # --------------------------------------------------------------------------- trends

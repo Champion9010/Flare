@@ -252,6 +252,17 @@ $("btn-flightmap").onclick = () => { if (current && current.type === "flight") {
 window.addEventListener("resize", () => { if ($("replay").classList.contains("show")) rpDraw(); });
 
 // ------------------------------------------------------------------ stats: trends & personal bests
+function mostFlownTable(rows) {
+  if (!rows.length) return `<div class="msg">${t("Complete a flight to see your aircraft here.")}</div>`;
+  const top = rows[0].flights;
+  return `<table class="besttbl mostflown"><thead><tr><th>${t("Aircraft")}</th><th>${t("Flights")}</th><th>${t("Block hours")}</th>
+    <th>${t("Distance")}</th><th>${t("Avg score")}</th><th>${t("Last flown")}</th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><td><span class="mf-rank">${i + 1}</span>${esc(r.name)}
+      <div class="mf-bar"><i style="width:${Math.max(4, Math.round(100 * r.flights / top))}%"></i></div></td>
+      <td><b>${r.flights}</b></td><td>${hm(r.block_min)}</td><td>${fmt(r.distance_nm)} nm</td>
+      <td>${r.avg_score === null ? "—" : `<b style="color:${scoreColor(r.avg_score)}">${fmt(r.avg_score)}</b>`}</td>
+      <td>${esc((r.last_flown || "").slice(0, 10))}</td></tr>`).join("")}</tbody></table>`;
+}
 async function renderStatsView() {
   const [trends, bests] = await Promise.all([fetch("/api/trends").then((r) => r.json()), fetch("/api/bests").then((r) => r.json())]);
   const o = bests.overall || {};
@@ -275,6 +286,7 @@ async function renderStatsView() {
       <div class="tile"><h3>Average landing rate per week (fpm)</h3><canvas class="c-trend" id="tr-vs"></canvas>
         <div class="legend" style="margin-top:6px"><span><i style="background:var(--muted)"></i>Landings per week</span><span><i style="background:var(--good)"></i>Average rate</span></div></div>
     </div>
+    <div class="tile" style="margin-bottom:16px"><h3>Most flown aircraft</h3>${mostFlownTable(bests.most_flown || [])}</div>
     <div class="stats-grid">
       <div class="tile"><h3>By aircraft</h3>${tbl(bests.aircraft, "Aircraft")}</div>
       <div class="tile"><h3>By airport</h3>${tbl(bests.airports, "Airport")}</div>

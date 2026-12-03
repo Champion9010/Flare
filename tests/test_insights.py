@@ -151,3 +151,22 @@ def test_api(tmp_path, monkeypatch):
         assert validate_backup(r.read())["landings"] == 1
     finally:
         srv.shutdown()
+
+
+def test_most_flown_aircraft(tmp_path):
+    lb = Logbook(tmp_path / "lb.db")
+    def flight(ac, block, nm, score, day):
+        lb.add_flight({"created_at": f"2026-12-{day:02d}T10:00:00", "aircraft": ac, "origin": "EGKK", "destination": "LEMG",
+                       "times": {"block_min": block, "air_min": block - 20}, "distance": {"flown_nm": nm},
+                       "fuel": {"block_lb": 0}, "score": {"total": score, "grade": "A"}})
+    flight("A320", 150, 950, 90, 1)
+    flight("A320", 160, 960, 80, 3)
+    flight("B738", 300, 2000, 70, 2)
+    flight("", 60, 100, 50, 2)                              # unknown aircraft: left out
+    top = lb.most_flown()
+    assert [r["name"] for r in top] == ["A320", "B738"]
+    a = top[0]
+    assert (a["flights"], a["block_min"], a["air_min"], a["distance_nm"], a["avg_score"], a["last_flown"]) == \
+        (2, 310, 270, 1910, 85, "2026-12-03T10:00:00")
+    assert [r["name"] for r in lb.flight_stats()["top_aircraft"]] == ["A320", "B738"]
+    assert bests_summary(lb)["most_flown"][1]["name"] == "B738"

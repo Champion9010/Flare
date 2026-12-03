@@ -198,6 +198,19 @@ body.view-badges #home, body.view-badges .rview { display: none; }
 .statrow { display: flex; gap: 22px; flex-wrap: wrap; }
 .statrow b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
 .statrow small { color: var(--muted); font-size: 12px; }
+/* most flown aircraft: on the home page (top 3) and the Stats page */
+.mf-home { display: grid; gap: 8px; }
+.mf-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 4px; }
+.mf-row .mf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.mf-row .mf-n { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mf-row .mf-bar { grid-column: 2 / 4; }
+.mf-rank { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: 11px; font-weight: 700;
+  background: var(--panel2); color: var(--muted); margin-right: 8px; }
+.mf-row .mf-rank { margin-right: 0; }
+.mf-row:first-child .mf-rank, .mostflown tbody tr:first-child .mf-rank { background: var(--accent); color: #fff; }
+.mf-bar { height: 4px; border-radius: 2px; background: var(--panel2); overflow: hidden; margin-top: 4px; }
+.mf-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.mostflown td:first-child { min-width: 220px; }
 .checks { display: grid; gap: 6px; font-size: 13px; }
 .checks div { display: flex; gap: 8px; align-items: center; }
 .rhead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

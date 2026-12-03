@@ -352,13 +352,19 @@ function renderHome() {
       <div class="row" style="margin-top:12px"><button class="btn" data-open="${last.id}">View analysis</button>
         <button class="btn" id="home-share" data-id="${last.id}">Share</button></div></div>` : "";
   const ds = depStats || {};
-  const stats = (st.n || ds.n) ? `<div class="tile"><h3>Your stats</h3>
+  const ta = (typeof flightStats !== "undefined" && flightStats && flightStats.top_aircraft) || [];
+  const mostFlown = ta.length ? `<div class="sub" style="margin:12px 0 6px">${t("Most flown aircraft")}</div><div class="mf-home">
+      ${ta.map((r, i) => `<div class="mf-row"><span class="mf-rank">${i + 1}</span><b class="mf-name" title="${esc(r.name)}">${esc(r.name)}</b>
+        <span class="mf-n">${r.flights} ${t(r.flights === 1 ? "flight" : "flights")} · ${hm(r.block_min)}</span>
+        <div class="mf-bar"><i style="width:${Math.max(4, Math.round(100 * r.flights / ta[0].flights))}%"></i></div></div>`).join("")}</div>` : "";
+  const stats = (st.n || ds.n || ta.length) ? `<div class="tile"><h3>Your stats</h3>
       ${st.n ? `<div class="sub" style="margin-bottom:4px">Landings</div><div class="statrow">
       <div><b>${st.n}</b><small>Landings</small></div><div><b>${fmt(st.avg_vs)}</b><small>Avg fpm</small></div>
       <div><b>${fmt(st.best_vs)}</b><small>Softest fpm</small></div><div><b>${fmt(st.avg_score)}</b><small>Avg score</small></div></div>` : ""}
       ${ds.n ? `<div class="sub" style="margin:12px 0 4px">Departures</div><div class="statrow">
       <div><b>${ds.n}</b><small>Departures</small></div><div><b>${fmt(ds.avg_rotation, 1)}°/s</b><small>Avg rotation</small></div>
       <div><b>${fmt(ds.avg_centerline)} ft</b><small>Avg C/L dev</small></div><div><b>${fmt(ds.avg_score)}</b><small>Avg score</small></div></div>` : ""}
+      ${mostFlown}
     </div>` : "";
   const lf = flights[0];
   const flightTile = lf ? `<div class="tile"><h3>Last flight</h3>
