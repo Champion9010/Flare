@@ -57,6 +57,10 @@ SIMVARS: list[tuple[str, str, str]] = [
     ("eng2", "GENERAL ENG COMBUSTION:2", "bool"),
     ("eng3", "GENERAL ENG COMBUSTION:3", "bool"),
     ("eng4", "GENERAL ENG COMBUSTION:4", "bool"),
+    ("nav_has_loc", "NAV HAS LOCALIZER:1", "bool"),
+    ("nav_has_gs", "NAV HAS GLIDE SLOPE:1", "bool"),
+    ("nav_gs_deg", "NAV RAW GLIDE SLOPE:1", "degrees"),
+    ("nav_cdi", "NAV CDI:1", "number"),
 ]
 TITLE_LEN = 256
 
@@ -250,5 +254,7 @@ class SimConnectSource(Controllable):
                 visibility_m=d.visibility_m, temp_c=d.temp_c, qnh_hpa=d.qnh_hpa or None,
                 precip=int(d.precip), in_cloud=d.in_cloud > 0.5,
                 engines_running=engines_running(d),
+                ils_gs_deg=d.nav_gs_deg if d.nav_has_loc > 0.5 and d.nav_has_gs > 0.5 and d.nav_gs_deg > 0 else None,
+                ils_loc_dev=max(-1.0, min(1.0, d.nav_cdi / 127.0)) if d.nav_has_loc > 0.5 else None,
                 aircraft=self.title,
             )

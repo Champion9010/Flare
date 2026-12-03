@@ -2,9 +2,13 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.5.7] - 2026-12-03
+## [1.5.8] - 2026-12-03
 
 ### Added
+- **Steep approaches judged at their real angle.** The stabilised-approach check and the vertical-profile chart used to assume a 3° glidepath everywhere, so a perfectly flown London City (5.5°) or Lugano (6.65°) approach was marked off the glidepath. Flare now uses the glideslope angle of the ILS you flew in MSFS (when it's the ILS for the runway you landed on), or the published angle of known steep approaches, and only 3° otherwise. The report shows the angle it used next to Stabilised approach, and the chart and replay draw it.
+- **Hard-landing inspections, as in real life.** Airliners, business jets and turboprops are built to land at up to 600 fpm (10 ft/s), or 360 fpm (6 ft/s) above their maximum landing weight. Past that, the landing is now marked "Inspection required" with a coaching tip explaining why.
+- **Overweight landings without a SimBrief plan.** Flare knows the typical maximum landing weight of common airliners (A320 family, 737, 777, 787, A330, A350, E-Jets, CRJ, ATR, Dash 8 and more), so it can flag an overweight landing even when you haven't imported a plan. With a plan, your SimBrief maximum still counts first.
+- **Fuel at landing against your plan.** With a SimBrief plan, the landing report shows your fuel at touchdown next to your final reserve and the fuel you'd need to reach your alternate. Landing below the final reserve gets a warning (a real crew would have declared MAYDAY FUEL), and landing below your divert fuel gets a tip about calling "minimum fuel".
 - **Mini METARs on the flight card.** The flight card on the map now shows what you need for your performance page: wind, QNH and temperature at your destination (and your departure airport while you're on the ground), from the live METAR, refreshed every 5 minutes. The QNH is in the unit the airport reports (hPa, or inHg in North America); hover a row for the full METAR, the QNH in the other unit and the dew point.
 - **Most flown aircraft.** Your stats on the home page now show your top 3 aircraft by number of flights, with their block time, and the Stats page has a full Most flown aircraft table: flights, block hours, distance, average score and when you last flew each one.
 - **Runways with their markings and numbers.** Zoom in on an airport and its runways are now drawn to their real width with the paint you'd see from the cockpit: the runway number at each end (with L, R or C), facing the aircraft landing on it, the dashed centreline, the threshold piano keys, the aiming point blocks, the touchdown zone bars and the edge lines. The numbers show from the first zoom level the airport layout appears at, and the rest of the markings come in as you zoom closer.

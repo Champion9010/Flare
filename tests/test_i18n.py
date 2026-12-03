@@ -37,7 +37,7 @@ def test_every_tip_and_badge_is_translated(tmp_path):
     data = json.loads(out)
     assert data["langs"] == ["en", "de", "fr", "es"]
     ids = tip_ids()
-    assert len(ids) == 33
+    assert len(ids) == 38
     for lang in ("de", "fr", "es"):
         assert ids <= set(data["tips"][lang]), (lang, ids - set(data["tips"][lang]))
         assert {b.id for b in BADGES} <= set(data["badges"][lang]), lang

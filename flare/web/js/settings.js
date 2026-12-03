@@ -21,8 +21,23 @@ function flightLine(r) {
       (f.overweight ? ` <b style="color:var(--bad)">overweight landing</b>` : "")
     : f.planned_ldw ? ` · planned LDW ${fmtW(f.planned_ldw, pu)}` +
     (f.max_ldw && f.planned_ldw > f.max_ldw ? ` <b style="color:var(--bad)">over max</b>` : "") : "";
+  const fuelU = f.fuel_unit || pu;
+  const fuel = f.fuel_at_landing !== undefined ? `<div style="margin-top:4px">Fuel at landing
+      <b style="color:${f.below_reserve ? "var(--bad)" : f.below_divert_fuel ? "var(--warn)" : "inherit"}">${fmtW(f.fuel_at_landing, fuelU)}</b>
+      · final reserve ${fmtW(f.final_reserve, fuelU)}${f.divert_fuel ? ` · to divert ${fmtW(f.divert_fuel, fuelU)}` : ""}
+      ${f.below_reserve ? ` <b style="color:var(--bad)">below final reserve</b>` : f.below_divert_fuel ? ` <b style="color:var(--warn)">below divert fuel</b>` : ""}</div>` : "";
   return `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> ${esc(f.origin)} → ${esc(f.destination)}
-    · ${esc(f.aircraft || "")}${f.registration ? " " + esc(f.registration) : ""}${ldw}${check ? `<div style="margin-top:4px">${check}</div>` : ""}</div>`;
+    · ${esc(f.aircraft || "")}${f.registration ? " " + esc(f.registration) : ""}${ldw}${check ? `<div style="margin-top:4px">${check}</div>` : ""}${fuel}${limitsLine(r, true)}</div>`;
+}
+// landing weight against the type's typical maximum (when there's no SimBrief maximum) and the hard-landing limit
+function limitsLine(r, inPlan = false) {
+  const l = r.limits; if (!l) return "";
+  const bits = [];
+  if (l.mlw_source === "type" && l.weight_lb) bits.push(`LDW ${fmtW(l.weight_lb)} · typical max for the ${esc(l.mlw_type)} ${fmtW(l.mlw_lb)}` +
+    (l.overweight ? ` <b style="color:var(--bad)">overweight landing</b>` : ""));
+  if (l.hard_landing) bits.push(`<b style="color:var(--bad)">Hard landing</b>: over the ${l.hard_limit_fpm} fpm limit${l.overweight ? " for an overweight landing" : ""}, inspection required`);
+  if (!bits.length) return "";
+  return inPlan ? `<div style="margin-top:4px">${bits.join("<br>")}</div>` : `<div class="plancheck">${bits.join("<br>")}</div>`;
 }
 function genDate(g) {
   if (!g) return "";
