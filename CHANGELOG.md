@@ -2,9 +2,10 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.5.6] - 2026-12-03
+## [1.5.7] - 2026-12-03
 
 ### Added
+- **Most flown aircraft.** Your stats on the home page now show your top 3 aircraft by number of flights, with their block time, and the Stats page has a full Most flown aircraft table: flights, block hours, distance, average score and when you last flew each one.
 - **Runways with their markings and numbers.** Zoom in on an airport and its runways are now drawn to their real width with the paint you'd see from the cockpit: the runway number at each end (with L, R or C), facing the aircraft landing on it, the dashed centreline, the threshold piano keys, the aiming point blocks, the touchdown zone bars and the edge lines. The numbers show from the first zoom level the airport layout appears at, and the rest of the markings come in as you zoom closer.
 - **Runway names along the runways.** Like Volanta, each runway's name ("13/31") now sits along it in a small dark tag, repeated every so often down long runways, so you can tell which runway is which at any zoom.
 - **Flare friends flying on VATSIM or IVAO.** Flare now spots a Flare pilot who is also connected to VATSIM or IVAO (same callsign, same place) and treats them as one pilot: add them once, by their Flare ID or their CID, and they show in green on Flare and on that network. Click them on the map to see both, "Flying on VATSIM · CID …" on a Flare pilot and "Flare pilot · Flare ID …" on a VATSIM or IVAO pilot. Add friend on a VATSIM or IVAO pilot who uses Flare saves their Flare ID, which follows them onto any network. With both Flare and VATSIM traffic on, they're drawn once instead of as two aircraft on top of each other.

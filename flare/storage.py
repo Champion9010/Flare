@@ -245,7 +245,20 @@ class Logbook:
             r = self._db.execute(
                 "SELECT COUNT(*) n, SUM(block_min) block_min, SUM(air_min) air_min, SUM(distance_nm) distance_nm,"
                 " AVG(score) avg_score, MAX(score) best_score, COUNT(DISTINCT destination) airports FROM flights").fetchone()
-        return {k: (round(r[k], 1) if isinstance(r[k], float) else r[k]) for k in r.keys()}
+        out = {k: (round(r[k], 1) if isinstance(r[k], float) else r[k]) for k in r.keys()}
+        out["top_aircraft"] = self.most_flown(3)
+        return out
+
+    def most_flown(self, limit: int = 10) -> List[dict]:
+        """Your aircraft by number of flights (then block time): flights, block and air minutes, distance, score, last flown."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT aircraft AS name, COUNT(*) flights, ROUND(SUM(COALESCE(block_min, 0))) block_min,"
+                " ROUND(SUM(COALESCE(air_min, 0))) air_min, ROUND(SUM(COALESCE(distance_nm, 0))) distance_nm,"
+                " ROUND(AVG(score)) avg_score, MAX(created_at) last_flown FROM flights"
+                " WHERE aircraft IS NOT NULL AND TRIM(aircraft) != '' GROUP BY aircraft"
+                " ORDER BY flights DESC, block_min DESC, name LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
 
     def export_flights_csv(self) -> str:
         fields = ["id", "created_at", "flight_no", "aircraft", "origin", "destination", "block_min", "air_min",
