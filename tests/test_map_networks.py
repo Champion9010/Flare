@@ -207,6 +207,20 @@ def test_tracon_sectors():
     assert spy.tracon_for("NY_CAM_APP") == "T:N90" and spy.tracon_for("NY_DEP") == "T:N90:DEP"
     app = _place("EGLL_APP", "APP", "1", None, spy)
     assert app["fir"] is None and app["lat"] == 51.4775                   # no area known: airport badge only
+    assert app["name"] == "London Heathrow" and app["facility"] is None
+    assert a["facility"] == "Control"
+    ny = _place("NY_DEP", "APP", "1", None, spy)                           # named after its area, as on the frequency
+    assert ny["name"] == "New York Departure" and ny["facility"] == "Departure"
+    assert _place("NY_CAM_APP", "APP", "1", None, spy)["facility"] is None  # "New York": no radio word to show
+
+
+def test_approach_named_like_vatsim_radar():
+    from flare.networks import _place
+    tracon = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"id": "EGPH", "prefix": ["EGPH"], "name": "Edinburgh Radar"}, "geometry": SQUARE}]}
+    spy = VatSpy(DAT + "[Airports]\nEGPH|Edinburgh|55.95|-3.3725|EDI|EGPX|0\n", GEO, tracon)
+    a = _place("EGPH_APP", "APP", "121.205", "Daniel", spy)
+    assert a["name"] == "Edinburgh Radar" and a["facility"] == "Radar" and a["lat"] == 55.95
 
 
 def test_ground_layout(tmp_path):
