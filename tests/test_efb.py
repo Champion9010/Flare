@@ -137,3 +137,23 @@ def test_scheduled_times_typed_by_hand(tmp_path):
     assert [hm(x) for x in schedule_times("2310", "01:40", now)] == ["02 23:10", "03 01:40"]       # over midnight
     assert hm(schedule_times("03:00", "", now)[0]) == "03 03:00"                                  # tomorrow morning
     assert schedule_times("25:00", "x", now) == (None, None)
+
+
+def test_mini_metar_for_the_perf_page():
+    from flare.efb import decode_metar
+    d = decode_metar("LFBH 031200Z 27014G24KT 9999 FEW030 12/08 Q1013 NOSIG")
+    assert d["wind"] == {"dir": 270, "spd": 14, "gust": 24, "unit": "kt"} and d["qnh_hpa"] == 1013 and d["qnh_inhg"] == 29.91
+    assert (d["temp"], d["dew"], d["qnh_unit"]) == (12, 8, "hPa")
+    us = decode_metar("KJFK 031151Z VRB03KT 10SM CLR M02/M10 A3012 RMK AO2 SLP201 T10221100")
+    assert us["wind"]["dir"] is None and (us["temp"], us["dew"]) == (-2, -10)
+    assert us["qnh_unit"] == "inHg" and us["qnh_inhg"] == 30.12 and us["qnh_hpa"] == 1020
+    ru = decode_metar("UUEE 031200Z 18005MPS CAVOK 01/M03 Q0998")
+    assert ru["wind"]["spd"] == 10 and ru["qnh_hpa"] == 998
+    assert decode_metar("EGLL 031150Z 00000KT CAVOK 05/04 Q1030")["wind"]["spd"] == 0
+    assert decode_metar("")["wind"] is None
+
+
+def test_metars_include_the_decoded_values():
+    m = Metars(lambda u: json.dumps([{"icaoId": "EGPH", "rawOb": "EGPH 031150Z 24012KT CAVOK 07/02 Q1009"}]).encode())
+    e = m.get(["EGPH"])["metars"]["EGPH"]
+    assert e["wind"]["dir"] == 240 and e["qnh_hpa"] == 1009 and e["temp"] == 7

@@ -25,6 +25,21 @@ def test_found_by_cid_callsign_or_position():
     assert find_me(FEED) is None
 
 
+def test_not_mistaken_for_a_neighbour():
+    """You're not online, but another aircraft sits right next to you (the METAL at Biggin Hill)."""
+    metal = {**OTHER, "cid": 42, "callsign": "METAL", "latitude": 51.33, "longitude": 0.03, "altitude": 600, "heading": 30,
+             "groundspeed": 0, "flight_plan": {"departure": "EGKB", "arrival": "BGGH"}}
+    feed = {"pilots": [metal], "prefiles": []}
+    plan = {"origin": "EGKB", "destination": "LFBH"}
+    assert find_me(feed, cid="1234567", pos=(51.33, 0.03, 600)) is None             # your CID isn't online: not you
+    assert find_me(feed, pos=(51.33, 0.03, 600, 30, 0, True), plan=plan) is None   # on the ground next to it
+    flying = {**metal, "groundspeed": 250, "altitude": 8000}
+    feed = {"pilots": [flying], "prefiles": []}
+    assert find_me(feed, pos=(51.33, 0.03, 8000, 30, 250, False), plan=plan) is None              # filed elsewhere
+    assert find_me(feed, pos=(51.33, 0.03, 8000, 210, 250, False)) is None                        # opposite heading
+    assert find_me(feed, pos=(51.33, 0.03, 8000, 35, 260, False), plan={**plan, "destination": "BGGH"})["callsign"] == "METAL"
+
+
 def test_prefile_is_found_by_cid():
     me = find_me(FEED, cid="555")
     assert me["state"] == "prefiled" and me["plan"]["arr"] == "LFMN"

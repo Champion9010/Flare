@@ -24,6 +24,44 @@ def _get(url: str, timeout: float = 15) -> bytes:
         return r.read()
 
 
+_WIND = re.compile(r"^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$")
+_TEMP = re.compile(r"^(M?\d{1,2})/(M?\d{1,2})?$")
+_QNH = re.compile(r"^([QA])(\d{4})$")
+
+
+def decode_metar(raw: str) -> dict:
+    """What a pilot types into the performance page: wind, QNH and temperature (and dew point) from a METAR.
+
+    wind: {dir (degrees, or None for variable), spd, gust, unit "kt"}; qnh_hpa, qnh_inhg; temp, dew in °C."""
+    out: dict = {"wind": None, "qnh_hpa": None, "qnh_inhg": None, "qnh_unit": None, "temp": None, "dew": None}
+    deg = lambda v: -int(v[1:]) if v.startswith("M") else int(v)
+    for w in (raw or "").upper().split():
+        if w == "RMK":
+            break
+        m = _WIND.match(w)
+        if m and out["wind"] is None:
+            k = 1.943844 if m.group(4) == "MPS" else 1.0          # m/s -> kt
+            out["wind"] = {"dir": None if m.group(1) == "VRB" else int(m.group(1)), "spd": round(int(m.group(2)) * k),
+                           "gust": round(int(m.group(3)) * k) if m.group(3) else None, "unit": "kt"}
+            continue
+        if w in ("00000KT", "00000MPS") and out["wind"] is None:
+            out["wind"] = {"dir": 0, "spd": 0, "gust": None, "unit": "kt"}
+            continue
+        m = _TEMP.match(w)
+        if m and out["temp"] is None:
+            out["temp"] = deg(m.group(1))
+            out["dew"] = deg(m.group(2)) if m.group(2) else None
+            continue
+        m = _QNH.match(w)
+        if m and out["qnh_hpa"] is None:
+            n = int(m.group(2))
+            if m.group(1) == "Q":
+                out["qnh_hpa"], out["qnh_inhg"], out["qnh_unit"] = n, round(n / 33.8639, 2), "hPa"
+            else:
+                out["qnh_inhg"], out["qnh_hpa"], out["qnh_unit"] = n / 100, round(n / 100 * 33.8639), "inHg"
+    return out
+
+
 class Metars:
     def __init__(self, fetch: Callable[[str], bytes] = _get):
         self.fetch = fetch
@@ -39,8 +77,9 @@ class Metars:
                 for m in json.loads(self.fetch(METAR_URL.format(ids=",".join(want))) or b"[]"):
                     icao = (m.get("icaoId") or "").upper()
                     if icao:
-                        self._cache[icao] = (now, {"raw": m.get("rawOb") or "", "time": m.get("reportTime"),
-                                                   "category": m.get("fltCat") or ""})
+                        raw = m.get("rawOb") or ""
+                        self._cache[icao] = (now, {"raw": raw, "time": m.get("reportTime"),
+                                                   "category": m.get("fltCat") or "", **decode_metar(raw)})
                 for i in want:                                   # no report: remember that too, briefly
                     self._cache.setdefault(i, (now, {"raw": "", "time": None, "category": ""}))
             except (OSError, ValueError) as e:
