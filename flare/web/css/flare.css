@@ -681,3 +681,7 @@ body.custom-frame:not(.win-max) .win-edges { display: block; }
 .fc-times-ed > b { flex-basis: 100%; font-size: 13px; }
 .fc-times-ed label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
 .fc-times-ed input { width: 90px; }
+/* runway designators painted on the runway (rotated to face the aircraft landing on them) */
+.rwy-id { pointer-events: none; }
+.rwy-id div { position: absolute; left: 0; top: 0; color: #fff; font-weight: 700; line-height: 1.05; text-align: center;
+  font-family: "DIN Alternate", "Bahnschrift", "Arial Narrow", Arial, sans-serif; white-space: nowrap; text-shadow: 0 0 2px rgba(0,0,0,.6); }
