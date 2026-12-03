@@ -36,7 +36,7 @@ log = logging.getLogger(__name__)
 REPO = "Champion9010/Flare"
 API = "https://api.github.com"
 ASSET_NAME = "Flare.exe"
-CHECK_INTERVAL_S = 6 * 3600
+CHECK_INTERVAL_S = 3600             # hourly, so a release made today shows up while you fly
 
 
 def parse_version(v: str) -> tuple[int, ...]:
