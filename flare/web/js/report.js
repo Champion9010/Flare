@@ -34,7 +34,7 @@ function renderReport(r) {
         stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
       <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div>
   </div>
-  ${flightLine(r)}
+  ${r.flight ? flightLine(r) : limitsLine(r)}
   ${coachingSection(r)}
   <div class="grid">
     <div><small>Peak G</small><b>${fmt(t.g_peak, 2)}</b></div>
@@ -81,7 +81,9 @@ function renderReport(r) {
        ${fmt(b.vs_fpm)} fpm, ${fmt(b.g_peak, 2)} G — airborne ${fmt(b.air_time_s, 1)} s, up to ${fmt(b.max_height_ft, 1)} ft</div></div>`).join("")}</div></div>`;
   }
 
-  h += `<div class="section"><h3>Stabilised approach</h3><div class="gates">${r.approach.gates.map((g) => {
+  const gpNote = r.approach.glidepath_source && r.approach.glidepath_source !== "default"
+    ? ` <small style="color:var(--muted);font-weight:normal" title="${r.approach.glidepath_source === "ils" ? "The glideslope angle of the ILS you flew" : "This approach's published angle"}">· ${fmtGp(gpDeg(r))}° ${r.approach.glidepath_source === "ils" ? "ILS" : "published"} glidepath</small>` : "";
+  h += `<div class="section"><h3>Stabilised approach${gpNote}</h3><div class="gates">${r.approach.gates.map((g) => {
     const c = !g.reached ? css("--muted") : g.stable ? css("--good") : css("--bad");
     const txt = !g.reached ? "Not flown (approach started below this height)" :
       g.stable ? `Stable — ${g.at_gate.ias_kt} kt, ${g.at_gate.vs_fpm} fpm, gear ${g.at_gate.gear_down ? "down" : "UP"}, flaps ${g.at_gate.flaps_pct}%`
@@ -99,6 +101,10 @@ function renderReport(r) {
   $("r-body").innerHTML = h;
   drawCharts();
 }
+
+// the glidepath this landing was judged against (3° for landings logged before Flare recorded it)
+function gpDeg(r) { return ((r && r.approach) || {}).glidepath_deg || 3; }
+function fmtGp(d) { return Math.abs(d - Math.round(d)) < 0.005 ? String(Math.round(d)) : String(+d.toFixed(2)); }
 
 // ------------------------------------------------------------------ charts
 function setup(cv) {
@@ -169,12 +175,13 @@ function drawCharts() {
       const Ymax = Math.max(100, ...idx.map((i) => p.hat[i])) * 1.08;
       const { X, Y } = axes(ctx, w, h, pad, [X0, X1], [0, Ymax], (v) => byDist ? `${v.toFixed(1)} nm` : `${v}s`, (v) => `${v}`);
       if (byDist) {
-        ctx.setLineDash([5, 5]); const aim = 1000 / 6076.12, tan3 = Math.tan(3 * Math.PI / 180) * 6076.12;
-        line(ctx, [X0, aim], [(aim - X0) * tan3, 0], X, Y, css("--muted"), 1.5); ctx.setLineDash([]);
+        ctx.setLineDash([5, 5]); const aim = 1000 / 6076.12, tanGp = Math.tan(gpDeg(r) * Math.PI / 180) * 6076.12;
+        line(ctx, [X0, aim], [(aim - X0) * tanGp, 0], X, Y, css("--muted"), 1.5); ctx.setLineDash([]);
         ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(0), Y(Ymax)); ctx.stroke();
         ctx.fillStyle = css("--muted"); ctx.textAlign = "left"; ctx.fillText("THR", X(0) + 4, pad.t + 10);
       }
       $("gp-leg").style.display = byDist ? "" : "none";
+      $("gp-leg").lastChild.textContent = t(`${fmtGp(gpDeg(r))}° glidepath`);
       line(ctx, idx.map((i) => xs[i]), idx.map((i) => p.hat[i]), X, Y, css("--accent"));
       const ti = p.t.findIndex((t) => t >= 0);
       if (ti >= 0) marker(ctx, X(xs[ti]), Y(0), vsColor(r.touchdown.vs_fpm), "TD");

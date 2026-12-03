@@ -98,7 +98,8 @@ def _bounces(samples: Sequence[Sample], contacts: Sequence[tuple[int, Optional[i
 
 
 def _stability(app: Sequence[Sample], td: Sample, td_alt: float,
-               rwy: Optional[RunwayMatch], runways: Optional[RunwayDB]) -> list[dict]:
+               rwy: Optional[RunwayMatch], runways: Optional[RunwayDB],
+               gp_deg: float = GLIDEPATH_DEG) -> list[dict]:
     gates: list[dict] = []
     hat = [s.alt_ft - td_alt for s in app]
     # reference approach speed: median IAS from 500 to 100 ft above touchdown
@@ -146,7 +147,7 @@ def _stability(app: Sequence[Sample], td: Sample, td_alt: float,
                 dist_aim = AIM_POINT_FT - al
                 if dist_aim > 500:
                     ang = math.degrees(math.atan2(h, dist_aim))
-                    if abs(ang - GLIDEPATH_DEG) > 0.7:
+                    if abs(ang - gp_deg) > 0.7:
                         gp_bad += b.t - a.t
                 dist_far = end.landing_distance_ft - al
                 if dist_far > 0 and abs(math.degrees(math.atan2(cr, dist_far))) > 1.0:
@@ -395,7 +396,10 @@ def analyze(samples: Sequence[Sample], td_idx: int,
 
     app = samples[:td_idx]
     td_alt = td.alt_ft
-    report["approach"] = {"gates": _stability(app, td, td_alt, rwy, runways)}
+    from .glidepath import for_landing
+    gp_deg, gp_src = for_landing(app, td_alt, rwy.end.airport if rwy else "", rwy.end.ident if rwy else "")
+    report["approach"] = {"gates": _stability(app, td, td_alt, rwy, runways, gp_deg),
+                          "glidepath_deg": gp_deg, "glidepath_source": gp_src}
     report["flare"] = _flare(app, td, vs, td_alt)
     report["rollout"] = _rollout(samples, td_idx, runways, rwy) if kind == "full_stop" else None
 

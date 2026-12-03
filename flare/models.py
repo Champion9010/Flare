@@ -39,6 +39,10 @@ class Sample:
     precip: Optional[int] = None         # MSFS precip state mask: 2 none, 4 rain, 8 snow
     in_cloud: Optional[bool] = None
     engines_running: Optional[bool] = None   # any engine running; None when the sim doesn't say
+    # NAV1 ILS, when it has a localizer and glideslope tuned (MSFS): the glideslope's published angle and the
+    # localizer needle (-1 full left .. +1 full right). None when nothing is tuned or the sim doesn't say.
+    ils_gs_deg: Optional[float] = None
+    ils_loc_dev: Optional[float] = None
 
     def to_dict(self) -> dict:
         return asdict(self)

@@ -162,8 +162,8 @@ function rpDraw() {
       ctx.fillStyle = "#3f3f46"; ctx.fillRect(X(Math.max(ra, X0)), Y(0) - 3, Math.max(0, X(Math.min(rb, X1)) - X(Math.max(ra, X0))), 6);
       if (!S.dep && X0 < 0 && X1 > 0) { ctx.fillStyle = "#fff"; ctx.fillRect(X(0) - 1, Y(0) - 8, 3, 11);
         ctx.fillStyle = "#cfd8e3"; ctx.font = "11px system-ui"; ctx.textAlign = "center"; ctx.fillText("THR", X(0), Y(0) + 18); }
-      if (!S.dep) {                                                                        // 3° glidepath to 1000 ft aim point
-        const tan3 = Math.tan(3 * Math.PI / 180);
+      if (!S.dep) {                                                                        // glidepath to 1000 ft aim point
+        const tan3 = Math.tan(gpDeg(r) * Math.PI / 180);
         ctx.setLineDash([6, 6]); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.beginPath();
         ctx.moveTo(X(X0), Y((1000 - X0) * tan3)); ctx.lineTo(X(Math.min(1000, X1)), Y(Math.max(0, (1000 - Math.min(1000, X1)) * tan3))); ctx.stroke();
         ctx.setLineDash([]);

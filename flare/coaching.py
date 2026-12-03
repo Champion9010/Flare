@@ -66,6 +66,10 @@ def apply_landing(rep: dict, override: Optional[str] = None) -> None:
     t = rep["touchdown"]
     vs = abs(t["vs_fpm"])
     t["label"] = label_for(vs, p)
+    from .limits import landing_limits
+    rep["limits"] = landing_limits(rep, p.key)
+    if rep["limits"] and rep["limits"]["hard_landing"]:
+        t["label"] = "Inspection required"
     sc = rep.get("score")
     if sc:
         _rescore(sc, "landing_rate", landing_rate_points(vs, p))
@@ -153,8 +157,36 @@ def landing_tips(r: dict, p: Profile) -> list[dict]:
         tips.append(_tip("tip", f"You landed with a {abs(t['headwind_kt']):.0f} kt tailwind, which adds speed and float; "
                                 "the opposite runway may have been better.", "tailwind_ldg", kt=round(abs(t["headwind_kt"]))))
     f = r.get("flight") or {}
-    if f.get("overweight"):
+    lim = r.get("limits") or {}
+    if lim.get("overweight") and lim.get("mlw_source") == "simbrief":
         tips.append(_tip("warn", "Overweight landing: above the maximum landing weight in your SimBrief plan.", "overweight_ldg"))
+    elif lim.get("overweight"):
+        kg, over = round(lim["mlw_lb"] / 2.20462), round(lim["over_by_lb"] / 2.20462)
+        tips.append(_tip("warn", f"Overweight landing: about {over:,} kg ({lim['over_by_lb']:,} lb) above the typical maximum "
+                                 f"landing weight of the {lim['mlw_type']} ({kg:,} kg, {lim['mlw_lb']:,} lb). Burn off fuel "
+                                 "before landing, or land very gently.", "overweight_type", over_kg=over,
+                         over_lb=lim["over_by_lb"], type=lim["mlw_type"], kg=kg, lb=lim["mlw_lb"]))
+    if lim.get("hard_landing"):
+        if lim.get("overweight"):
+            tips.append(_tip("warn", f"Hard landing: {vs:.0f} fpm while overweight is past the {lim['hard_limit_fpm']} fpm (6 ft/s) "
+                                     "the aircraft is built for above its maximum landing weight. A real one would need a "
+                                     "hard-landing inspection before its next flight.", "hard_overweight", vs=round(vs),
+                             lim=lim["hard_limit_fpm"]))
+        else:
+            tips.append(_tip("warn", f"Hard landing: {vs:.0f} fpm is past the {lim['hard_limit_fpm']} fpm (10 ft/s) the aircraft is "
+                                     "built for. A real one would need a hard-landing inspection before its next flight.",
+                             "hard_ldg", vs=round(vs), lim=lim["hard_limit_fpm"]))
+    if f.get("below_reserve"):
+        u = f.get("fuel_unit") or "kg"
+        tips.append(_tip("warn", f"You landed with {f['fuel_at_landing']:,} {u} of fuel, less than your final reserve of "
+                                 f"{f['final_reserve']:,} {u}. A real crew would have declared MAYDAY FUEL before getting this low.",
+                         "below_reserve", fuel=f["fuel_at_landing"], res=f["final_reserve"], u=u))
+    elif f.get("below_divert_fuel"):
+        u = f.get("fuel_unit") or "kg"
+        tips.append(_tip("tip", f"You landed with {f['fuel_at_landing']:,} {u} of fuel, less than the {f['divert_fuel']:,} {u} you'd "
+                                "need to reach your alternate with your final reserve left. When you're committed to one "
+                                "airport with little to spare, tell ATC \"minimum fuel\".", "below_divert",
+                         fuel=f["fuel_at_landing"], need=f["divert_fuel"], u=u))
     return tips
 
 

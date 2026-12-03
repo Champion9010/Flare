@@ -278,7 +278,25 @@ def landing_context(flight: Optional[dict], report: dict) -> Optional[dict]:
     ctx["planned_runway_used"] = (rwy.get("ident", "").upper() == planned) if (airport and planned and
                                                                               ctx["at_destination"]) else None
     _weights(ctx, flight, (report.get("touchdown") or {}).get("weight_lb"), "planned_ldw", "max_ldw")
+    _landing_fuel(ctx, flight, (report.get("touchdown") or {}).get("fuel_lb"))
     return ctx
+
+
+def _landing_fuel(ctx: dict, flight: dict, fuel_lb) -> None:
+    """Fuel at touchdown in the plan's units, against the plan's final reserve and the fuel to divert."""
+    fp = flight.get("fuel_plan") or {}
+    reserve = fp.get("reserve")
+    if not fuel_lb or not reserve:
+        return
+    kg = (flight.get("units") or "kgs").lower().startswith("kg")
+    ctx["fuel_unit"] = "kg" if kg else "lb"
+    ctx["fuel_at_landing"] = round(fuel_lb / 2.20462) if kg else round(fuel_lb)
+    ctx["final_reserve"] = round(reserve)
+    ctx["below_reserve"] = ctx["fuel_at_landing"] < reserve
+    alt = fp.get("alternate_burn")
+    if alt and flight.get("alternate") and ctx.get("at_destination"):
+        ctx["divert_fuel"] = round(alt + reserve)
+        ctx["below_divert_fuel"] = ctx["fuel_at_landing"] < ctx["divert_fuel"]
 
 
 def _weights(ctx: dict, flight: dict, actual_lb, planned_key: str, max_key: str) -> None:
