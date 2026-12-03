@@ -132,19 +132,23 @@ async function drawGround() {
     try { MAP.groundTiles[k] = await (await fetch(`/api/ground/${k}`)).json(); } catch (e) { MAP.groundTiles[k] = { error: "offline" }; }
     if (MAP.groundTiles[k].error) setTimeout(() => { delete MAP.groundTiles[k]; }, 120000);
   }));
-  const shown = keys.join(",") + "|" + (z >= 16) + "|" + isDark() + "|" + TAXI.refs.join(" ") + "|" + TAXI.hold;
+  const shown = keys.join(",") + "|" + z + "|" + isDark() + "|" + TAXI.refs.join(" ") + "|" + TAXI.hold;
   if (MAP.groundShown === shown) return;
   MAP.groundShown = shown;
   MAP.ground.clearLayers();
   const dark = isDark(), labels = z >= 16;
   const c = dark ? { apron: "#3f3f46", term: "#52525b", twy: "#d4a017", rwy: "#27272a", stand: "#ff7a00", gate: "#a1a1aa" }
                  : { apron: "#d4d4d8", term: "#a1a1aa", twy: "#ca8a04", rwy: "#52525b", stand: "#ea580c", gate: "#52525b" };
+  const seenRwy = new Set();
   for (const k of keys) {
     const d = MAP.groundTiles[k];
     if (!d || d.error || d.empty) continue;
     for (const g of d.aprons || []) L.polygon(g, { stroke: false, fillColor: c.apron, fillOpacity: .55, interactive: false }).addTo(MAP.ground);
     for (const g of d.terminals || []) L.polygon(g, { color: c.term, weight: 1, fillColor: c.term, fillOpacity: .8, interactive: false }).addTo(MAP.ground);
-    for (const [ref, g] of d.runways || []) L.polyline(g, { color: c.rwy, weight: Math.min(26, 2 ** (z - 13) * 1.4), opacity: .9, interactive: false }).addTo(MAP.ground);
+    for (const [ref, g, w] of d.runways || []) {   // a runway crossing tiles comes in each of them: draw it once
+      const id = g[0].join() + "|" + g[g.length - 1].join();
+      if (!seenRwy.has(id)) { seenRwy.add(id); drawRunway(ref, g, w, z, c); }
+    }
     for (const [ref, g] of d.taxiways || []) {
       const line = L.polyline(g, { color: c.twy, weight: z >= 16 ? 2.5 : 1.5, opacity: .9, renderer: groundHits() }).addTo(MAP.ground);
       if (ref) {   // click a taxiway (or its letter) to add it to your taxi route
@@ -179,6 +183,89 @@ async function drawGround() {
     }
   }
   taxiBar();
+}
+// ---- runways drawn to scale with their paint: designators, centreline, threshold piano keys, aiming points,
+// touchdown zone and edge lines (ICAO sizes), so they read like the runway you see out of the window
+function rwyDesignators(ref, brg) {
+  // "13/31" -> [the end the way starts at, the end it finishes at]: the start end is the one you take off from heading along the way
+  const parts = String(ref || "").toUpperCase().replace(/\s+/g, "").split("/").filter(Boolean);
+  const num = (p) => parseInt(p, 10), off = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+  const recip = (p) => {
+    const n = num(p), side = p.replace(/^\d+/, "");
+    return String((n + 17) % 36 + 1).padStart(2, "0") + ({ L: "R", R: "L" }[side] ?? side);
+  };
+  if (!parts.length || parts.length > 2 || parts.some((p) => !/^\d{1,2}[LRC]?$/.test(p) || num(p) < 1 || num(p) > 36)) return null;
+  const [a, b] = parts.length === 2 ? parts : [parts[0], recip(parts[0])];
+  return off(num(a) * 10, brg) <= off(num(b) * 10, brg) ? [a, b] : [b, a];
+}
+function drawRunway(ref, g, width, z, c) {
+  const W = Math.max(10, Math.min(90, +width || 45));
+  const lat0 = (g[0][0] + g[g.length - 1][0]) / 2, kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 111320;
+  const closed = g.length > 3 && g[0][0] === g[g.length - 1][0] && g[0][1] === g[g.length - 1][1];
+  const ex = (g[g.length - 1][1] - g[0][1]) * kx, ey = (g[g.length - 1][0] - g[0][0]) * ky, len = Math.hypot(ex, ey);
+  if (closed || len < 150) {   // mapped as an outline, or too short to paint: just the surface
+    (closed ? L.polygon(g, { stroke: false, fillColor: c.rwy, fillOpacity: .95, interactive: false })
+            : L.polyline(g, { color: c.rwy, weight: 6, opacity: .95, interactive: false })).addTo(MAP.ground);
+    return;
+  }
+  const ux = ex / len, uy = ey / len, brg = (Math.atan2(ux, uy) * 180 / Math.PI + 360) % 360;
+  const pxPerM = 2 ** z / (156543.03 * Math.cos(lat0 * Math.PI / 180));
+  // a point `s` metres in from threshold `end` (0: where the way starts, 1: where it ends), `t` metres right of the centreline
+  const pt = (end, s, t) => {
+    const a = end ? len - s : s, side = end ? -t : t;
+    return [g[0][0] + (uy * a - ux * side) / ky, g[0][1] + (ux * a + uy * side) / kx];
+  };
+  const rect = (end, s0, s1, t0, t1) => [pt(end, s0, t0), pt(end, s1, t0), pt(end, s1, t1), pt(end, s0, t1)];
+  L.polygon(rect(0, 0, len, -W / 2, W / 2), { stroke: false, fillColor: c.rwy, fillOpacity: .95, interactive: false }).addTo(MAP.ground);
+  const paint = dark => dark ? "#e4e4e7" : "#ffffff";
+  const ids = rwyDesignators(ref, brg);
+  // the designators, painted upright for the aircraft landing on them; big enough to read even when zoomed out
+  const font = Math.max(11, Math.min(46, W * pxPerM * .32));
+  let idEnd = 50;
+  if (ids) for (const end of [0, 1]) {
+    const m = ids[end].match(/^(\d+)([LRC]?)$/), lines = m[2] ? 2 : 1;
+    const hM = font * 1.05 * lines / pxPerM;                     // how many metres of runway the text covers
+    idEnd = Math.max(idEnd, 48 + hM);
+    if (48 + hM > len / 2) continue;
+    const rot = (brg + (end ? 180 : 0)) % 360;
+    L.marker(pt(end, 48 + hM / 2, 0), { interactive: false, keyboard: false, icon: L.divIcon({ className: "rwy-id", iconSize: [0, 0],
+      html: `<div style="font-size:${font.toFixed(1)}px;transform:translate(-50%,-50%) rotate(${rot.toFixed(1)}deg)">${m[1]}${m[2] ? "<br>" + m[2] : ""}</div>` }) }).addTo(MAP.ground);
+  }
+  // centreline: 30 m stripes, 20 m gaps, between the designators
+  const cl = [];
+  for (let s = idEnd + 12; s + 30 <= len - idEnd - 12; s += 50) cl.push([pt(0, s, 0), pt(0, s + 30, 0)]);
+  if (cl.length) L.polyline(cl, { color: paint(isDark()), weight: Math.max(1, .9 * pxPerM), opacity: .9, interactive: false }).addTo(MAP.ground);
+  if (z < 15) return;
+  const rects = [];
+  const keys = W >= 60 ? 16 : W >= 45 ? 12 : W >= 30 ? 8 : W >= 23 ? 6 : 4;
+  // piano keys spread evenly across, the gap down the middle twice the others
+  const keyW = W >= 30 ? 1.8 : 1.5, outer = W / 2 - 3, step = keyW + (outer - keys / 2 * keyW) / (keys / 2);
+  const aimAt = len >= 2400 ? 400 : len >= 1200 ? 300 : len >= 800 ? 250 : 150, aimLen = len >= 2400 ? 60 : 45;
+  const aimIn = W >= 45 ? 9 : W >= 30 ? 6 : 3, aimW = W >= 45 ? 10 : W >= 30 ? 6 : 4;
+  for (const end of [0, 1]) {
+    for (let i = 0; i < keys / 2; i++) {                         // threshold piano keys, 30 m long, 6 m in from the end
+      const tc = outer - keyW / 2 - i * step;
+      for (const sg of [1, -1]) rects.push(rect(end, 6, 36, sg * (tc - keyW / 2), sg * (tc + keyW / 2)));
+    }
+    if (len >= 800 && aimAt + aimLen < len / 2)                   // aiming point: the two big blocks
+      for (const sg of [1, -1]) rects.push(rect(end, aimAt, aimAt + aimLen, sg * aimIn, sg * (aimIn + aimW)));
+    if (z >= 16 && len >= 900) {                                  // touchdown zone: bars in pairs every 150 m
+      const tdz = len >= 2400 ? [[150, 3], [300, 2], [600, 2], [750, 1], [900, 1]] : len >= 1500 ? [[150, 2], [450, 1], [600, 1]] : [[150, 1]];
+      for (const [s, n] of tdz) {
+        if (s + 22.5 >= len / 2 || (s < aimAt + aimLen && s + 22.5 > aimAt)) continue;
+        for (let b = 0; b < n; b++) {
+          const t0 = aimIn + b * 3.3;
+          for (const sg of [1, -1]) rects.push(rect(end, s, s + 22.5, sg * t0, sg * (t0 + 1.8)));
+        }
+      }
+    }
+  }
+  L.polygon(rects.map((r) => [r]), { stroke: false, fillColor: paint(isDark()), fillOpacity: .92, interactive: false }).addTo(MAP.ground);
+  if (z >= 16) {                                                  // edge lines
+    const e = W / 2 - .5;
+    L.polyline([[pt(0, 0, e), pt(0, len, e)], [pt(0, 0, -e), pt(0, len, -e)]], { color: paint(isDark()), weight: Math.max(1, .9 * pxPerM),
+      opacity: .8, interactive: false }).addTo(MAP.ground);
+  }
 }
 // ---- taxi route: click the taxiway letters ATC gives you (or type them) and Flare draws the way along them
 const TAXI = { text: "", refs: [], hold: "", seq: 0 };
