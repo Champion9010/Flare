@@ -2,13 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.5.4] - 2026-12-03
+## [1.5.5] - 2026-12-03
 
 ### Added
 - **Runways with their markings and numbers.** Zoom in on an airport and its runways are now drawn to their real width with the paint you'd see from the cockpit: the runway number at each end (with L, R or C), facing the aircraft landing on it, the dashed centreline, the threshold piano keys, the aiming point blocks, the touchdown zone bars and the edge lines. The numbers show from the first zoom level the airport layout appears at, and the rest of the markings come in as you zoom closer.
 - **Runway names along the runways.** Like Volanta, each runway's name ("13/31") now sits along it in a small dark tag, repeated every so often down long runways, so you can tell which runway is which at any zoom.
 - **Flare friends flying on VATSIM or IVAO.** Flare now spots a Flare pilot who is also connected to VATSIM or IVAO (same callsign, same place) and treats them as one pilot: add them once, by their Flare ID or their CID, and they show in green on Flare and on that network. Click them on the map to see both, "Flying on VATSIM · CID …" on a Flare pilot and "Flare pilot · Flare ID …" on a VATSIM or IVAO pilot. Add friend on a VATSIM or IVAO pilot who uses Flare saves their Flare ID, which follows them onto any network. With both Flare and VATSIM traffic on, they're drawn once instead of as two aircraft on top of each other.
 - **New versions show on the map.** When a new Flare is out, a notice now floats at the top of the map with Update & restart (or Restart now once it's downloaded) and Later, instead of a strip that pushed the bottom of the map off the screen. Flare also checks for new versions every hour instead of every 6 hours, so a release made today shows up while you're still flying.
+- **See which friends are online.** Your friends list (⚙ Settings and the map's Layers panel) now shows each friend's status while the map has traffic on: a green dot with their callsign and where they're flying (Flare, VATSIM, IVAO, or Flare + VATSIM), or offline. Clicking a Flare pilot also says whether they're online on VATSIM or IVAO: "Online on VATSIM · CID …", or "Not online on VATSIM or IVAO". Flare now reads every network's traffic for this even when only some of them are ticked; only the ticked ones are drawn.
 
 ### Fixed
 - **Your own aircraft no longer shows twice when you fly on VATSIM or IVAO.** With VATSIM or IVAO traffic on, the network's copy of your aircraft was drawn a few seconds behind your own (orange) one. Flare now recognises it, by your VATSIM CID in Settings or by your callsign right next to you, and draws you once.

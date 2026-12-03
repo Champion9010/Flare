@@ -384,3 +384,25 @@ console.log(JSON.stringify([
     f.write_text(script, encoding="utf-8")
     out = subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [True, True, True, False, False, False]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="node not installed")
+def test_friends_online_lists_every_network_they_are_on(tmp_path):
+    import re
+    import subprocess
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "flare/web/js/networks.js").read_text(encoding="utf-8")
+    fns = "".join(re.search(pat, src, re.S).group(0) for pat in (
+        r"function pilotId\(p\)[^\n]*\n", r"const TWIN_DEG.*?\n}\n", r"function friendsOnline\(.*?\n}\n"))
+    script = fns + """
+const fl = {callsign: "EZY17JR", fid: 49053042, lat: 51.1, lon: -0.2};
+const vat = {callsign: "EZY17JR", cid: 1234567, lat: 51.12, lon: -0.18}, other = {callsign: "BAW1", cid: 555, lat: 1, lon: 1};
+const feeds = [["flare", {pilots: [fl]}], ["vatsim", {pilots: [vat, other]}], ["ivao", {error: "offline"}]];
+const twins = linkTwins([fl], [["vatsim", vat], ["vatsim", other]]);
+const on = friendsOnline(feeds, twins, new Set(["49053042", "555", "999"]));
+console.log(JSON.stringify(Object.fromEntries(on)));"""
+    f = tmp_path / "fo.js"
+    f.write_text(script, encoding="utf-8")
+    out = subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == {"49053042": [{"net": "flare", "callsign": "EZY17JR"}, {"net": "vatsim", "callsign": "EZY17JR"}],
+                               "555": [{"net": "vatsim", "callsign": "BAW1"}]}
