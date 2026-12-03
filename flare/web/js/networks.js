@@ -408,7 +408,7 @@ function selectAtc(key, layer, base, owners, net, refresh) {
       <div class="atc-cs">${esc(a.callsign)}</div>
       <div class="atc-who">${a.controller ? esc(a.controller) + " • " : ""}${netName}</div>
       <div class="atc-stats">
-        <div><b>${t(FACILITY[a.kind] || a.kind)}</b><small>${t("Facility type")}</small></div>
+        <div><b>${a.facility ? esc(a.facility) : t(FACILITY[a.kind] || a.kind)}</b><small>${t("Facility type")}</small></div>
         <div><b>${esc(a.freq || "—")}</b><small>${t("Frequency")}</small></div>
         <div><b>${onlineFor(a.since)}</b><small>${t("Time online")}</small></div>
       </div>

@@ -332,19 +332,35 @@ def _lines(v) -> list:
     return [str(x).strip()[:200] for x in (v or []) if str(x).strip()][:12] if isinstance(v, list) else []
 
 
+# The last word of an approach area's radio name ("Edinburgh Radar", "Heathrow Director") is what the position is
+# called on the frequency, so Flare shows it as the facility type, as VATSIM's own maps do
+RADIO_WORDS = {"radar", "director", "approach", "departure", "arrival", "control", "terminal", "final", "information"}
+
+
+def _radio_word(name: str) -> Optional[str]:
+    w = (name or "").split()
+    return w[-1] if len(w) > 1 and w[-1].lower() in RADIO_WORDS else None
+
+
 def _place(cs: str, kind: str, freq, controller, spy: VatSpy) -> dict:
-    """controller: the person's name where the network gives it; name: the facility (FIR, area or airport)."""
-    a: dict = {"callsign": cs, "kind": kind, "freq": str(freq) if freq else None, "name": None,
+    """controller: the person's name where the network gives it; name: the facility (FIR, area or airport);
+    facility: the position's radio name ("Radar", "Director") when its approach area gives one."""
+    a: dict = {"callsign": cs, "kind": kind, "freq": str(freq) if freq else None, "name": None, "facility": None,
          "controller": controller or None, "lat": None, "lon": None, "fir": None, "since": None, "info": []}
     if kind in ("CTR", "FSS"):
         a["fir"] = spy.fir_for(cs)
         if not a["fir"] and kind == "CTR":            # small control areas (e.g. Jersey) live in the TRACON data
             a["fir"] = spy.tracon_for(cs)
+            if a["fir"]:
+                a["facility"] = _radio_word(spy.fir_name.get(a["fir"]))
         if a["fir"]:
             a["name"] = a["name"] or spy.fir_name.get(a["fir"])
     else:
         if kind == "APP":
             a["fir"] = spy.tracon_for(cs)
+            if a["fir"]:                              # the area's radio name ("Edinburgh Radar"), not the airport's
+                a["name"] = spy.fir_name.get(a["fir"])
+                a["facility"] = _radio_word(a["name"] or "")
         icao = cs.upper().split("_")[0]
         ap = spy.airports.get(icao) or (spy.airports.get("K" + icao) if len(icao) == 3 else None)
         if ap:
