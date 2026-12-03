@@ -96,7 +96,8 @@ def cmd_run(a: argparse.Namespace) -> int:
         engine.online.tag(rep)
     engine.annotate = annotate
     from .ground import Ground
-    engine.ground = Ground(HOME, runways=lambda: detector.runways)
+    engine.ground = Ground(HOME, runways=lambda: detector.runways,
+                           airports=lambda: engine.networks.vatspy().airports if engine.networks is not None else None)
     from .presence import Presence
     engine.presence = Presence(settings, engine, flight=lambda: app.flight, enabled=not a.demo)
     engine.profile_override = lambda: settings.get("aircraft_profile")

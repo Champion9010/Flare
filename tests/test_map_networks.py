@@ -290,3 +290,40 @@ def test_airport_traffic_lists_like_vatsim_radar():
     assert names("EGLL", "local") == ["LOC1"] and names("EGLL", "prefile") == ["PRE1"]
     assert names("EGKK", "dep") == ["NOFP"] and names("LFMN", "arr") == ["GONE"]
     assert 150 < a["EGLL"]["arr"][0]["nm"] < 300
+
+
+def test_ground_layout_for_airport_without_runway_coordinates(tmp_path):
+    """Biggin Hill's runways have no coordinates in OurAirports: the VATSpy airport list still gets its layout loaded."""
+    from flare.ground import Ground
+    from flare.runways import RunwayDB, RunwayEnd
+    db = RunwayDB([RunwayEnd(airport="EGLL", ident="27L", lat=51.4648, lon=-0.4341, heading=270, length_ft=12000, width_ft=150,
+                                displaced_ft=0, elevation_ft=83)])
+    x, y = Ground.tile_xy(51.3308, 0.0325)
+    calls = []
+    fetch = lambda q: calls.append(q) or json.dumps({"elements": []}).encode()
+    assert Ground(tmp_path / "a", runways=lambda: db, fetch=fetch).tile(x, y) == {"empty": True} and not calls
+    g = Ground(tmp_path / "b", runways=lambda: db, fetch=fetch, airports=lambda: {"EGKB": (51.3308, 0.0325, "Biggin Hill")})
+    assert "empty" not in g.tile(x, y) and len(calls) == 1
+    broken = Ground(tmp_path / "c", runways=lambda: db, fetch=fetch, airports=lambda: 1 / 0)
+    assert broken.tile(x, y) == {"empty": True}
+
+
+def test_ground_layout_overpass_error_is_not_cached(tmp_path):
+    """Overpass answering 200 with an error remark (busy, timed out) mustn't be saved as an empty airport for a month."""
+    import os
+    import time
+    from flare.ground import Ground
+    x, y = Ground.tile_xy(51.3308, 0.0325)
+    busy = {"elements": [], "remark": "runtime error: Query timed out in \"query\" at line 2 after 41 seconds."}
+    g = Ground(tmp_path, runways=lambda: None, fetch=lambda q: json.dumps(busy).encode())
+    assert g.tile(x, y)["error"] and not (tmp_path / "ground" / f"12_{x}_{y}.json").exists()
+    calls = []
+    g2 = Ground(tmp_path / "b", runways=lambda: None, fetch=lambda q: calls.append(q) or json.dumps({"elements": []}).encode())
+    g2.tile(x, y)
+    g2.tile(x, y)
+    assert len(calls) == 1                                                 # an empty answer is kept for a while...
+    p = tmp_path / "b" / "ground" / f"12_{x}_{y}.json"
+    old = time.time() - 2 * 24 * 3600
+    os.utime(p, (old, old))
+    g2.tile(x, y)
+    assert len(calls) == 2                                                 # ...but asked again after a day

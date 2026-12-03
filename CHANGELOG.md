@@ -2,11 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.5] - 2026-12-03
+## [1.5.1] - 2026-12-03
 
 ### Added
 - **Runways with their markings and numbers.** Zoom in on an airport and its runways are now drawn to their real width with the paint you'd see from the cockpit: the runway number at each end (with L, R or C), facing the aircraft landing on it, the dashed centreline, the threshold piano keys, the aiming point blocks, the touchdown zone bars and the edge lines. The numbers show from the first zoom level the airport layout appears at, and the rest of the markings come in as you zoom closer.
 - **Runway names along the runways.** Like Volanta, each runway's name ("13/31") now sits along it in a small dark tag, repeated every so often down long runways, so you can tell which runway is which at any zoom.
+
+### Fixed
+- **Airport layouts that never loaded.** When the OpenStreetMap server Flare asks for an airport's layout was busy, it could answer with nothing but an error note, and Flare saved that as "this airport has no taxiways" for a month, so some airports (such as Biggin Hill) never showed their runways and taxiways. Flare now treats that answer as a failure and tries again shortly, and an airport that comes back empty is checked again after a day, which also fixes airports already stuck. Flare also now loads the layout of airports whose runways have no position in its runway database.
 
 ## [1.4.6] - 2026-12-02
 
