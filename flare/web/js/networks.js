@@ -231,6 +231,20 @@ function drawRunway(ref, g, width, z, c) {
     L.marker(pt(end, 48 + hM / 2, 0), { interactive: false, keyboard: false, icon: L.divIcon({ className: "rwy-id", iconSize: [0, 0],
       html: `<div style="font-size:${font.toFixed(1)}px;transform:translate(-50%,-50%) rotate(${rot.toFixed(1)}deg)">${m[1]}${m[2] ? "<br>" + m[2] : ""}</div>` }) }).addTo(MAP.ground);
   }
+  // the runway's name ("13/31") along it, like Volanta: every few hundred pixels, turned to lie along the runway and kept upright
+  const name = String(ref || "").trim();
+  if (name) {
+    let rot = brg - 90;
+    if (rot > 90) rot -= 180;
+    if (rot < -90) rot += 180;
+    const n = Math.max(1, Math.floor(len * pxPerM / 380));
+    for (let i = 0; i < n; i++) {
+      const s = len * (i + .5) / n;
+      if (n > 1 && (s < idEnd + 60 || s > len - idEnd - 60)) continue;   // keep clear of the numbers at the ends
+      L.marker(pt(0, s, 0), { interactive: false, keyboard: false, icon: L.divIcon({ className: "rwy-ref", iconSize: [0, 0],
+        html: `<div style="transform:translate(-50%,-50%) rotate(${rot.toFixed(1)}deg)">${esc(name)}</div>` }) }).addTo(MAP.ground);
+    }
+  }
   // centreline: 30 m stripes, 20 m gaps, between the designators
   const cl = [];
   for (let s = idEnd + 12; s + 30 <= len - idEnd - 12; s += 50) cl.push([pt(0, s, 0), pt(0, s + 30, 0)]);
