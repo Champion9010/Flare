@@ -220,9 +220,16 @@ async function pollLive(first) {
   let d;
   try { d = await (await fetch("/api/live" + (MAP.lastT !== null ? `?since=${MAP.lastT}` : ""))).json(); } catch (e) { return; }
   const pts = d.trail || [];
-  if (MAP.lastT !== null && pts.length && pts[0] && pts[0][0] < MAP.lastT) MAP.trailPts = [];      // new flight
-  if (d.trail_gen !== undefined && MAP.trailGen !== undefined && d.trail_gen !== MAP.trailGen) MAP.trailPts = [];   // trail restarted
+  const restarted = (MAP.lastT !== null && pts.length && pts[0] && pts[0][0] < MAP.lastT)                 // new flight
+    || (d.trail_gen !== undefined && MAP.trailGen !== undefined && d.trail_gen !== MAP.trailGen);       // trail restarted or restored
   MAP.trailGen = d.trail_gen;
+  if (restarted && MAP.lastT !== null) {
+    // we only asked for the points after our last one: a restored trail (Flare restarted mid-flight) has older ones too,
+    // so start again from the whole trail
+    MAP.trailPts = []; MAP.lastT = null;
+    return pollLive(first);
+  }
+  if (restarted) MAP.trailPts = [];
   MAP.trailPts.push(...pts);
   const lastReal = [...MAP.trailPts].reverse().find(Boolean);
   if (lastReal) MAP.lastT = lastReal[0];

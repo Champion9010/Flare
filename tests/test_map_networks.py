@@ -327,3 +327,14 @@ def test_ground_layout_overpass_error_is_not_cached(tmp_path):
     os.utime(p, (old, old))
     g2.tile(x, y)
     assert len(calls) == 2                                                 # ...but asked again after a day
+
+
+def test_livetrack_since_sends_only_new_breaks():
+    """Polling with since= mustn't send every old break again: that cut each new point off from the next on the map."""
+    lt = LiveTrack()
+    lt.points = [[1.0, 50, 0, 30000, 450, 0], None, [2.0, 51, 0, 30000, 450, 0], [3.0, 51.01, 0, 30000, 450, 0]]
+    assert lt.snapshot(2.0) == [[3.0, 51.01, 0, 30000, 450, 0]]
+    assert lt.snapshot(1.0) == [None, [2.0, 51, 0, 30000, 450, 0], [3.0, 51.01, 0, 30000, 450, 0]]
+    lt.points.append(None)
+    lt.points.append([4.0, 53, 0, 30000, 450, 0])
+    assert lt.snapshot(3.0) == [None, [4.0, 53, 0, 30000, 450, 0]]

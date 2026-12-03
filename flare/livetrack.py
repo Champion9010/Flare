@@ -87,4 +87,15 @@ class LiveTrack:
         with self._lock:
             if since_t is None:
                 return list(self.points)
-            return [p for p in self.points if p is None or p[0] > since_t]
+            # the points after since_t, and only the breaks among them (or right after the map's last point):
+            # sending every old break again would cut each new point off from the next
+            out, last_t = [], None
+            for p in self.points:
+                if p is None:
+                    if last_t is not None and last_t >= since_t:
+                        out.append(None)
+                    continue
+                last_t = p[0]
+                if p[0] > since_t:
+                    out.append(p)
+            return out
