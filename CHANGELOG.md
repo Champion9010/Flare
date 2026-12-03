@@ -6,6 +6,7 @@ All notable changes to Flare. Newest first.
 
 ### Added
 - **Runways with their markings and numbers.** Zoom in on an airport and its runways are now drawn to their real width with the paint you'd see from the cockpit: the runway number at each end (with L, R or C), facing the aircraft landing on it, the dashed centreline, the threshold piano keys, the aiming point blocks, the touchdown zone bars and the edge lines. The numbers show from the first zoom level the airport layout appears at, and the rest of the markings come in as you zoom closer.
+- **Runway names along the runways.** Like Volanta, each runway's name ("13/31") now sits along it in a small dark tag, repeated every so often down long runways, so you can tell which runway is which at any zoom.
 
 ## [1.4.6] - 2026-12-02
 
