@@ -443,6 +443,21 @@ async function setFriend(id, on) {
   renderApp(await post("/api/settings", { friends: [...f].join(",") }));
   pollNetworks(true);
 }
+// A Flare pilot flying online shows up twice: in Flare's own feed and on VATSIM/IVAO. They're the same aircraft when the
+// callsign matches and the two positions are close (the feeds update at different moments, so allow a few miles).
+const TWIN_DEG = 0.25;
+function linkTwins(flarePilots, netPilots) {
+  const byCs = new Map();
+  for (const f of flarePilots) if (f.callsign && f.callsign !== "FLARE") byCs.set(f.callsign.toUpperCase(), f);
+  const twins = new Map();                             // network pilot -> Flare pilot, and back
+  for (const [net, p] of netPilots) {
+    const f = byCs.get(String(p.callsign || "").toUpperCase());
+    if (!f || twins.has(f) || Math.abs(f.lat - p.lat) > TWIN_DEG || Math.abs(f.lon - p.lon) > TWIN_DEG) continue;
+    twins.set(p, { net: "flare", id: String(f.fid || ""), p: f });
+    twins.set(f, { net, id: String(p.cid || ""), p });
+  }
+  return twins;
+}
 
 // All traffic is drawn on one canvas: thousands of aircraft stay smooth while panning and zooming.
 const PLANE_PATH = new Path2D("M12 1.5c.8 0 1.3.9 1.3 2v5.6l8.2 4.6v2l-8.2-2.4v4.9l2.3 1.7V21L12 20l-3.6 1v-1.6l2.3-1.7v-4.9l-8.2 2.4v-2l8.2-4.6V3.5c0-1.1.5-2 1.3-2z");
@@ -588,8 +603,12 @@ function hoverTrail(p) {
 function showPilot(p) {
   clearAtcSel(true);
   showSelectedTrail(p);
-  const id = pilotId(p), isFriend = id && friendSet().has(id);
+  const tw = p.twin, fs = friendSet();
+  const id = tw && tw.net === "flare" && tw.id ? tw.id : pilotId(p);   // a Flare ID follows the pilot onto any network
+  const isFriend = !!p.friend;
   const idLabel = p.net === "flare" ? t("Flare ID") : "CID";
+  const twinLine = tw ? `<br><span style="color:#a1a1aa">${tw.net === "flare" ? `${t("Flare pilot")} · ${t("Flare ID")}`
+    : `${t("Flying on")} ${NET_NAMES[tw.net] || tw.net} · CID`} ${esc(tw.id)}</span>` : "";
   $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>
     <div class="atc-one">
       <div class="atc-cs" style="color:${p.color}">${esc(p.callsign)} ${p.premium ? premiumBadge(20) : ""}</div>
@@ -600,12 +619,18 @@ function showPilot(p) {
         <div><b>${String(Math.round(p.hdg || 0)).padStart(3, "0")}°</b><small>${t("Heading")}</small></div>
       </div>
       <div class="atc-info">${p.type ? `<b>${esc(p.type)}</b>` : ""}${p.dep || p.arr ? ` &nbsp;${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}
-        ${id ? `<br><span style="color:#a1a1aa">${idLabel} ${esc(id)}</span>` : ""}</div>
+        ${pilotId(p) ? `<br><span style="color:#a1a1aa">${idLabel} ${esc(pilotId(p))}</span>` : ""}${twinLine}</div>
       ${id ? `<button class="btn friend-btn" id="friend-btn">${isFriend ? "★ " + t("Remove friend") : "☆ " + t("Add friend")}</button>` : ""}
     </div>`;
   $("atc-card").style.display = "block";
   $("atc-card").querySelector(".atc-x").onclick = () => clearAtcSel();
-  if (id) $("friend-btn").onclick = async () => { await setFriend(id, !isFriend); $("atc-card").style.display = "none"; };
+  if (id) $("friend-btn").onclick = async () => {
+    if (isFriend) {                                    // unfriend whichever of their IDs is in the list
+      [pilotId(p), tw && tw.id].filter(Boolean).forEach((x) => fs.delete(String(x)));
+      renderApp(await post("/api/settings", { friends: [...fs].join(",") })); pollNetworks(true);
+    } else await setFriend(id, true);
+    $("atc-card").style.display = "none";
+  };
 }
 
 async function pollNetworks() {
@@ -615,11 +640,18 @@ async function pollNetworks() {
   const wanted = {};
   document.querySelectorAll("[data-net]").forEach((c) => { (wanted[c.dataset.net] = wanted[c.dataset.net] || {})[c.dataset.what] = c.checked; });
   const nets = Object.keys(wanted).filter((n) => wanted[n].pilots || wanted[n].atc);
-  const results = await Promise.all(nets.map(async (net) => {
+  // Flare's own feed is also read (not drawn) when only VATSIM/IVAO traffic is on, to spot Flare pilots flying there
+  const fetchNets = nets.some((n) => wanted[n].pilots) && !nets.includes("flare") && wanted.flare ? nets.concat("flare") : nets;
+  const fetched = await Promise.all(fetchNets.map(async (net) => {
     try { return [net, await (await fetch(`/api/net/${net}`)).json()]; }
     catch (e) { return [net, { pilots: [], atc: [], error: "offline" }]; }
   }));
-  const friends = friendSet(), traffic = [], status = [];
+  const results = fetched.filter(([net]) => nets.includes(net));
+  const flareFeed = (fetched.find(([net]) => net === "flare") || [, {}])[1].pilots || [];
+  const twins = linkTwins(flareFeed, fetched.filter(([net, d]) => net !== "flare" && wanted[net].pilots)
+    .flatMap(([net, d]) => (d.pilots || []).map((p) => [net, p])));
+  const flareShown = nets.includes("flare") && wanted.flare.pilots;
+  const friends = friendSet(), traffic = [], hidden = [], status = [];
   let nP = 0, nA = 0, nF = 0;
   document.querySelectorAll("[data-cnt]").forEach((el) => el.textContent = "");
   for (const net of Object.keys(wanted)) if (!nets.includes(net) && MAP.nets[net]) MAP.nets[net].atc.clearLayers();
@@ -640,10 +672,12 @@ async function pollNetworks() {
       const cel = document.querySelector('[data-cnt="flare:pilots"]');
       if (net === "flare" && cel) cel.title = you ? t("Including you") : "";
       for (const p of d.pilots) {
-        const fr = friends.has(pilotId(p));
-        if (fr) nF++;
+        const tw = twins.get(p);
+        const fr = friends.has(pilotId(p)) || !!(tw && friends.has(tw.id));
+        const dup = tw && tw.net === "flare" && flareShown;   // drawn once, as the Flare pilot
+        if (fr && !dup) nF++;
         const inParty = net === "flare" && p.party && myParty() && p.party === myParty().code;
-        traffic.push({ ...p, net, friend: fr, inParty,
+        (dup ? hidden : traffic).push({ ...p, net, friend: fr, inParty, twin: tw ? { net: tw.net, id: tw.id } : null,
           color: fr ? FRIEND_COLOR : inParty ? PARTY_COLOR : net === "flare" && p.premium && p.color ? p.color : netColor(net) });
       }
     }
@@ -684,7 +718,7 @@ async function pollNetworks() {
   }
   for (const net of Object.keys(APTS.atc)) if (!nets.includes(net) || !wanted[net].atc) delete APTS.atc[net];
   for (const net of Object.keys(APTS.traffic)) if (!nets.includes(net) || !wanted[net].pilots) delete APTS.traffic[net];
-  APTS.pilots = traffic;
+  APTS.pilots = traffic.concat(hidden);
   drawAirports();
   MAP.busy.clearLayers();
   if ($("ml-busy").checked) {

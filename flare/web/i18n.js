@@ -818,19 +818,19 @@ Object.assign(I18N.fr, { "Delivery": "Délivrance", "Ground": "Sol", "Tower": "T
   "Flight service": "Information de vol", "Facility type": "Type de position", "Frequency": "Fréquence", "Time online": "En ligne depuis", "Close": "Fermer" });
 Object.assign(I18N.es, { "Delivery": "Autorizaciones", "Ground": "Rodadura", "Tower": "Torre", "Approach": "Aproximación", "Centre": "Control",
   "Flight service": "Información de vuelo", "Facility type": "Tipo de posición", "Frequency": "Frecuencia", "Time online": "Tiempo en línea", "Close": "Cerrar" });
-Object.assign(I18N.de, { "Showing": "Angezeigt", "friend": "Freund", "friends": "Freunde", "Friends": "Freunde", "Add friend": "Als Freund hinzufügen",
+Object.assign(I18N.de, { "Flying on": "Fliegt auf", "Showing": "Angezeigt", "friend": "Freund", "friends": "Freunde", "Friends": "Freunde", "Add friend": "Als Freund hinzufügen",
   "Remove friend": "Freund entfernen", "Flare ID": "Flare-ID", "Your Flare ID:": "Deine Flare-ID:", "Copy": "Kopieren", "Ground speed": "Grundgeschwindigkeit",
   "Heading": "Kurs", "No friends added yet.": "Noch keine Freunde hinzugefügt.", "Flare ID or VATSIM/IVAO CID": "Flare-ID oder VATSIM/IVAO-CID",
   "You're visible to other Flare pilots": "Andere Flare-Piloten sehen dich", "You're not sharing your position": "Du teilst deine Position nicht",
   "The Flare live map isn't available in this build": "Die Flare-Live-Karte ist in dieser Version nicht verfügbar",
   "Friends show in green on the map. Add their Flare ID (they'll find it here in Settings), or their VATSIM or IVAO CID to spot them on those networks. You can also click any aircraft on the map and choose Add friend.": "Freunde erscheinen auf der Karte grün. Füge ihre Flare-ID hinzu (sie steht hier in den Einstellungen) oder ihre VATSIM- bzw. IVAO-CID, um sie in diesen Netzwerken zu sehen. Du kannst auch ein Flugzeug auf der Karte anklicken und „Als Freund hinzufügen“ wählen." });
-Object.assign(I18N.fr, { "Showing": "Affichés", "friend": "ami", "friends": "amis", "Friends": "Amis", "Add friend": "Ajouter en ami",
+Object.assign(I18N.fr, { "Flying on": "En vol sur", "Showing": "Affichés", "friend": "ami", "friends": "amis", "Friends": "Amis", "Add friend": "Ajouter en ami",
   "Remove friend": "Retirer des amis", "Flare ID": "ID Flare", "Your Flare ID:": "Votre ID Flare :", "Copy": "Copier", "Ground speed": "Vitesse sol",
   "Heading": "Cap", "No friends added yet.": "Aucun ami pour l'instant.", "Flare ID or VATSIM/IVAO CID": "ID Flare ou CID VATSIM/IVAO",
   "You're visible to other Flare pilots": "Les autres pilotes Flare vous voient", "You're not sharing your position": "Vous ne partagez pas votre position",
   "The Flare live map isn't available in this build": "La carte en direct Flare n'est pas disponible dans cette version",
   "Friends show in green on the map. Add their Flare ID (they'll find it here in Settings), or their VATSIM or IVAO CID to spot them on those networks. You can also click any aircraft on the map and choose Add friend.": "Vos amis apparaissent en vert sur la carte. Ajoutez leur ID Flare (visible ici dans les Paramètres) ou leur CID VATSIM ou IVAO pour les repérer sur ces réseaux. Vous pouvez aussi cliquer sur un avion et choisir Ajouter en ami." });
-Object.assign(I18N.es, { "Showing": "Mostrando", "friend": "amigo", "friends": "amigos", "Friends": "Amigos", "Add friend": "Añadir amigo",
+Object.assign(I18N.es, { "Flying on": "Volando en", "Showing": "Mostrando", "friend": "amigo", "friends": "amigos", "Friends": "Amigos", "Add friend": "Añadir amigo",
   "Remove friend": "Quitar amigo", "Flare ID": "ID de Flare", "Your Flare ID:": "Tu ID de Flare:", "Copy": "Copiar", "Ground speed": "Velocidad respecto al suelo",
   "Heading": "Rumbo", "No friends added yet.": "Aún no has añadido amigos.", "Flare ID or VATSIM/IVAO CID": "ID de Flare o CID de VATSIM/IVAO",
   "You're visible to other Flare pilots": "Otros pilotos de Flare te ven", "You're not sharing your position": "No estás compartiendo tu posición",
