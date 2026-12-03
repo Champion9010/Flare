@@ -338,3 +338,26 @@ def test_livetrack_since_sends_only_new_breaks():
     lt.points.append(None)
     lt.points.append([4.0, 53, 0, 30000, 450, 0])
     assert lt.snapshot(3.0) == [None, [4.0, 53, 0, 30000, 450, 0]]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="node not installed")
+def test_flare_pilot_flying_on_vatsim_is_linked(tmp_path):
+    """A Flare pilot also connected to VATSIM is the same aircraft: same callsign, a few miles apart at most."""
+    import re
+    import subprocess
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "flare/web/js/networks.js").read_text(encoding="utf-8")
+    fn = re.search(r"const TWIN_DEG.*?\n}\n", src, re.S).group(0)
+    script = fn + """
+const flare = [{callsign: "EZY17JR", fid: 49053042, lat: 51.10, lon: -0.20}, {callsign: "FLARE", fid: 1, lat: 40, lon: -70},
+               {callsign: "BAW1", fid: 2, lat: 10, lon: 10}];
+const vat = [["vatsim", {callsign: "EZY17JR", cid: 1234567, lat: 51.15, lon: -0.12}],
+             ["vatsim", {callsign: "BAW1", cid: 7, lat: 20, lon: 10}],      // same callsign, somewhere else
+             ["ivao", {callsign: "FLARE", cid: 9, lat: 40, lon: -70}]];   // the default callsign never links
+const tw = linkTwins(flare, vat);
+console.log(JSON.stringify([tw.get(vat[0][1]), tw.get(flare[0]), tw.has(vat[1][1]), tw.has(vat[2][1]), tw.has(flare[1])]
+  .map((x) => x && x.p ? {net: x.net, id: x.id} : x)));"""
+    f = tmp_path / "twins.js"
+    f.write_text(script, encoding="utf-8")
+    out = subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [{"net": "flare", "id": "49053042"}, {"net": "vatsim", "id": "1234567"}, False, False, False]
