@@ -158,7 +158,7 @@ class Ground:
             return None
         p = self.dir / f"{self.tile_key(lat, lon)}.json"
         try:
-            d = json.loads(p.read_text(encoding="utf-8"))
+            d = self._read(p)
         except (OSError, ValueError):
             return None
         best, best_m = None, max_m
@@ -185,6 +185,17 @@ class Ground:
             return False
         return age < CACHE_S and b'"holds"' in raw and f'"v":{FORMAT}'.encode() in raw
 
+    @staticmethod
+    def _read(p: Path) -> dict:
+        """A cached tile. Tiles saved before the stand fix still have each stand twice ("Stand 1" and "1"): tidy them
+        here too, so they look right even while (or if) the fresh download fails."""
+        d = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(d, dict) and d.get("v") != FORMAT and d.get("stands"):
+            # which entry was the point is lost: keep the one named "Stand 1" over the lead-in line's "1"
+            named = sorted(d["stands"], key=lambda st: stand_key(st[0]) == " ".join(str(st[0]).split()).upper())
+            d["stands"] = _dedupe_stands(named, [])
+        return d
+
     def has_airport(self, s: float, w: float, n: float, e: float) -> bool:
         ends = getattr(self.runways(), "ends", None)
         if not ends:
@@ -207,7 +218,7 @@ class Ground:
         p = self.dir / f"{key}.json"
         if self._fresh(p):
             try:
-                return json.loads(p.read_text(encoding="utf-8"))
+                return self._read(p)
             except ValueError:
                 pass
         if time.time() - self._failed.get(key, 0) < RETRY_S:
@@ -216,9 +227,9 @@ class Ground:
             lock = self._locks.setdefault(key, threading.Lock())
         with lock, self._slots:
             if self._fresh(p):                       # fetched while we waited
-                return json.loads(p.read_text(encoding="utf-8"))
+                return self._read(p)
             if time.time() - self._failed.get(key, 0) < RETRY_S:
-                return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {"error": "Airport layout unavailable right now"}
+                return self._read(p) if p.is_file() else {"error": "Airport layout unavailable right now"}
             try:
                 raw = json.loads(self.fetch(QUERY.format(s=s, w=w, n=n, e=e)))
                 remark = str(raw.get("remark") or "")
@@ -230,7 +241,7 @@ class Ground:
                 log.warning("Airport layout for tile %s unavailable: %s", key, ex)
                 self._failed[key] = time.time()
                 if p.is_file():                      # stale beats nothing
-                    return json.loads(p.read_text(encoding="utf-8"))
+                    return self._read(p)
                 return {"error": "Airport layout unavailable right now"}
             self.dir.mkdir(parents=True, exist_ok=True)
             p.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")

@@ -460,3 +460,16 @@ def test_ground_refetches_tiles_from_before_stand_fix_and_preloads_airports(tmp_
     n = len(calls)
     g.prefetch(["EGLL"], wait=True)                                       # asked once
     assert len(calls) == n and g.tile(x, y)["taxiways"]
+
+
+def test_ground_old_cached_tile_shows_each_stand_once(tmp_path):
+    """A tile saved before the stand fix is tidied when read, so stands don't show twice while the fresh download is slow or fails."""
+    from flare.ground import Ground
+    x, y = Ground.tile_xy(49.4348, -2.6020)
+    (tmp_path / "ground").mkdir()
+    old = {"taxiways": [], "holds": [], "stands": [["1", 49.4330, -2.6000], ["Stand 1", 49.43215, -2.60002], ["2", 49.4330, -2.5990],
+                                                   ["Stand 2", 49.4321, -2.5990], ["Stand 21", 49.4300, -2.6100]]}
+    (tmp_path / "ground" / f"12_{x}_{y}.json").write_text(json.dumps(old), encoding="utf-8")
+    down = Ground(tmp_path, runways=lambda: None, fetch=lambda q: (_ for _ in ()).throw(OSError("down")))
+    assert [s[0] for s in down.tile(x, y)["stands"]] == ["Stand 1", "Stand 2", "Stand 21"]
+    assert down.nearest_stand(49.43216, -2.60001) == "Stand 1"

@@ -113,6 +113,21 @@ function fitMinZoom() {
 }
 // ---- airport ground layout (OpenStreetMap): taxiways, aprons, terminals, stands and gates
 const GROUND_MIN_ZOOM = 14;
+const GROUND_PRELOAD_ZOOM = 11;   // zoomed in on an airport but not yet close enough to draw it: start downloading its layout
+function groundPreload(b) {
+  const [x0, y0] = tileXY(b.getNorth(), b.getWest(), 12), [x1, y1] = tileXY(b.getSouth(), b.getEast(), 12);
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 6) return;
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+    const k = `${x}/${y}`;
+    if (MAP.groundTiles[k]) continue;
+    MAP.groundTiles[k] = { pending: true };
+    fetch(`/api/ground/${k}`).then((r) => r.json()).then((d) => { MAP.groundTiles[k] = d; }, () => { MAP.groundTiles[k] = { error: "offline" }; })
+      .then(() => {
+        if (MAP.groundTiles[k].error) setTimeout(() => { delete MAP.groundTiles[k]; }, 120000);
+        if (MAP.map && MAP.map.getZoom() >= GROUND_MIN_ZOOM) { MAP.groundShown = null; drawGround(); }   // zoomed in meanwhile
+      });
+  }
+}
 function tileXY(lat, lon, z) {
   const n = 2 ** z, r = lat * Math.PI / 180;
   return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)];
@@ -123,7 +138,7 @@ function groundLoadingNote(failed) {
   const el = $("map-gnd-loading");
   if (!el) return;
   clearTimeout(MAP.groundNoteTimer);
-  if (MAP.groundLoading > 0) {
+  if (MAP.groundLoading > 0 || MAP.groundWaiting) {
     $("map-gnd-loading-text").textContent = t("Loading airport layout…");
     el.style.display = "";
   } else if (failed) {
@@ -135,8 +150,13 @@ function groundLoadingNote(failed) {
 async function drawGround() {
   if (!MAP.map) return;
   const z = MAP.map.getZoom();
-  if (!$("ml-ground").checked || z < GROUND_MIN_ZOOM) { MAP.ground.clearLayers(); MAP.groundShown = null; taxiBar(); return; }
   const b = MAP.map.getBounds();
+  if ($("ml-ground").checked && z >= GROUND_PRELOAD_ZOOM && z < GROUND_MIN_ZOOM) groundPreload(b);
+  if (!$("ml-ground").checked || z < GROUND_MIN_ZOOM) {
+    MAP.ground.clearLayers(); MAP.groundShown = null; MAP.groundWaiting = MAP.groundWaitingWas = false;
+    if (!MAP.groundLoading && $("map-gnd-loading")) $("map-gnd-loading").style.display = "none";
+    taxiBar(); return;
+  }
   const [x0, y0] = tileXY(b.getNorth(), b.getWest(), 12), [x1, y1] = tileXY(b.getSouth(), b.getEast(), 12);
   const keys = [];
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) keys.push(`${x}/${y}`);
@@ -152,7 +172,10 @@ async function drawGround() {
       setTimeout(() => { delete MAP.groundTiles[k]; if (MAP.map) { MAP.groundShown = null; drawGround(); } }, 120000);   // and try again
     }
   }));
-  if (missing.length) { MAP.groundLoading--; groundLoadingNote(missing.some((k) => MAP.groundTiles[k].error)); }
+  if (missing.length) MAP.groundLoading--;
+  MAP.groundWaiting = keys.some((k) => MAP.groundTiles[k] && MAP.groundTiles[k].pending);   // still coming from a preload
+  if (missing.length || MAP.groundWaiting || MAP.groundWaitingWas) groundLoadingNote(missing.some((k) => MAP.groundTiles[k].error));
+  MAP.groundWaitingWas = MAP.groundWaiting;
   const shown = keys.join(",") + "|" + keys.map((k) => MAP.groundTiles[k] && !MAP.groundTiles[k].pending ? 1 : 0).join("") + "|" + z + "|" + isDark() + "|" + TAXI.refs.join(" ") + "|" + TAXI.hold;
   if (MAP.groundShown === shown) return;
   MAP.groundShown = shown;
@@ -186,7 +209,10 @@ async function drawGround() {
     }
     for (const [ref, la, lo] of d.stands || []) {
       const m = L.circleMarker([la, lo], { radius: z >= 17 ? 4 : 2.5, color: c.stand, weight: 1, fillColor: c.stand, fillOpacity: .9 }).addTo(MAP.ground);
-      if (ref) m.bindTooltip(esc(ref), labels ? { permanent: true, direction: "right", offset: [4, 0], className: "gnd-label stand" } : { className: "gnd-label" });
+      // "Stand 5" labels side by side run into each other ("Stand 5Stand 6"): the map shows just "5", the tooltip the full name
+      const short = String(ref || "").replace(/^\s*(stand|parking|bay)\s+/i, "");
+      if (ref) m.bindTooltip(esc(labels ? short : ref), labels ? { permanent: true, direction: "right", offset: [4, 0], className: "gnd-label stand" } : { className: "gnd-label" });
+      if (ref && labels && short !== ref) m.on("mouseover", () => m.getTooltip().setContent(esc(ref))).on("mouseout", () => m.getTooltip().setContent(esc(short)));
     }
     for (const [ref, la, lo] of d.holds || []) {   // runway holding points: click one to hold there
       if (z < 15) break;

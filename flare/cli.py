@@ -105,6 +105,11 @@ def cmd_run(a: argparse.Namespace) -> int:
                 f = app.flight or {}
                 engine.ground.prefetch([f.get("origin"), f.get("destination"), (app.diversion or {}).get("icao")
                                         if isinstance(app.diversion, dict) else None])
+                s = engine.last_sample               # and wherever you're parked, before you open the map
+                if s is not None and s.on_ground and s.lat is not None and s.lon is not None:
+                    x, y = engine.ground.tile_xy(s.lat, s.lon)
+                    if not engine.ground.is_cached(x, y):
+                        engine.ground.tile(x, y)
             except Exception:
                 log.exception("Preloading airport layouts failed")
             time.sleep(30)
