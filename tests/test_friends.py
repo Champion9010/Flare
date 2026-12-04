@@ -188,3 +188,28 @@ def test_check_is_quiet_when_offline(tmp_path):
     fr.post = down
     fr.publish = lambda *a: (_ for _ in ()).throw(AssertionError("nothing to announce"))
     assert fr.check() == []
+
+
+def test_edited_flight_is_shared_again_with_its_new_times(tmp_path):
+    from flare.flights import edit_times
+    fr, s, lb, calls = make(tmp_path)
+    s.update({"friends": "12345678"})
+    fid = lb.add_flight(flight(lb.add(landing()), track=[]))
+    fr.reshare(fid)
+    assert not calls                                           # not shared yet: it goes with the next sync instead
+    assert fr.share_sync() == 1
+    rep = lb.get_flight(fid)
+    assert edit_times(rep, {"off_blocks": "17:59", "airborne": "18:04", "touchdown": "19:40", "on_blocks": "19:46",
+                            "fuel_used_lb": 3500})["ok"]
+    lb.update_flight(fid, rep)
+    fr.reshare(fid)
+    url, body = calls[-1]
+    sent = body["flights"][0]
+    assert url == "friends/share" and sent["uid"] == f"{fid}:2026-12-01T10:00:00"      # same flight, replaced
+    doc = json.loads(sent["data"])["flight"]
+    assert doc["times"]["block_min"] == 107 and doc["times_edited"] and doc["clock"]["off_blocks"] == "17:59"
+    assert doc["fuel"]["block_lb"] == 3500 and json.loads(sent["summary"])["block_min"] == 107
+    fr.set_sharing(False)
+    n = len(calls)
+    fr.reshare(fid)                                            # not sharing: nothing sent
+    assert len(calls) == n
