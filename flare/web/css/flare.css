@@ -601,6 +601,10 @@ body.view-map { overflow: hidden; }
 .leaflet-tooltip.gnd-label.holdpt { background: #ef4444; color: #fff; font-size: 9px; padding: 0 3px; }
 .leaflet-tooltip.gnd-label.holdpt.on { background: #38bdf8; color: #00121c; }
 .leaflet-tooltip.gnd-label.hold { background: #ef4444; color: #fff; font-size: 11px; padding: 1px 5px; }
+.map-gnd-loading { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 500; display: flex; gap: 8px; align-items: center;
+  padding: 6px 12px; border-radius: 999px; background: rgba(24,24,27,.88); color: #e4e4e7; font-size: 12px; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.map-gnd-loading .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: #ff7a00; animation: gndspin .8s linear infinite; }
+@keyframes gndspin { to { transform: rotate(360deg); } }
 .map-play { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 500; display: flex; gap: 10px; align-items: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; width: min(900px, calc(100% - 32px));
   box-shadow: 0 8px 24px rgba(0,0,0,.3); flex-wrap: wrap; }

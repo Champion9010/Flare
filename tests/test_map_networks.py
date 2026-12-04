@@ -420,3 +420,43 @@ console.log(JSON.stringify(Object.fromEntries(on)));"""
     out = subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == {"49053042": [{"net": "flare", "callsign": "EZY17JR"}, {"net": "vatsim", "callsign": "EZY17JR"}],
                                "555": [{"net": "vatsim", "callsign": "BAW1"}]}
+
+
+def test_ground_stands_mapped_twice_show_once():
+    """Guernsey maps each stand as a point ("Stand 1") and as a lead-in line ("1") from the taxiway: one stand, at the point."""
+    from flare.ground import simplify
+    twy = [{"lat": 49.4330, "lon": -2.6050}, {"lat": 49.4330, "lon": -2.5950}]
+    osm = {"elements": [
+        {"type": "way", "tags": {"aeroway": "taxiway", "ref": "A"}, "geometry": twy},
+        # lead-in drawn from the stand to the taxiway: its end is on the taxiway, the stand is its start
+        {"type": "way", "tags": {"aeroway": "parking_position", "ref": "1"},
+         "geometry": [{"lat": 49.4322, "lon": -2.6000}, {"lat": 49.4330, "lon": -2.6000}]},
+        {"type": "node", "tags": {"aeroway": "parking_position", "name": "Stand 1"}, "lat": 49.43215, "lon": -2.60002},
+        # a stand with only a lead-in, drawn taxiway -> stand
+        {"type": "way", "tags": {"aeroway": "parking_position", "ref": "2"},
+         "geometry": [{"lat": 49.4330, "lon": -2.5980}, {"lat": 49.4322, "lon": -2.5980}]},
+        # a lead-in drawn stand -> taxiway, not joined to a taxiway vertex
+        {"type": "way", "tags": {"aeroway": "parking_position", "ref": "3"},
+         "geometry": [{"lat": 49.4321, "lon": -2.5960}, {"lat": 49.43295, "lon": -2.59601}]}]}
+    d = simplify(osm)
+    assert d["stands"] == [["Stand 1", 49.43215, -2.60002], ["2", 49.4322, -2.598], ["3", 49.4321, -2.596]]
+    assert d["v"] >= 2
+
+
+def test_ground_refetches_tiles_from_before_stand_fix_and_preloads_airports(tmp_path):
+    from flare.ground import Ground
+    db = RunwayDB.load(BUNDLED_DEMO)
+    e = [x for x in db.ends if x.airport == "EGLL"][0]
+    x, y = Ground.tile_xy(e.lat, e.lon)
+    (tmp_path / "ground").mkdir()
+    (tmp_path / "ground" / f"12_{x}_{y}.json").write_text(json.dumps({"taxiways": [], "stands": [], "holds": []}), encoding="utf-8")
+    calls = []
+    osm = {"elements": [{"type": "way", "tags": {"aeroway": "taxiway", "ref": "A"},
+                         "geometry": [{"lat": e.lat, "lon": e.lon}, {"lat": e.lat + .001, "lon": e.lon}]}]}
+    g = Ground(tmp_path, runways=lambda: db, fetch=lambda q: calls.append(q) or json.dumps(osm).encode())
+    assert (x, y) in g.airport_tiles("egll") and not g.is_cached(x, y)
+    g.prefetch(["EGLL", None, ""], wait=True)
+    assert calls and g.is_cached(x, y)
+    n = len(calls)
+    g.prefetch(["EGLL"], wait=True)                                       # asked once
+    assert len(calls) == n and g.tile(x, y)["taxiways"]

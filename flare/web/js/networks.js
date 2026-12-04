@@ -119,6 +119,19 @@ function tileXY(lat, lon, z) {
 }
 // taxiways and holding points are thin: let a click a few pixels off still count
 function groundHits() { return MAP.groundHits || (MAP.groundHits = L.canvas({ tolerance: 6 })); }
+function groundLoadingNote(failed) {
+  const el = $("map-gnd-loading");
+  if (!el) return;
+  clearTimeout(MAP.groundNoteTimer);
+  if (MAP.groundLoading > 0) {
+    $("map-gnd-loading-text").textContent = t("Loading airport layout…");
+    el.style.display = "";
+  } else if (failed) {
+    $("map-gnd-loading-text").textContent = t("Airport layout unavailable right now, trying again shortly");
+    el.style.display = "";
+    MAP.groundNoteTimer = setTimeout(() => { el.style.display = "none"; }, 6000);
+  } else el.style.display = "none";
+}
 async function drawGround() {
   if (!MAP.map) return;
   const z = MAP.map.getZoom();
@@ -128,11 +141,19 @@ async function drawGround() {
   const keys = [];
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) keys.push(`${x}/${y}`);
   if (keys.length > 9) return;
-  await Promise.all(keys.filter((k) => !MAP.groundTiles[k]).map(async (k) => {
+  const missing = keys.filter((k) => !MAP.groundTiles[k]);
+  // the first look at an airport downloads its layout from OpenStreetMap, which can take a while: say so
+  MAP.groundLoading = (MAP.groundLoading || 0) + (missing.length ? 1 : 0);
+  if (missing.length) groundLoadingNote();
+  await Promise.all(missing.map(async (k) => {
+    MAP.groundTiles[k] = MAP.groundTiles[k] || { pending: true };
     try { MAP.groundTiles[k] = await (await fetch(`/api/ground/${k}`)).json(); } catch (e) { MAP.groundTiles[k] = { error: "offline" }; }
-    if (MAP.groundTiles[k].error) setTimeout(() => { delete MAP.groundTiles[k]; }, 120000);
+    if (MAP.groundTiles[k].error) {
+      setTimeout(() => { delete MAP.groundTiles[k]; if (MAP.map) { MAP.groundShown = null; drawGround(); } }, 120000);   // and try again
+    }
   }));
-  const shown = keys.join(",") + "|" + z + "|" + isDark() + "|" + TAXI.refs.join(" ") + "|" + TAXI.hold;
+  if (missing.length) { MAP.groundLoading--; groundLoadingNote(missing.some((k) => MAP.groundTiles[k].error)); }
+  const shown = keys.join(",") + "|" + keys.map((k) => MAP.groundTiles[k] && !MAP.groundTiles[k].pending ? 1 : 0).join("") + "|" + z + "|" + isDark() + "|" + TAXI.refs.join(" ") + "|" + TAXI.hold;
   if (MAP.groundShown === shown) return;
   MAP.groundShown = shown;
   MAP.ground.clearLayers();
@@ -142,7 +163,7 @@ async function drawGround() {
   const seenRwy = new Set();
   for (const k of keys) {
     const d = MAP.groundTiles[k];
-    if (!d || d.error || d.empty) continue;
+    if (!d || d.error || d.empty || d.pending) continue;
     for (const g of d.aprons || []) L.polygon(g, { stroke: false, fillColor: c.apron, fillOpacity: .55, interactive: false }).addTo(MAP.ground);
     for (const g of d.terminals || []) L.polygon(g, { color: c.term, weight: 1, fillColor: c.term, fillOpacity: .8, interactive: false }).addTo(MAP.ground);
     for (const [ref, g, w] of d.runways || []) {   // a runway crossing tiles comes in each of them: draw it once
