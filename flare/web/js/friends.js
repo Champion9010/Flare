@@ -40,7 +40,7 @@ async function renderFriends() {
   $("fr-myid").textContent = appInfo && appInfo.flare_id ? appInfo.flare_id : "—";
   if (!FR.list) $("fr-list").innerHTML = frSkeleton(3, "fr-card");
   let d;
-  try { d = await (await fetch("/api/friends")).json(); } catch (e) { d = { error: "Flare service unreachable", friends: [], requests: [] }; }
+  try { d = await (await fetch("/api/friends?seen=1")).json(); } catch (e) { d = { error: "Flare service unreachable", friends: [], requests: [] }; }
   FR.list = d;
   $("fr-share").checked = d.share !== false;
   $("fr-notes").checked = !!d.share_notes; $("fr-notes").disabled = d.share === false;
@@ -51,8 +51,13 @@ async function renderFriends() {
   $("fr-requests").innerHTML = reqs.length ? `<div class="fr-sechead"><h3>${t("Added you")} <span class="fr-count">${reqs.length}</span></h3></div>
     <div class="fr-reqs">` + reqs.map((r) => `<div class="fr-req">${frAvatar(r, "sm")}
       <div class="fr-who"><b>${esc(frName(r))}</b><small>${t("add them back to see each other's flights")}</small></div>
-      <button class="btn primary" data-fr-add="${r.fid}">＋ ${t("Add back")}</button></div>`).join("") + `</div>` : "";
+      <button class="btn primary" data-fr-add="${r.fid}">＋ ${t("Add back")}</button>
+      <button class="fr-ignore" data-fr-ignore="${r.fid}" title="${t("Ignore")}">${t("Ignore")}</button></div>`).join("") + `</div>` : "";
   drawFriendCards();
+  setFriendBadge(0);
+  document.querySelectorAll("[data-fr-ignore]").forEach((b) => b.onclick = async () => {
+    await post("/api/friends/ignore", { fid: +b.dataset.frIgnore }); renderFriends();
+  });
   document.querySelectorAll("[data-fr-add]").forEach((b) => b.onclick = async () => { await setFriend(b.dataset.frAdd, true); renderFriends(); });
 }
 
@@ -230,3 +235,41 @@ $("fr-copy").onclick = () => {
   $("fr-copied").textContent = t("Copied!");
   setTimeout(() => $("fr-copied").textContent = t("Give this to friends so they can add you."), 1800);
 };
+
+// ------------------------------------------------------------------ notifications: someone added you, or added you back
+function setFriendBadge(n) {
+  const b = $("fr-badge"); n = Number(n) || 0;
+  b.textContent = n > 9 ? "9+" : n ? String(n) : "";
+  b.title = n ? `${n} ${t(n === 1 ? "new friend request" : "new friend requests")}` : "";
+}
+function friendsOpen() { return document.body.classList.contains("view-friends") && !FR.fid; }
+function friendToast(kind, f) {
+  const el = document.createElement("div"), name = frName(f);
+  el.className = "fr-toast";
+  const req = kind === "friend_request";
+  el.innerHTML = `${frAvatar(f, "sm")}<div class="fr-tbody"><small>${req ? "👥 " + t("New friend request") : "🤝 " + t("New friend")}</small>
+    <b>${esc(name)}</b><div class="sub">${req ? t("added you as a friend. Add them back to see each other's flights.")
+      : t("added you back. You can now see each other's flights.")}</div>
+    <div class="fr-tact">${req ? `<button class="btn primary" data-a="add">＋ ${t("Add back")}</button>` : ""}
+      <button class="btn" data-a="view">${req ? t("View") : t("View flights")}</button></div></div>
+    <button class="fr-tx" data-a="close" title="${t("Close")}">✕</button>`;
+  el.querySelectorAll("[data-a]").forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation();
+    const a = b.dataset.a;
+    el.classList.add("out"); setTimeout(() => el.remove(), 250);
+    if (a === "add") { await setFriend(f.fid, true); if (friendsOpen()) renderFriends(); }
+    else if (a === "view") { if (req) { FR.fid = null; showView("friends"); } else openFriend(f.fid, f.name || ""); }
+  });
+  $("btoast").appendChild(el);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 250); }, 30000);
+}
+function friendEvents(es) {
+  const on = (kind) => es.addEventListener(kind, (e) => {
+    const f = JSON.parse(e.data);
+    friendToast(kind, f);
+    if (friendsOpen()) renderFriends(); else setFriendBadge(f.unseen);
+  });
+  on("friend_request"); on("friend_accepted");
+  es.addEventListener("friends", (e) => setFriendBadge(friendsOpen() ? 0 : JSON.parse(e.data).unseen));
+}
+fetch("/api/friends/pending").then((r) => r.json()).then((d) => setFriendBadge(d.unseen)).catch(() => {});

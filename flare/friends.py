@@ -8,6 +8,10 @@ that off ("share_friends"), which also removes what was shared. Only your newest
 Each shared flight is the logged flight report (its track thinned) with its departure and landing reports. Your
 network ID is always left out, and your flight notes too unless you opt in ("share_notes"): then they're shared as
 the flight's remarks.
+
+Every couple of minutes Flare also asks who has added you: someone new gets a notification ("friend_request"), and so
+does a friend you added who has just added you back ("friend_accepted"). Requests you haven't looked at yet are
+counted on the Friends button until you open the page. You can ignore a request, which hides it on this PC.
 """
 from __future__ import annotations
 
@@ -24,6 +28,7 @@ from .presence import _post, server_url
 log = logging.getLogger(__name__)
 
 SYNC_EVERY_S = 900
+CHECK_EVERY_S = 120             # who has added you
 KEEP = 300                      # the service keeps this many of your newest flights
 TRACK_POINTS = 600
 MAX_DATA = 190 * 1024
@@ -110,8 +115,11 @@ def shared_entry(row_id: int, rep: dict, logbook, remarks: bool = False) -> Opti
 
 
 class Friends:
-    def __init__(self, settings, logbook, key: Callable[[], str], enabled: bool = True, post: Callable = _post):
+    def __init__(self, settings, logbook, key: Callable[[], str], enabled: bool = True, post: Callable = _post,
+                 publish: Optional[Callable[[str, dict], None]] = None):
         self.settings, self.logbook, self.key, self.enabled, self.post = settings, logbook, key, enabled, post
+        self.publish = publish
+        self.requests: list[dict] = []          # who has added you (not ignored), from the last check
         self.error: Optional[str] = None
         self._lock = threading.Lock()
         self._kick = threading.Event()
@@ -155,7 +163,69 @@ class Friends:
                     "share": self.sharing, "friends": [], "requests": []}
         d.setdefault("share", self.sharing)
         d["share_notes"] = self.sharing_notes
+        ignored = self._ids("friend_requests_ignored")
+        d["requests"] = [r for r in d.get("requests") or [] if r.get("fid") not in ignored]
+        self.requests = d["requests"]
         return d
+
+    # ------------------------------------------------------------------ who added you
+    def _ids(self, key: str) -> set[int]:
+        v = self.settings.get(key)
+        return {int(x) for x in v if str(x).isdigit()} if isinstance(v, list) else set()
+
+    def unseen(self) -> int:
+        """Requests you haven't looked at yet (the badge on the Friends button)."""
+        seen = self._ids("friend_requests_seen")
+        return sum(1 for r in self.requests if r.get("fid") not in seen)
+
+    def pending(self) -> dict:
+        return {"unseen": self.unseen(), "requests": self.requests}
+
+    def mark_seen(self) -> None:
+        """The Friends page is open: everyone who added you has been seen."""
+        self.settings.update({"friend_requests_seen": sorted(r["fid"] for r in self.requests if r.get("fid"))})
+        self._badge()
+
+    def ignore(self, fid: int) -> dict:
+        ignored = self._ids("friend_requests_ignored") | {int(fid)}
+        self.settings.update({"friend_requests_ignored": sorted(ignored)[-500:]})
+        self.requests = [r for r in self.requests if r.get("fid") != int(fid)]
+        self._badge()
+        return self.status()
+
+    def _badge(self) -> None:
+        if self.publish:
+            self.publish("friends", {"unseen": self.unseen()})
+
+    def check(self) -> list[tuple[str, dict]]:
+        """Ask who has added you and notify about anything new. Returns the notifications sent."""
+        if not self.enabled or not server_url():
+            return []
+        d = self.status()
+        if d.get("error"):
+            return []
+        out: list[tuple[str, dict]] = []
+        notified = self._ids("friend_requests_notified")
+        for r in self.requests:
+            if r.get("fid") and r["fid"] not in notified:
+                out.append(("friend_request", {"fid": r["fid"], "name": r.get("name") or ""}))
+        mutual = {f["fid"] for f in d.get("friends") or [] if f.get("mutual")}
+        if self.settings.get("friends_mutual_learned"):  # the first check only learns who is already a friend
+            for f in d.get("friends") or []:
+                # someone who had added you first became a friend because you added them back: nothing to announce
+                if f.get("mutual") and f["fid"] not in self._ids("friends_mutual_known") and f["fid"] not in notified:
+                    out.append(("friend_accepted", {"fid": f["fid"], "name": f.get("name") or ""}))
+        # only current requests are remembered: someone who removes you and adds you again is news again
+        self.settings.update({"friend_requests_notified": sorted(r["fid"] for r in self.requests if r.get("fid")),
+                              "friends_mutual_known": sorted(mutual), "friends_mutual_learned": True})
+        for kind, body in out:
+            log.info("Friends: %s from %s", kind, body["fid"])
+            if self.publish:
+                self.publish(kind, {**body, "unseen": self.unseen()})
+        if out and any(k == "friend_accepted" for k, _ in out):
+            self.kick()                                  # a new friend: share your flights with them
+        self._badge()
+        return out
 
     def set_sharing(self, on: bool, notes: Optional[bool] = None) -> dict:
         changes: dict = {"share_friends": bool(on)}
@@ -254,18 +324,25 @@ class Friends:
         self._kick.set()
 
     def run(self) -> None:
+        last_share = 0.0
         while True:
             try:
-                n = self.share_sync()
-                self.error = None
-                if n:
-                    log.info("Friends: shared %d flight(s)", n)
-            except Exception as e:                       # offline, service down: try again later
-                self.error = "Flare service unreachable"
-                log.debug("Friends sync failed: %s", e)
-            self._kick.wait(SYNC_EVERY_S)
-            self._kick.clear()
-            time.sleep(2)
+                self.check()
+            except Exception as e:
+                log.debug("Friends check failed: %s", e)
+            if self._kick.is_set() or time.time() - last_share >= SYNC_EVERY_S:
+                self._kick.clear()
+                last_share = time.time()
+                try:
+                    n = self.share_sync()
+                    self.error = None
+                    if n:
+                        log.info("Friends: shared %d flight(s)", n)
+                except Exception as e:                   # offline, service down: try again later
+                    self.error = "Flare service unreachable"
+                    log.debug("Friends sync failed: %s", e)
+            if self._kick.wait(CHECK_EVERY_S):
+                time.sleep(2)
 
     def start(self) -> None:
         if self.enabled:

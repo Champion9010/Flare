@@ -140,3 +140,51 @@ def test_turning_remarks_on_or_off_shares_flights_again(tmp_path):
     assert fr.share_sync() == 0
     fr.set_sharing(True, notes=False)
     assert fr.share_sync() == 1 and "remarks" not in json.loads(calls[-1][1]["flights"][0]["data"])["flight"]
+
+
+def test_notifications_for_new_requests_and_accepted_friends(tmp_path):
+    answer = {"friends": {"fid": 11111111, "share": True, "friends": [{"fid": 22222222, "mutual": False}],
+                          "requests": [{"fid": 33333333, "name": "Charlie"}]}}
+    fr, s, lb, calls = make(tmp_path, answer)
+    events = []
+    fr.publish = lambda kind, body: events.append((kind, body))
+    s.update({"friends": "22222222"})
+    sent = fr.check()
+    assert sent == [("friend_request", {"fid": 33333333, "name": "Charlie"})]
+    assert ("friend_request", {"fid": 33333333, "name": "Charlie", "unseen": 1}) in events
+    assert events[-1] == ("friends", {"unseen": 1})                  # the badge on the Friends button
+    assert fr.check() == []                                           # told once
+    fr.status()
+    fr.mark_seen()
+    assert fr.unseen() == 0 and events[-1] == ("friends", {"unseen": 0})
+
+    # Bravo adds you back: news. You add Charlie back: not news (you accepted their request)
+    answer["friends"] = {**answer["friends"], "friends": [{"fid": 22222222, "mutual": True, "name": "Bravo"},
+                                                          {"fid": 33333333, "mutual": True, "name": "Charlie"}], "requests": []}
+    assert fr.check() == [("friend_accepted", {"fid": 22222222, "name": "Bravo"})]
+    assert fr.check() == []
+
+
+def test_first_check_does_not_announce_existing_friends_and_ignore_hides_requests(tmp_path):
+    answer = {"friends": {"friends": [{"fid": 22222222, "mutual": True}],
+                          "requests": [{"fid": 33333333, "name": ""}, {"fid": 44444444, "name": "Delta"}]}}
+    fr, s, lb, calls = make(tmp_path, answer)
+    assert [k for k, _ in fr.check()] == ["friend_request", "friend_request"]   # no "accepted" for an old friend
+    fr.ignore(33333333)
+    assert [r["fid"] for r in fr.status()["requests"]] == [44444444]
+    assert fr.pending()["unseen"] == 1
+    # someone removes you and adds you again: a new notification
+    answer["friends"] = {**answer["friends"], "requests": []}
+    fr.check()
+    answer["friends"] = {**answer["friends"], "requests": [{"fid": 44444444, "name": "Delta"}]}
+    assert [b["fid"] for _, b in fr.check()] == [44444444]
+
+
+def test_check_is_quiet_when_offline(tmp_path):
+    fr, s, lb, calls = make(tmp_path)
+
+    def down(url, body, method="POST"):
+        raise OSError("offline")
+    fr.post = down
+    fr.publish = lambda *a: (_ for _ in ()).throw(AssertionError("nothing to announce"))
+    assert fr.check() == []

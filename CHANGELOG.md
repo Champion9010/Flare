@@ -2,9 +2,10 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.6.3] - 2026-12-04
+## [1.6.4] - 2026-12-04
 
 ### Added
+- **Know when someone adds you as a friend.** Flare checks every couple of minutes, and when another pilot adds your Flare ID a notification pops up with their name, **Add back** and **View**. A red count on the 👥 Friends button shows new requests until you open the page. When someone you added adds you back, you're told too ("You can now see each other's flights"), with a button to open their flights. You're notified once per request, and requests you don't want can be hidden with **Ignore**.
 - **Share your notes as remarks.** A new **Share notes as remarks** switch on the Friends page (off unless you turn it on) shares the notes you wrote for each flight with your friends, like the remarks on a PIREP. They show as Pilot remarks on your flight report and as a preview in your flight list for friends. Turning it on or off updates the flights you've already shared.
 - **Friends: see each other's flights.** A new 👥 Friends page lists your friends and lets you open any friend's flight history: every flight with its route, aircraft, block time, distance, landing rate and grade, plus their totals. Click a flight for their full flight report, and from there their departure and landing reports, with the same charts, coaching, approach gates and replay as your own. A friendship counts once you've both added each other's Flare ID; the page shows who's still to add you back, and who has added you so you can add them back in one click. Your own flights are shared with friends automatically (your newest 300); untick **Share my flights with friends** to stop, which also removes what you'd shared. Your network ID is never shared, your flight notes only if you switch on remarks, and deleting a flight from your logbook takes it off what friends see.
 - **Your airports are ready before you get there.** Flare now downloads the taxiways, stands and holding points of your departure and destination airports (and your diversion airport) in the background as soon as you plan a flight or import a SimBrief plan, so they're on the map when you zoom in instead of after a long wait.

@@ -541,7 +541,12 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     return self._json({"error": "Friends aren't available here", "friends": [], "requests": []})
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
                 if path == "/api/friends":
-                    return self._json(engine.friends.status())
+                    d = engine.friends.status()
+                    if "seen" in q:                       # the Friends page is open: clear the badge
+                        engine.friends.mark_seen()
+                    return self._json(d)
+                if path == "/api/friends/pending":
+                    return self._json(engine.friends.pending())
                 fid = q.get("fid", "")
                 if not (fid.isdigit() and len(fid) == 8):
                     return self._json({"error": "bad Flare ID"}, 400)
@@ -878,6 +883,14 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if action == "delete":
                     return self._json(sv.delete(str(b.get("sid") or "")))
                 return self._json({"error": "not found"}, 404)
+            if path == "/api/friends/ignore":
+                if engine.friends is None:
+                    return self._json({"error": "not available"}, 404)
+                try:
+                    fid = int(json.loads(body or b"{}").get("fid"))
+                except (ValueError, TypeError):
+                    return self._json({"error": "bad Flare ID"}, 400)
+                return self._json(engine.friends.ignore(fid))
             if path == "/api/friends/share":
                 if engine.friends is None:
                     return self._json({"error": "not available"}, 404)

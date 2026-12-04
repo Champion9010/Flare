@@ -1211,3 +1211,16 @@ Object.assign(I18N.es, { "👥 Friends": "👥 Amigos", "Fly together, compare l
   "Share notes as remarks": "Compartir notas como observaciones", "Your flight notes show on your flights for friends": "Tus notas de vuelo aparecen en tus vuelos para tus amigos",
   "Search friends": "Buscar amigos", "No friends yet": "Aún no tienes amigos", "Pending": "Pendiente", "Private": "Privado",
   "last flight": "último vuelo", "No friends match your search.": "Ningún amigo coincide con tu búsqueda.", "Pilot remarks": "Observaciones del piloto", "Copied!": "¡Copiado!" });
+// friend notifications
+Object.assign(I18N.de, { "New friend request": "Neue Freundschaftsanfrage", "New friend": "Neuer Freund", "new friend request": "neue Freundschaftsanfrage",
+  "new friend requests": "neue Freundschaftsanfragen", "Ignore": "Ignorieren", "View": "Ansehen",
+  "added you as a friend. Add them back to see each other's flights.": "hat dich als Freund hinzugefügt. Füge ihn/sie hinzu, um eure Flüge zu sehen.",
+  "added you back. You can now see each other's flights.": "hat dich auch hinzugefügt. Ihr könnt jetzt eure Flüge sehen." });
+Object.assign(I18N.fr, { "New friend request": "Nouvelle demande d'ami", "New friend": "Nouvel ami", "new friend request": "nouvelle demande d'ami",
+  "new friend requests": "nouvelles demandes d'ami", "Ignore": "Ignorer", "View": "Voir",
+  "added you as a friend. Add them back to see each other's flights.": "vous a ajouté en ami. Ajoutez-le pour voir vos vols mutuellement.",
+  "added you back. You can now see each other's flights.": "vous a ajouté aussi. Vous pouvez maintenant voir vos vols mutuellement." });
+Object.assign(I18N.es, { "New friend request": "Nueva solicitud de amistad", "New friend": "Nuevo amigo", "new friend request": "nueva solicitud de amistad",
+  "new friend requests": "nuevas solicitudes de amistad", "Ignore": "Ignorar", "View": "Ver",
+  "added you as a friend. Add them back to see each other's flights.": "te ha añadido como amigo. Añádelo para ver vuestros vuelos.",
+  "added you back. You can now see each other's flights.": "también te ha añadido. Ya podéis ver vuestros vuelos." });
