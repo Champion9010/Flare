@@ -4,9 +4,13 @@ let current = null, selectedId = null;
 let reportBack = null;       // {flight, label}: a departure or landing opened from its flight's report
 
 function showReportBack(r) {
-  const b = $("btn-back"), on = !!(reportBack && r.type !== "flight");
+  const b = $("btn-back"), on = !!(reportBack && (r.type !== "flight" || reportBack.fn));
   b.style.display = on ? "" : "none";
-  if (on) { b.textContent = "← " + reportBack.label; const fid = reportBack.flight; b.onclick = () => openFlight(fid); }
+  if (on) {
+    b.textContent = "← " + reportBack.label;
+    const fid = reportBack.flight, fn = reportBack.fn;       // fn: a friend's report goes back its own way (friends.js)
+    b.onclick = () => fn ? fn() : openFlight(fid);
+  }
 }
 
 function renderReport(r) {

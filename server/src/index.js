@@ -18,12 +18,16 @@
 //   POST   /v1/premium/style {key, color, bio, home, public}        (premium)
 //   POST   /v1/cloud/put {key, flights} · /v1/cloud/list {key, offset}  (premium)
 //   POST   /v1/party {key, action: create|join|leave, code?, name?}  (create: premium)
+//   POST   /v1/friends {key, friends?: [flare id], share?}   -> {share, friends: [{fid, name, mutual, ...}], requests}
+//   POST   /v1/friends/share {key, flights: [{uid, ended, summary, data}]} · /v1/friends/unshare {key, uid}
+//   POST   /v1/friends/flights {key, fid, offset} · /v1/friends/flight {key, fid, uid}   (mutual friends only)
 //   GET    /p/<flare id>  ·  /v1/pilot/<flare id>   public profile + live tracking (premium, opt-in)
 //   GET    /v1/health
 // Keys never leave the service: pilots are identified by a one-way hash and an 8-digit Flare ID.
 import { Board, clean } from "./presence.js";
 import * as stats from "./stats.js";
 import * as premium from "./premium.js";
+import * as friends from "./friends.js";
 import { profilePage } from "./pages.js";
 export { Tracks } from "./tracks.js";
 
@@ -46,6 +50,7 @@ export class Presence {
     this.sql = state.storage.sql;
     stats.migrate(this.sql);
     premium.migrate(this.sql);
+    friends.migrate(this.sql);
     // Live positions and paths are kept in storage too: Cloudflare restarts Durable Objects now and then, and
     // with them only in memory everyone vanished from the map until their next report.
     this.started = Date.now();
@@ -236,10 +241,22 @@ export class Presence {
     if (path === "/v1/saves/delete") return json(premium.saveDelete(this.sql, fid, b.sid));
     if (path === "/v1/cloud/put") { const r = premium.cloudPut(this.sql, fid, b.flights); return json(r, r.error ? 402 : 200); }
     if (path === "/v1/cloud/list") { const r = premium.cloudList(this.sql, fid, b.offset, b.limit); return json(r, r.error ? 402 : 200); }
+    if (path === "/v1/friends") return json(friends.sync(this.sql, fid, { friends: b.friends, share: b.share }));
+    if (path === "/v1/friends/share") return json(friends.share(this.sql, fid, b.flights));
+    if (path === "/v1/friends/unshare") return json(friends.unshare(this.sql, fid, b.uid));
+    if (path === "/v1/friends/flights") {
+      const r = friends.flights(this.sql, fid, b.fid, { offset: b.offset, limit: b.limit });
+      return json(r, r.error ? 403 : 200);
+    }
+    if (path === "/v1/friends/flight") {
+      const r = friends.flight(this.sql, fid, b.fid, b.uid);
+      return json(r, r.error ? (r.error.startsWith("That flight") ? 404 : 403) : 200);
+    }
     if (path === "/v1/account/delete") {
       if (b.confirm !== "DELETE") return json({ error: "confirm with DELETE" }, 400);
       const r = premium.deleteAccount(this.sql, fid);
       if (r.error) return json(r, 409);
+      friends.forget(this.sql, fid);
       this.board.leave(id);
       for (const [pid, e] of this.board.pilots) if (e.pilot && e.pilot.fid === fid) this.board.leave(pid);
       this._boardCache.clear();

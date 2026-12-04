@@ -59,8 +59,9 @@ function renderFlight(r) {
   ${r.notes ? `<div class="section"><h3>${t("Notes")}</h3><div style="white-space:pre-wrap">${esc(r.notes)}</div></div>` : ""}`;
   $("r-body").innerHTML = h;
   const back = { flight: r.id, label: `${t("Flight")} #${r.id ?? ""}` };       // the departure/landing report gets a way back here
-  $("r-body").querySelectorAll("[data-fdep]").forEach((el) => el.onclick = () => openDeparture(+el.dataset.fdep, back));
-  $("r-body").querySelectorAll("[data-fland]").forEach((el) => el.onclick = () => openLanding(+el.dataset.fland, back));
+  const fr = r._friend;                                                       // a friend's flight carries its own reports
+  $("r-body").querySelectorAll("[data-fdep]").forEach((el) => el.onclick = () => fr ? showFriendPart("departure") : openDeparture(+el.dataset.fdep, back));
+  $("r-body").querySelectorAll("[data-fland]").forEach((el) => el.onclick = () => fr ? showFriendPart("landing") : openLanding(+el.dataset.fland, back));
   drawCharts();
 }
 function drawFlightCharts(r) {

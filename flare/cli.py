@@ -152,6 +152,9 @@ def cmd_run(a: argparse.Namespace) -> int:
     from .premium import Premium
     engine.premium = Premium(settings, logbook, key=engine.presence.key, enabled=not a.demo)
     engine.premium.start()
+    from .friends import Friends
+    engine.friends = Friends(settings, logbook, key=engine.presence.key, enabled=not a.demo)
+    engine.friends.start()
     updater.beta = lambda: bool(settings.get("early_access")) and engine.premium.active
     from .autosave import AutoSaver
     engine.autosaver = AutoSaver(HOME if not a.demo else HOME / "demo", settings, engine, engine.premium,
