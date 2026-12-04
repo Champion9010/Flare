@@ -191,7 +191,16 @@ class FlightBuilder:
 def _mins(a: Optional[dict], b: Optional[dict]) -> Optional[float]:
     if not a or not b or a.get("t") is None or b.get("t") is None:
         return None
-    return round((b["t"] - a["t"]) / 60, 1)
+    m = round((b["t"] - a["t"]) / 60, 1)
+    return m if m >= 0 else None             # the sim's clock was reset mid-flight
+
+
+def _track_min(track) -> Optional[float]:
+    """Minutes between the first and last track point: the flight time when the sim gave no take-off or block times."""
+    pts = [p[0] for p in track or [] if p and isinstance(p[0], (int, float))]
+    if len(pts) < 2 or pts[-1] <= pts[0]:
+        return None
+    return round((pts[-1] - pts[0]) / 60, 1)
 
 
 def _fuel(a: Optional[dict], b: Optional[dict]) -> Optional[float]:
@@ -229,7 +238,7 @@ def summarise(f: dict) -> dict:
             "taxi_out_min": _mins(f.get("block_off"), f.get("takeoff")),
             "air_min": _mins(f.get("takeoff"), f.get("touchdown")),
             "taxi_in_min": _mins(f.get("touchdown"), f.get("block_on")),
-            "block_min": _mins(first, f.get("block_on") or f.get("touchdown")),
+            "block_min": _mins(first, f.get("block_on") or f.get("touchdown")) or _track_min(f.get("track")),
         },
         "distance": {"great_circle_nm": round(gc, 1) if gc is not None else None,
                      "flown_nm": round(f["distance_flown_ft"] / 6076.12, 1)},

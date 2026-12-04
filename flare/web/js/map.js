@@ -708,7 +708,7 @@ function pickAircraft(a) {
 }
 
 // ---- hangar page
-function fmtHours(min) { const h = (min || 0) / 60; return h >= 10 ? `${Math.round(h)}h` : `${Math.floor(h)}h ${String(Math.round(min % 60)).padStart(2, "0")}m`; }
+function fmtHours(min) { const m = Math.max(0, Math.round(min || 0)); return m >= 600 ? `${Math.round(m / 60)}h` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; }
 function hgImage(a) { const u = a.photo || a.image; return u && /^https:\/\//.test(u) ? `background-image:url('${esc(u).replace(/'/g, "%27")}')` : ""; }
 // automatic photos come from Planespotters.net and must name the photographer, linked to the photo's page
 function photoCredit(a, cls = "ph-credit") {
