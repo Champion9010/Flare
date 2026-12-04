@@ -1,92 +1,166 @@
 // Flare — Friends page: your friends, who added you, and a friend's flights with their full reports.
 // Classic script: shares globals with the other files in js/ (load after efb.js, before start.js).
-const FR = { list: null, fid: null, name: "", offset: 0, data: null, open: null };
+const FR = { list: null, fid: null, name: "", color: null, offset: 0, data: null, open: null, q: "" };
 const FR_PAGE = 50;
 
+function frLocale() { return typeof LANG === "string" && LANG !== "en" ? LANG : undefined; }
 function frDate(ms, iso) {
   if (iso) return String(iso).replace("T", " ").slice(0, 16);
   return ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) : "";
 }
+function frWhen(ms) {                                           // "2 days ago", in your language
+  if (!ms) return "";
+  const s = Math.min(0, (ms - Date.now()) / 1000), units = [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60]];
+  try {
+    const rtf = new Intl.RelativeTimeFormat(frLocale(), { numeric: "auto" });
+    for (const [u, n] of units) if (Math.abs(s) >= n) return rtf.format(Math.round(s / n), u);
+    return rtf.format(0, "minute");
+  } catch (e) { return frDate(ms); }
+}
+function frDay(ms, iso) {                                       // {d: "4", m: "Dec"} for the date chip
+  const dt = iso ? new Date(String(iso)) : new Date(ms || 0);
+  if (isNaN(dt)) return { d: "—", m: "" };
+  try { return { d: dt.getDate(), m: dt.toLocaleDateString(frLocale(), { month: "short" }), y: dt.getFullYear() }; }
+  catch (e) { return { d: dt.getDate(), m: dt.getMonth() + 1, y: dt.getFullYear() }; }
+}
 function frName(f) { return f.name || `${t("Flare pilot")} ${f.fid}`; }
+function frHue(fid) { return Math.round(((Number(fid) || 7) * 137.508) % 360); }
+function frAvatar(f, size = "", live = false) {
+  const name = frName(f);
+  const ini = String(name).replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "✈";
+  const bg = f.color ? esc(f.color) : `linear-gradient(135deg, hsl(${frHue(f.fid)} 55% 52%), hsl(${(frHue(f.fid) + 40) % 360} 50% 36%))`;
+  return `<div class="fr-av ${size}" style="background:${bg}">${esc(ini)}${live ? `<i class="fr-live" title="${t("flying now")}"></i>` : ""}</div>`;
+}
+function frSkeleton(n, cls) { return Array.from({ length: n }, () => `<div class="${cls} fr-skel"></div>`).join(""); }
 
 async function renderFriends() {
   document.body.classList.remove("friend-report");
   if (FR.fid) return renderFriendFlights();
   $("fr-detail").style.display = "none"; $("fr-main").style.display = "";
   $("fr-myid").textContent = appInfo && appInfo.flare_id ? appInfo.flare_id : "—";
-  if (!FR.list) $("fr-list").innerHTML = `<div class="lb-empty">${t("Loading…")}</div>`;
+  if (!FR.list) $("fr-list").innerHTML = frSkeleton(3, "fr-card");
   let d;
   try { d = await (await fetch("/api/friends")).json(); } catch (e) { d = { error: "Flare service unreachable", friends: [], requests: [] }; }
   FR.list = d;
   $("fr-share").checked = d.share !== false;
+  $("fr-notes").checked = !!d.share_notes; $("fr-notes").disabled = d.share === false;
+  $("fr-notes").closest(".fr-switch").classList.toggle("off", d.share === false);
   $("fr-error").textContent = d.error ? t(d.error) : "";
   $("fr-error").style.display = d.error ? "" : "none";
-  const online = typeof MAP !== "undefined" && MAP.friendsOnline;
   const reqs = d.requests || [];
-  $("fr-requests").innerHTML = reqs.length ? `<h3>${t("Added you")}</h3>` + reqs.map((r) => `<div class="lb-row">${avatar(frName(r), r.fid)}
-      <div class="lb-name"><div><span class="nm">${esc(frName(r))}</span><small>${t("Flare ID")} ${r.fid} · ${t("add them back to see each other's flights")}</small></div></div>
-      <button class="btn primary" data-fr-add="${r.fid}">＋ ${t("Add back")}</button></div>`).join("") : "";
-  const fl = d.friends || [];
+  $("fr-requests").innerHTML = reqs.length ? `<div class="fr-sechead"><h3>${t("Added you")} <span class="fr-count">${reqs.length}</span></h3></div>
+    <div class="fr-reqs">` + reqs.map((r) => `<div class="fr-req">${frAvatar(r, "sm")}
+      <div class="fr-who"><b>${esc(frName(r))}</b><small>${t("add them back to see each other's flights")}</small></div>
+      <button class="btn primary" data-fr-add="${r.fid}">＋ ${t("Add back")}</button></div>`).join("") + `</div>` : "";
+  drawFriendCards();
+  document.querySelectorAll("[data-fr-add]").forEach((b) => b.onclick = async () => { await setFriend(b.dataset.frAdd, true); renderFriends(); });
+}
+
+function drawFriendCards() {
+  const d = FR.list || {}, all = d.friends || [], q = FR.q.trim().toLowerCase();
+  const online = typeof MAP !== "undefined" && MAP.friendsOnline;
+  const fl = q ? all.filter((f) => frName(f).toLowerCase().includes(q) || String(f.fid).includes(q)) : all;
+  $("fr-count").textContent = all.length || "";
+  $("fr-q").style.display = all.length > 6 ? "" : "none";
+  if (!all.length) {
+    $("fr-list").innerHTML = `<div class="fr-empty"><div class="fr-empty-ic">👥</div><b>${t("No friends yet")}</b>
+      <span>${t("No friends yet. Add a friend's Flare ID above — once they add yours too, you can see each other's flights.")}</span></div>`;
+    return;
+  }
+  // friends you can open first, then by most recent flight
+  const rank = (f) => (f.mutual && f.shares ? 2 : f.mutual ? 1 : 0);
+  fl.sort((a, b) => rank(b) - rank(a) || (b.last || 0) - (a.last || 0));
   $("fr-list").innerHTML = fl.length ? fl.map((f) => {
     const where = online && online.get(String(f.fid));
-    const live = where ? ` · <span style="color:#22c55e">● ${t("flying now")} ${esc(where[0].callsign || "")}</span>` : "";
-    let sub, act = "";
-    if (f.mutual === null) sub = t("Can't check right now");
-    else if (!f.mutual) sub = t("Waiting for them to add you back");
-    else if (!f.shares) sub = t("Doesn't share their flights");
+    const open = f.mutual && f.shares;
+    let badge, body;
+    if (f.mutual === null) { badge = `<span class="fr-tag">${t("Offline")}</span>`; body = t("Can't check right now"); }
+    else if (!f.mutual) { badge = `<span class="fr-tag pending">⏳ ${t("Pending")}</span>`; body = t("Waiting for them to add you back"); }
+    else if (!f.shares) { badge = `<span class="fr-tag">🔒 ${t("Private")}</span>`; body = t("Doesn't share their flights"); }
     else {
-      sub = `${f.flights} ${t(f.flights === 1 ? "flight" : "flights")}${f.last ? ` · ${t("last")} ${frDate(f.last)}` : ""}`;
-      act = `<span class="sub">${t("View flights")} →</span>`;
+      badge = `<span class="fr-tag ok">✓ ${t("Friends")}</span>`;
+      body = `<div class="fr-mini"><div><b>${f.flights}</b><small>${t(f.flights === 1 ? "flight" : "flights")}</small></div>
+        <div><b>${f.last ? esc(frWhen(f.last)) : "—"}</b><small>${t("last flight")}</small></div></div>`;
     }
-    return `<div class="lb-row${f.mutual && f.shares ? " fr-open" : ""}" data-fr="${f.fid}" data-fr-name="${esc(f.name || "")}">${avatar(frName(f), f.fid, f.color)}
-      <div class="lb-name"><div><span class="nm">${esc(frName(f))}</span><small>${t("Flare ID")} ${f.fid} · ${sub}${live}</small></div></div>
-      ${act}<button class="btn" data-fr-del="${f.fid}" title="${t("Remove friend")}">✕</button></div>`;
-  }).join("") : `<div class="lb-empty">${t("No friends yet. Add a friend's Flare ID above — once they add yours too, you can see each other's flights.")}</div>`;
-  $("fr-list").querySelectorAll(".fr-open").forEach((el) => el.onclick = (e) => {
+    return `<div class="fr-card${open ? " open" : ""}" data-fr="${f.fid}" data-fr-name="${esc(f.name || "")}" style="--h:${frHue(f.fid)}">
+      <button class="fr-x" data-fr-del="${f.fid}" title="${t("Remove friend")}">✕</button>
+      <div class="fr-cardtop">${frAvatar(f, "", !!where)}<div class="fr-who"><b>${esc(frName(f))}</b><small>${t("Flare ID")} ${f.fid}</small></div></div>
+      ${where ? `<div class="fr-flying">✈ ${t("flying now")} · <b>${esc(where[0].callsign || "")}</b></div>` : ""}
+      <div class="fr-cardmid">${badge}</div>
+      <div class="fr-cardbody">${body}</div>
+      ${open ? `<div class="fr-cta">${t("View flights")} <span>→</span></div>` : ""}
+    </div>`;
+  }).join("") : `<div class="fr-empty"><span>${t("No friends match your search.")}</span></div>`;
+  $("fr-list").querySelectorAll(".fr-card.open").forEach((el) => el.onclick = (e) => {
     if (e.target.closest("[data-fr-del]")) return;
     openFriend(+el.dataset.fr, el.dataset.frName);
   });
-  document.querySelectorAll("[data-fr-del]").forEach((b) => b.onclick = async (e) => {
+  $("fr-list").querySelectorAll("[data-fr-del]").forEach((b) => b.onclick = async (e) => {
     e.stopPropagation();
     if (!confirm(t("Remove this friend?"))) return;
     await setFriend(b.dataset.frDel, false); renderFriends();
   });
-  document.querySelectorAll("[data-fr-add]").forEach((b) => b.onclick = async () => { await setFriend(b.dataset.frAdd, true); renderFriends(); });
 }
 
 function openFriend(fid, name) {
   FR.fid = fid; FR.name = name || ""; FR.offset = 0; FR.data = null;
+  const f = ((FR.list || {}).friends || []).find((x) => x.fid === fid);
+  FR.color = f ? f.color || null : null;
   showView("friends");
+}
+
+function frBanner() {
+  const h = frHue(FR.fid);
+  $("fr-banner").style.background = FR.color
+    ? `linear-gradient(120deg, ${FR.color}, color-mix(in srgb, ${FR.color} 45%, #111))`
+    : `linear-gradient(120deg, hsl(${h} 60% 45%), hsl(${(h + 50) % 360} 55% 28%))`;
+  $("fr-bav").innerHTML = frAvatar({ fid: FR.fid, name: FR.name, color: FR.color }, "xl");
+  $("fr-title").textContent = FR.name || `${t("Flare pilot")} ${FR.fid}`;
 }
 
 async function renderFriendFlights() {
   $("fr-main").style.display = "none"; $("fr-detail").style.display = "";
-  $("fr-title").textContent = FR.name || `${t("Flare pilot")} ${FR.fid}`;
-  $("fr-totals").innerHTML = "";
-  $("fr-flights").innerHTML = `<div class="lb-empty">${t("Loading…")}</div>`;
+  frBanner();
+  $("fr-bsub").textContent = `${t("Flare ID")} ${FR.fid}`;
+  $("fr-totals").innerHTML = frSkeleton(5, "fr-tile");
+  $("fr-flights").innerHTML = frSkeleton(4, "fr-flight");
   let d;
   try { d = await (await fetch(`/api/friends/flights?fid=${FR.fid}&offset=${FR.offset}`)).json(); } catch (e) { d = { error: "Flare service unreachable" }; }
   if (!FR.fid) return;                                          // went back while loading
   FR.data = d;
-  if (d.name) { FR.name = d.name; $("fr-title").textContent = d.name; }
-  if (d.error) { $("fr-flights").innerHTML = `<div class="lb-empty">${esc(t(d.error))}</div>`; $("fr-pager").style.display = "none"; return; }
-  const tt = d.totals || {};
-  $("fr-totals").innerHTML = `<div class="lb-me">${avatar(FR.name || String(FR.fid), FR.fid, d.color)}
-    <div><div class="big">${esc(FR.name || `${t("Flare pilot")} ${FR.fid}`)}</div><div class="muted" style="font-size:12px">${t("Flare ID")} ${FR.fid}</div></div>
-    <div class="stats"><div><b>${tt.flights ?? 0}</b><small>${t("Flights")}</small></div><div><b>${hm(tt.minutes || 0)}</b><small>${t("Block time")}</small></div>
-      <div><b>${Math.round(tt.distance_nm || 0).toLocaleString()} nm</b><small>${t("Distance")}</small></div>
-      <div><b>${tt.score ?? "—"}</b><small>${t("Avg landing")}</small></div>
-      <div><b>${tt.smooth_fpm !== null && tt.smooth_fpm !== undefined ? "-" + tt.smooth_fpm + " fpm" : "—"}</b><small>${t("Smoothest")}</small></div></div></div>`;
-  const items = d.items || [];
-  $("fr-flights").innerHTML = items.length ? `<table class="fr-table"><thead><tr><th>${t("Date")}</th><th>${t("Route")}</th><th>${t("Aircraft")}</th>
-      <th>${t("Block")}</th><th>${t("Distance")}</th><th>${t("Landing")}</th><th>${t("Grade")}</th></tr></thead><tbody>` +
-    items.map((f) => `<tr data-uid="${esc(f.uid)}"><td>${esc(frDate(f.ended, f.created_at))}</td>
-      <td><b>${esc(f.origin || "—")}</b> → <b>${esc(f.destination || "—")}</b>${f.flight_no ? ` <span class="sub">${esc(f.flight_no)}</span>` : ""}</td>
-      <td>${esc(f.aircraft || "")}</td><td>${hm(f.block_min)}</td><td>${f.distance_nm ? Math.round(f.distance_nm) + " nm" : "—"}</td>
-      <td style="color:${f.fpm !== null && f.fpm !== undefined ? vsColor(f.fpm) : "inherit"}">${f.fpm !== null && f.fpm !== undefined ? Math.round(f.fpm) + " fpm" : "—"}</td>
-      <td>${f.grade ? `<b style="color:${scoreColor(f.score)}">${esc(f.grade)}</b> ${f.score ?? ""}` : "—"}</td></tr>`).join("") + `</tbody></table>`
-    : `<div class="lb-empty">${t("No flights shared yet.")}</div>`;
-  $("fr-flights").querySelectorAll("tr[data-uid]").forEach((tr) => tr.onclick = () => openFriendFlight(FR.fid, tr.dataset.uid));
+  if (d.name) FR.name = d.name;
+  if (d.color) FR.color = d.color;
+  frBanner();
+  if (d.error) {
+    $("fr-totals").innerHTML = "";
+    $("fr-flights").innerHTML = `<div class="fr-empty"><div class="fr-empty-ic">🔒</div><span>${esc(t(d.error))}</span></div>`;
+    $("fr-pager").style.display = "none"; return;
+  }
+  const tt = d.totals || {}, items = d.items || [];
+  if (items.length && !FR.offset) $("fr-bsub").textContent = `${t("Flare ID")} ${FR.fid} · ${t("last flight")} ${frWhen(items[0].ended)}`;
+  const tile = (ic, v, l, c) => `<div class="fr-tile"><span class="ic">${ic}</span><b${c ? ` style="color:${c}"` : ""}>${v}</b><small>${t(l)}</small></div>`;
+  const smooth = tt.smooth_fpm !== null && tt.smooth_fpm !== undefined;
+  $("fr-totals").innerHTML = tile("✈", (tt.flights ?? 0).toLocaleString(), "Flights") + tile("⏱", hm(tt.minutes || 0), "Block time")
+    + tile("🌍", `${Math.round(tt.distance_nm || 0).toLocaleString()} nm`, "Distance")
+    + tile("🎯", tt.score ?? "—", "Avg landing", tt.score !== null && tt.score !== undefined ? scoreColor(tt.score) : "")
+    + tile("🧈", smooth ? `-${tt.smooth_fpm} fpm` : "—", "Smoothest", smooth ? vsColor(-tt.smooth_fpm) : "");
+  const has = (v) => v !== null && v !== undefined;
+  $("fr-flights").innerHTML = items.length ? items.map((f) => {
+    const day = frDay(f.ended, f.created_at);
+    return `<div class="fr-flight" data-uid="${esc(f.uid)}">
+      <div class="fr-date"><b>${esc(day.d)}</b><small>${esc(day.m)}</small></div>
+      <div class="fr-route">
+        <div class="fr-ap"><b>${esc(f.origin || "—")}</b><small>${esc(f.origin_rwy || "")}</small></div>
+        <div class="fr-line"><span>${hm(f.block_min)}</span><i></i><em>✈</em><i></i><span>${f.distance_nm ? Math.round(f.distance_nm) + " nm" : ""}</span></div>
+        <div class="fr-ap"><b>${esc(f.destination || "—")}</b><small>${esc(f.destination_rwy || "")}</small></div>
+      </div>
+      <div class="fr-meta">${f.flight_no ? `<span class="fr-chip strong">${esc(f.flight_no)}</span>` : ""}${f.aircraft ? `<span class="fr-chip">${esc(f.aircraft)}</span>` : ""}
+        ${f.remarks ? `<div class="fr-remark" title="${esc(f.remarks)}">💬 ${esc(f.remarks)}</div>` : ""}</div>
+      <div class="fr-rate" style="--c:${has(f.fpm) ? vsColor(f.fpm) : "var(--muted)"}"><b>${has(f.fpm) ? Math.round(f.fpm) : "—"}</b><small>fpm</small></div>
+      <div class="fr-grade" style="--c:${has(f.score) ? scoreColor(f.score) : "var(--muted)"}"><b>${esc(f.grade || "—")}</b><small>${has(f.score) ? f.score : ""}</small></div>
+      <span class="fr-chev">›</span></div>`;
+  }).join("") : `<div class="fr-empty"><div class="fr-empty-ic">🛫</div><span>${t("No flights shared yet.")}</span></div>`;
+  $("fr-flights").querySelectorAll(".fr-flight[data-uid]").forEach((el) => el.onclick = () => openFriendFlight(FR.fid, el.dataset.uid));
   $("fr-pager").style.display = d.total > FR_PAGE ? "" : "none";
   $("fr-prev").disabled = FR.offset === 0; $("fr-next").disabled = FR.offset + items.length >= d.total;
   $("fr-page").textContent = items.length ? `${FR.offset + 1}–${FR.offset + items.length} / ${d.total}` : "";
@@ -130,18 +204,29 @@ $("btn-friends").onclick = () => { FR.fid = null; showView("friends"); };
 $("fr-back").onclick = () => { FR.fid = null; FR.open = null; renderFriends(); };
 $("fr-prev").onclick = () => { FR.offset = Math.max(0, FR.offset - FR_PAGE); renderFriendFlights(); };
 $("fr-next").onclick = () => { FR.offset += FR_PAGE; renderFriendFlights(); };
+$("fr-q").oninput = () => { FR.q = $("fr-q").value; drawFriendCards(); };
 $("fr-share").onchange = async () => {
   const on = $("fr-share").checked;
   if (!on && !confirm(t("Stop sharing your flights with friends? What you've shared so far is removed."))) { $("fr-share").checked = true; return; }
   await post("/api/friends/share", { share: on });
   renderFriends();
 };
+$("fr-notes").onchange = async () => {
+  await post("/api/friends/share", { share: $("fr-share").checked, notes: $("fr-notes").checked });
+  renderFriends();
+};
 $("fr-add-btn").onclick = async () => {
-  const v = $("fr-add").value.replace(/[^0-9]/g, "");
-  if (v.length !== 8) { $("fr-add-msg").textContent = t("A Flare ID has 8 digits."); return; }
-  if (appInfo && String(appInfo.flare_id) === v) { $("fr-add-msg").textContent = t("That's your own Flare ID."); return; }
-  $("fr-add").value = ""; $("fr-add-msg").textContent = "";
+  const v = $("fr-add").value.replace(/[^0-9]/g, ""), msg = $("fr-add-msg");
+  msg.classList.add("warn");
+  if (v.length !== 8) { msg.textContent = t("A Flare ID has 8 digits."); return; }
+  if (appInfo && String(appInfo.flare_id) === v) { msg.textContent = t("That's your own Flare ID."); return; }
+  $("fr-add").value = ""; msg.textContent = "";
   await setFriend(v, true); renderFriends();
 };
 $("fr-add").onkeydown = (e) => { if (e.key === "Enter") $("fr-add-btn").click(); };
-$("fr-copy").onclick = () => { if (appInfo && appInfo.flare_id) navigator.clipboard.writeText(String(appInfo.flare_id)); };
+$("fr-copy").onclick = () => {
+  if (!(appInfo && appInfo.flare_id)) return;
+  navigator.clipboard.writeText(String(appInfo.flare_id));
+  $("fr-copied").textContent = t("Copied!");
+  setTimeout(() => $("fr-copied").textContent = t("Give this to friends so they can add you."), 1800);
+};
