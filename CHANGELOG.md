@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.6.5] - 2026-12-04
+## [1.6.6] - 2026-12-04
 
 ### Added
 - **Jump to a friend's flight on the map.** A new **👥 Friends flying** button at the top right of the map shows how many of your friends are in the air. Click it for the list (name, callsign, aircraft, route, altitude and speed) and pick one: the map flies to their aircraft, opens its card and follows them as they fly, until you drag the map or press Stop. The card also has **Their flights** to open their logbook. On the Friends page, a friend who's flying has a **📍 Show on map** button that does the same, as does the banner on their flights page.
@@ -18,6 +18,7 @@ All notable changes to Flare. Newest first.
 - **Airport layouts load faster.** Flare now downloads two parts of an airport at once instead of one after another, switches to the backup OpenStreetMap server after 15 seconds instead of a minute, and retries a failed download after 2 minutes instead of 10.
 
 ### Fixed
+- **No more phantom aircraft on the live map.** After you watched a flight in **Map & playback** (yours or a friend's), its orange playback aircraft could stay on the map when you went back to the live map with the Map button or another page, so a plane seemed to be parked at that flight's departure airport (Biggin Hill, for example) with nobody there. Leaving playback now always removes it.
 - **Stands no longer show twice.** Airports such as Guernsey map each stand both as a point ("Stand 1") and as the line leading into it from the taxiway ("1"), so the map showed two of every stand, the second one on the taxiway. Flare now shows each stand once, at the stand, and lead-in lines mark the end at the stand rather than the end at the taxiway. Airports you've already opened are downloaded again once to pick this up, and until that download comes through, the copy Flare already has is tidied up too, so the duplicate row of numbers doesn't come back while you wait. Stand labels now show just the number ("5" rather than "Stand 5"; hover for the full name), so stands next to each other no longer run together into "Stand 5Stand 6Stand 7".
 
 ## [1.5.8] - 2026-12-03
