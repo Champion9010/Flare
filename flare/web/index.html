@@ -124,7 +124,8 @@
       <div class="fr-banner" id="fr-banner">
         <button class="fr-back" id="fr-back">← Friends</button>
         <div class="fr-bannerbody"><div id="fr-bav"></div>
-          <div><h1 id="fr-title"></h1><div class="fr-bsub" id="fr-bsub"></div></div></div>
+          <div><h1 id="fr-title"></h1><div class="fr-bsub" id="fr-bsub"></div></div>
+          <button class="fr-back fr-bmap" id="fr-bmap" style="display:none">📍 Show on map</button></div>
       </div>
       <div id="fr-totals" class="fr-tiles"></div>
       <div class="fr-sechead"><h3>Flights</h3></div>
@@ -137,6 +138,11 @@
     <div id="atc-card" class="atc-card"></div>
     <div class="flight-card" id="flight-card"></div>
     <div class="map-right">          <!-- Layers, and under it ATC on your route -->
+      <div class="map-friends" id="map-friends" style="display:none">
+        <button class="mf-btn" id="mf-btn"><span class="mf-ic">👥</span><span class="mf-label" id="mf-label">Friends flying</span>
+          <b class="mf-n" id="mf-n">0</b><span class="mf-caret">▾</span></button>
+        <div class="mf-list" id="mf-list"></div>
+      </div>
       <div class="map-panel collapsed" id="map-panel">
         <div class="flex" id="map-panel-head" style="cursor:pointer"><b class="grow" id="map-title">Layers</b><button class="hbtn" id="map-collapse">▾</button></div>
         <div id="map-panel-body">

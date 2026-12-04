@@ -90,14 +90,16 @@ function drawFriendCards() {
     return `<div class="fr-card${open ? " open" : ""}" data-fr="${f.fid}" data-fr-name="${esc(f.name || "")}" style="--h:${frHue(f.fid)}">
       <button class="fr-x" data-fr-del="${f.fid}" title="${t("Remove friend")}">✕</button>
       <div class="fr-cardtop">${frAvatar(f, "", !!where)}<div class="fr-who"><b>${esc(frName(f))}</b><small>${t("Flare ID")} ${f.fid}</small></div></div>
-      ${where ? `<div class="fr-flying">✈ ${t("flying now")} · <b>${esc(where[0].callsign || "")}</b></div>` : ""}
+      ${where ? `<div class="fr-flying"><span>✈ ${t("flying now")} · <b>${esc(where[0].callsign || "")}</b></span>
+        <button class="fr-mapbtn" data-fr-map="${f.fid}">📍 ${t("Show on map")}</button></div>` : ""}
       <div class="fr-cardmid">${badge}</div>
       <div class="fr-cardbody">${body}</div>
       ${open ? `<div class="fr-cta">${t("View flights")} <span>→</span></div>` : ""}
     </div>`;
   }).join("") : `<div class="fr-empty"><span>${t("No friends match your search.")}</span></div>`;
+  $("fr-list").querySelectorAll("[data-fr-map]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); showFriendOnMap(b.dataset.frMap); });
   $("fr-list").querySelectorAll(".fr-card.open").forEach((el) => el.onclick = (e) => {
-    if (e.target.closest("[data-fr-del]")) return;
+    if (e.target.closest("[data-fr-del], [data-fr-map]")) return;
     openFriend(+el.dataset.fr, el.dataset.frName);
   });
   $("fr-list").querySelectorAll("[data-fr-del]").forEach((b) => b.onclick = async (e) => {
@@ -127,6 +129,9 @@ async function renderFriendFlights() {
   $("fr-main").style.display = "none"; $("fr-detail").style.display = "";
   frBanner();
   $("fr-bsub").textContent = `${t("Flare ID")} ${FR.fid}`;
+  const live = typeof MAP !== "undefined" && MAP.friendsOnline && MAP.friendsOnline.get(String(FR.fid));
+  $("fr-bmap").style.display = live ? "" : "none";
+  $("fr-bmap").onclick = () => showFriendOnMap(FR.fid);
   $("fr-totals").innerHTML = frSkeleton(5, "fr-tile");
   $("fr-flights").innerHTML = frSkeleton(4, "fr-flight");
   let d;
@@ -273,3 +278,84 @@ function friendEvents(es) {
   es.addEventListener("friends", (e) => setFriendBadge(friendsOpen() ? 0 : JSON.parse(e.data).unseen));
 }
 fetch("/api/friends/pending").then((r) => r.json()).then((d) => setFriendBadge(d.unseen)).catch(() => {});
+
+// ------------------------------------------------------------------ the map: Friends flying (jump to a friend and follow them)
+function frIds(p) { return [pilotId(p), p.twin && p.twin.id].filter(Boolean).map(String); }
+function mfFind(id) { return (MAP.friendTraffic || []).find((p) => frIds(p).includes(String(id))); }
+function frLabelOf(p) {
+  const id = frIds(p).find((x) => x.length === 8);              // a Flare ID: the name they chose, if we know it
+  const f = id && ((FR.list || {}).friends || []).find((x) => String(x.fid) === id);
+  return (f && f.name) || p.name || p.callsign || id || "";
+}
+function updateMapFriends() {
+  const box = $("map-friends"); if (!box) return;
+  if (!FR.list && !FR.loadingList) {                          // friends' names (and whether you can see their flights)
+    FR.loadingList = true;
+    fetch("/api/friends").then((r) => r.json()).then((d) => { if (!FR.list) FR.list = d; }).catch(() => {});
+  }
+  const fl = MAP.friendTraffic || [];
+  box.style.display = friendSet().size ? "" : "none";
+  $("mf-n").textContent = fl.length;
+  box.classList.toggle("live", fl.length > 0);
+  $("mf-label").textContent = fl.length ? t(fl.length === 1 ? "Friend flying" : "Friends flying") : t("No friends flying");
+  const drawn = new Set(fl.flatMap(frIds));
+  const notDrawn = [...((MAP.friendsOnline && MAP.friendsOnline.keys()) || [])].filter((id) => !drawn.has(id)).length;
+  $("mf-list").innerHTML = (fl.length ? fl.map((p) => {
+    const key = frIds(p)[0], on = MAP.followFriend && frIds(p).includes(MAP.followFriend);
+    return `<button class="mf-item${on ? " on" : ""}" data-mf="${esc(key)}">
+      <span class="mf-dot"></span>
+      <span class="mf-main"><b>${esc(frLabelOf(p))}</b><small>${esc(p.callsign || "")}${p.type ? " · " + esc(p.type) : ""}${p.dep || p.arr ? ` · ${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}</small></span>
+      <span class="mf-alt"><b>${p.on_ground ? t("On ground") : Math.round(p.alt || 0).toLocaleString() + " ft"}</b><small>${Math.round(p.gs || 0)} kt</small></span>
+      <span class="mf-go">${on ? "📍" : "→"}</span></button>`;
+  }).join("") : `<div class="mf-empty">${t("None of your friends are flying right now.")}</div>`)
+    + (notDrawn ? `<div class="mf-empty">${notDrawn} ${t(notDrawn === 1 ? "more friend is online on a network layer that's turned off." : "more friends are online on network layers that are turned off.")}</div>` : "");
+  $("mf-list").querySelectorAll("[data-mf]").forEach((b) => b.onclick = () => { goToFriend(b.dataset.mf); $("map-friends").classList.remove("open"); });
+  // following someone: keep them in view as they move, and their card up to date
+  if (MAP.pendingFriend) {
+    const id = MAP.pendingFriend;
+    if (mfFind(id)) { MAP.pendingFriend = null; goToFriend(id); }
+    else if (Date.now() - (MAP.pendingAt || 0) > 40000) MAP.pendingFriend = null;      // they've landed or gone offline
+  } else if (MAP.followFriend) {
+    const p = mfFind(MAP.followFriend);
+    if (!p) stopFollowFriend();
+    else { MAP.map.panTo([p.lat, p.lon], { animate: true }); if ($("atc-card").style.display !== "none") friendCard(p); }
+  }
+}
+function stopFollowFriend() {
+  MAP.followFriend = null;
+  const el = document.querySelector("#atc-card .mf-follow"); if (el) el.remove();
+  document.querySelectorAll(".mf-item.on").forEach((b) => b.classList.remove("on"));
+}
+function friendCard(p) {
+  showPilot(p);
+  const card = $("atc-card"), one = card.querySelector(".atc-one");
+  if (!one) return;
+  one.insertAdjacentHTML("afterbegin", `<div class="mf-follow"><span class="mf-pulse"></span>${t("Following")} <b>${esc(frLabelOf(p))}</b>
+    <button class="hbtn" id="mf-stop">${t("Stop")}</button></div>`);
+  $("mf-stop").onclick = () => stopFollowFriend();
+  const fid = frIds(p).find((x) => x.length === 8), f = fid && ((FR.list || {}).friends || []).find((x) => String(x.fid) === fid);
+  if (f && f.mutual && f.shares) {
+    one.insertAdjacentHTML("beforeend", `<button class="btn" id="mf-flights" style="margin-top:8px;width:100%">📒 ${t("Their flights")}</button>`);
+    $("mf-flights").onclick = () => openFriend(f.fid, f.name || "");
+  }
+  const x = card.querySelector(".atc-x"), close = x.onclick;
+  x.onclick = () => { stopFollowFriend(); close(); };
+}
+function goToFriend(id) {
+  const p = mfFind(id);
+  if (!p || !MAP.map) return;
+  if (!MAP.frHooked) { MAP.frHooked = true; MAP.map.on("dragstart", () => stopFollowFriend()); }
+  if ($("ml-follow")) $("ml-follow").checked = false;          // stop following your own aircraft
+  MAP.followFriend = String(id);
+  MAP.map.flyTo([p.lat, p.lon], Math.max(MAP.map.getZoom(), 8), { duration: 1.2 });
+  friendCard(p);
+  updateMapFriends();
+}
+/** From the Friends page (or a notification): open the map on a friend who's flying. */
+function showFriendOnMap(fid) {
+  MAP.pendingFriend = String(fid); MAP.pendingAt = Date.now();
+  showView("map");
+  if (mfFind(fid)) { MAP.pendingFriend = null; setTimeout(() => goToFriend(String(fid)), 300); }
+}
+$("mf-btn").onclick = (e) => { e.stopPropagation(); $("map-friends").classList.toggle("open"); };
+document.addEventListener("click", (e) => { if (!e.target.closest("#map-friends")) $("map-friends").classList.remove("open"); });
