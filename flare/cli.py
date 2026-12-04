@@ -98,6 +98,18 @@ def cmd_run(a: argparse.Namespace) -> int:
     from .ground import Ground
     engine.ground = Ground(HOME, runways=lambda: detector.runways,
                            airports=lambda: engine.networks.vatspy().airports if engine.networks is not None else None)
+    def preload_layouts():                 # your departure and destination's taxiways and stands, ready before you zoom in
+        import time
+        while True:
+            try:
+                f = app.flight or {}
+                engine.ground.prefetch([f.get("origin"), f.get("destination"), (app.diversion or {}).get("icao")
+                                        if isinstance(app.diversion, dict) else None])
+            except Exception:
+                log.exception("Preloading airport layouts failed")
+            time.sleep(30)
+    if not a.demo:
+        threading.Thread(target=preload_layouts, daemon=True, name="flare-ground-preload").start()
     from .presence import Presence
     engine.presence = Presence(settings, engine, flight=lambda: app.flight, enabled=not a.demo)
     engine.profile_override = lambda: settings.get("aircraft_profile")
