@@ -2,17 +2,18 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.6] - 2026-12-04
+## [1.6.1] - 2026-12-04
 
 ### Added
 - **Your airports are ready before you get there.** Flare now downloads the taxiways, stands and holding points of your departure and destination airports (and your diversion airport) in the background as soon as you plan a flight or import a SimBrief plan, so they're on the map when you zoom in instead of after a long wait.
 - **"Loading airport layout…" on the map.** The first time you look at an airport, a small notice at the top of the map shows while Flare downloads its layout from OpenStreetMap, and says so if the download failed and it's trying again, so a bare runway no longer looks like Flare is broken.
+- **Layouts start loading before you zoom in.** As soon as you zoom in towards an airport (before its taxiways are drawn), Flare starts downloading its layout, and while you're parked it downloads the airport you're at, so it's usually there by the time you get close.
 
 ### Changed
 - **Airport layouts load faster.** Flare now downloads two parts of an airport at once instead of one after another, switches to the backup OpenStreetMap server after 15 seconds instead of a minute, and retries a failed download after 2 minutes instead of 10.
 
 ### Fixed
-- **Stands no longer show twice.** Airports such as Guernsey map each stand both as a point ("Stand 1") and as the line leading into it from the taxiway ("1"), so the map showed two of every stand, the second one on the taxiway. Flare now shows each stand once, at the stand, and lead-in lines mark the end at the stand rather than the end at the taxiway. Airports you've already opened are downloaded again once to pick this up.
+- **Stands no longer show twice.** Airports such as Guernsey map each stand both as a point ("Stand 1") and as the line leading into it from the taxiway ("1"), so the map showed two of every stand, the second one on the taxiway. Flare now shows each stand once, at the stand, and lead-in lines mark the end at the stand rather than the end at the taxiway. Airports you've already opened are downloaded again once to pick this up, and until that download comes through, the copy Flare already has is tidied up too, so the duplicate row of numbers doesn't come back while you wait. Stand labels now show just the number ("5" rather than "Stand 5"; hover for the full name), so stands next to each other no longer run together into "Stand 5Stand 6Stand 7".
 
 ## [1.5.8] - 2026-12-03
 
