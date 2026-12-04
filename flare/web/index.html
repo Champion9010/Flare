@@ -18,6 +18,7 @@
   <button class="rb" id="btn-stats" data-view="stats" title="Stats">📈<span>Stats</span></button>
   <button class="rb" id="btn-badges" data-view="badges" title="Badges">🏆<span>Badges</span></button>
   <button class="rb" id="btn-lb" data-view="lb" title="Leaderboard">🏅<span>Ranks</span></button>
+  <button class="rb" id="btn-friends" data-view="friends" title="Friends — your friends' flights, landings and departures">👥<span>Friends</span></button>
   <div class="rail-sp"></div>
   <button class="rb" id="btn-saves" title="Flight saves: resume after a simulator crash">💾<span>Saves</span></button>
   <button class="rb" id="btn-notes" title="Scratchpad notes for this flight">📝<span>Notes</span></button>
@@ -92,6 +93,30 @@
     <div id="lb-me"></div>
     <div id="lb-list" class="lb-list"></div>
     <div class="lb-pager"><button class="btn" id="lb-prev">‹ Previous</button><span id="lb-page"></span><button class="btn" id="lb-next">Next ›</button></div>
+  </section>
+  <section class="card" id="friends-view">
+    <div id="fr-main">
+      <div class="lb-head"><div class="hello">Friends</div>
+        <div class="muted">Add each other's Flare ID to see each other's flights, landings and departures.</div></div>
+      <div class="fr-top">
+        <div class="fr-box"><small>Your Flare ID</small><div class="fr-id"><b id="fr-myid">—</b> <button class="btn" id="fr-copy">Copy</button></div>
+          <div class="msg">Give this to friends so they can add you.</div></div>
+        <div class="fr-box"><small>Add a friend</small><div class="fr-id"><input type="text" id="fr-add" class="wiz-input" inputmode="numeric" maxlength="10" placeholder="Their Flare ID">
+          <button class="btn primary" id="fr-add-btn">Add friend</button></div><div class="msg" id="fr-add-msg"></div></div>
+        <div class="fr-box"><label class="row"><input type="checkbox" id="fr-share" checked> Share my flights with friends</label>
+          <div class="msg">Friends who've added you back see your flights with their landing and departure reports. Your notes stay private.</div></div>
+      </div>
+      <div class="msg" id="fr-error" style="display:none;color:var(--warn)"></div>
+      <div id="fr-requests" class="lb-list"></div>
+      <h3>Your friends</h3>
+      <div id="fr-list" class="lb-list"></div>
+    </div>
+    <div id="fr-detail" style="display:none">
+      <div class="fr-dhead"><button class="btn" id="fr-back">← Friends</button><div class="hello" id="fr-title" style="margin:0"></div></div>
+      <div id="fr-totals"></div>
+      <div id="fr-flights"></div>
+      <div class="lb-pager" id="fr-pager"><button class="btn" id="fr-prev">‹ Previous</button><span id="fr-page"></span><button class="btn" id="fr-next">Next ›</button></div>
+    </div>
   </section>
   <section class="card" id="map-view">
     <div id="map"></div>
@@ -418,6 +443,7 @@
 <script src="/js/networks.js"></script>
 <script src="/js/premium.js"></script>
 <script src="/js/efb.js"></script>
+<script src="/js/friends.js"></script>
 <script src="/js/start.js"></script>
 </body>
 </html>

@@ -85,6 +85,7 @@ class Engine:
         self.presence: Any = None
         self.leaderboard: Any = None
         self.premium: Any = None             # Flare Premium (status, cloud logbook, parties), set by the app
+        self.friends: Any = None             # friends' flights (friends.py), set by the app
         self.autosaver: Any = None           # flight autosave / crash recovery, set by the app
         self.take_notes: Any = None          # returns (and clears) the pilot's notes for the flight just finished
         self.metars: Any = None              # live METAR cache for the EFB
@@ -185,6 +186,8 @@ class Engine:
             self.leaderboard.kick()
         if self.premium is not None:
             self.premium.kick()
+        if self.friends is not None:
+            self.friends.kick()
         log.info("Flight #%s logged: %s -> %s, %s min block, grade %s", rep["id"], rep.get("origin"),
                  rep.get("destination"), rep["times"]["block_min"], rep["score"]["grade"])
         self.live.flight_ended()
@@ -533,6 +536,24 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if not engine.premium.updated and not engine.premium.error:
                     engine.premium.refresh()
                 return self._json(engine.premium.info())
+            if path == "/api/friends" or path.startswith("/api/friends/"):
+                if engine.friends is None:
+                    return self._json({"error": "Friends aren't available here", "friends": [], "requests": []})
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
+                if path == "/api/friends":
+                    return self._json(engine.friends.status())
+                fid = q.get("fid", "")
+                if not (fid.isdigit() and len(fid) == 8):
+                    return self._json({"error": "bad Flare ID"}, 400)
+                if path == "/api/friends/flights":
+                    try:
+                        offset = max(0, int(q.get("offset", 0)))
+                    except ValueError:
+                        offset = 0
+                    return self._json(engine.friends.flights(int(fid), offset))
+                if path == "/api/friends/flight":
+                    return self._json(engine.friends.flight(int(fid), q.get("uid", "")))
+                return self._json({"error": "not found"}, 404)
             if path in ("/api/leaderboard", "/api/leaderboard/me"):
                 if engine.leaderboard is None:
                     return self._json({"error": "not available", "rows": []}, 404)
@@ -857,6 +878,14 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if action == "delete":
                     return self._json(sv.delete(str(b.get("sid") or "")))
                 return self._json({"error": "not found"}, 404)
+            if path == "/api/friends/share":
+                if engine.friends is None:
+                    return self._json({"error": "not available"}, 404)
+                try:
+                    b = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                return self._json(engine.friends.set_sharing(bool(b.get("share"))))
             if path.startswith("/api/premium/"):
                 pr = engine.premium
                 if pr is None:
@@ -896,6 +925,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     if isinstance(changes.get("vatsim_cid"), str):     # a VATSIM CID is a number
                         changes["vatsim_cid"] = "".join(ch for ch in changes["vatsim_cid"] if ch.isdigit())[:10]
                     app.settings.update(changes)
+                    if "friends" in changes and engine.friends is not None:
+                        engine.friends.kick()                   # a new friend: share your flights with them
                     if ("share_position" in changes or "callsign" in changes) and engine.presence is not None:
                         engine.presence.kick()                  # private mode: leave the map straight away
                 return self._json(app.info())
@@ -1058,7 +1089,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 ok = logbook.delete(int(tail))
                 return self._json({"deleted": ok}, 200 if ok else 404)
             if self.path.startswith("/api/flights/") and tail.isdigit():
+                gone = logbook.get_flight(int(tail))
                 ok = logbook.delete_flight(int(tail))
+                if ok and gone and engine.friends is not None:
+                    threading.Thread(target=engine.friends.unshare, args=(int(tail), gone), daemon=True).start()
                 return self._json({"deleted": ok}, 200 if ok else 404)
             if self.path.startswith("/api/departures/") and tail.isdigit():
                 ok = logbook.delete_departure(int(tail))

@@ -266,6 +266,8 @@ $("rw-update").onclick = async () => renderApp(await post("/api/runways/update")
 // ------------------------------------------------------------------ views: home & report
 let homeStats = null, simStatus = "";
 function showView(v) {
+  document.body.classList.remove("friend-report");          // a friend's report sets it again (friends.js)
+  document.body.classList.toggle("view-friends", v === "friends");
   document.body.classList.toggle("view-home", v === "home");
   document.body.classList.toggle("view-report", v === "report");
   document.body.classList.toggle("view-badges", v === "badges");
@@ -278,6 +280,7 @@ function showView(v) {
   document.querySelectorAll(".rail .rb[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === v ||
     (v === "report" && b.dataset.view === "home")));
   if (v === "hangar") { renderHangar(); window.scrollTo(0, 0); return; }
+  if (v === "friends") { renderFriends(); window.scrollTo(0, 0); return; }
   if (v === "events") { renderEvents(); window.scrollTo(0, 0); return; }
   if (v === "efb") { renderEfb(); window.scrollTo(0, 0); return; }
   if (v === "lb") { renderLeaderboard(); window.scrollTo(0, 0); return; }

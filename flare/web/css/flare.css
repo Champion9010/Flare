@@ -726,3 +726,22 @@ body.custom-frame:not(.win-max) .win-edges { display: block; }
 .rwy-ref { pointer-events: none; }
 .rwy-ref div { position: absolute; left: 0; top: 0; background: rgba(15,15,16,.82); color: #f4f4f5; font-size: 10px; font-weight: 700;
   padding: 0 4px; border-radius: 3px; white-space: nowrap; letter-spacing: .3px; }
+/* friends */
+#friends-view { display: none; grid-column: 1 / -1; padding: 24px; width: 100%; }
+body.view-friends #friends-view { display: block; }
+body.view-friends #home, body.view-friends .rview, body.view-friends #badges, body.view-friends #stats-view, body.view-friends section.log { display: none; }
+body.friend-report section.log { display: none; }
+#friends-view h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; }
+.fr-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.fr-box { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.fr-box small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+.fr-id { display: flex; gap: 8px; align-items: center; } .fr-id b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.fr-id input { flex: 1; min-width: 0; }
+.lb-row.fr-open { cursor: pointer; } .lb-row.fr-open:hover { border-color: var(--brand); }
+.lb-row .sub { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.fr-dhead { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.fr-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+.fr-table th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 6px 8px; }
+.fr-table td { padding: 8px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.fr-table tbody tr { cursor: pointer; } .fr-table tbody tr:hover { background: var(--panel2); }
+.fr-table .sub { color: var(--muted); font-size: 11px; }

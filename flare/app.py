@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False,
                     "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": "",
                     "theme": "auto", "map_style": "auto", "map_layers": "flare:pilots", "map_options": "", "mapbox_token": "",
-                    "share_position": True, "callsign": "", "presence_key": "", "friends": "",
+                    "share_position": True, "callsign": "", "presence_key": "", "friends": "", "share_friends": True, "friends_synced": 0,
                     "leaderboard": True, "pilot_name": "", "lb_synced": 0, "lb_profile_sent": "",
                     "premium_cache": {}, "account_fid": 0, "licence_key": "", "licence_instance": "", "cloud_synced": 0,
                     "early_access": False, "autosave": True, "autosave_every": 5, "autosave_keep": 6,
@@ -29,7 +29,8 @@ DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile"
 
 
 # kept out of the UI and never settable through /api/settings
-INTERNAL_SETTINGS = ("presence_key", "lb_synced", "lb_profile_sent", "premium_cache", "licence_key", "licence_instance", "cloud_synced")
+INTERNAL_SETTINGS = ("presence_key", "lb_synced", "lb_profile_sent", "premium_cache", "licence_key", "licence_instance", "cloud_synced",
+                     "friends_synced")
 
 
 class Settings:
