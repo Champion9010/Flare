@@ -56,7 +56,8 @@ function renderFlight(r) {
   </div><div class="msg" style="margin-top:6px">Flight grade = 40% departure + 60% landing.</div></div>
   ${r.stand_out || r.stand_in ? `<div class="section"><h3>Stands</h3><div>${r.stand_out ? `${t("Departed from stand")} <b>${esc(r.stand_out)}</b>` : ""}
     ${r.stand_out && r.stand_in ? " · " : ""}${r.stand_in ? `${t("arrived at stand")} <b>${esc(r.stand_in)}</b>` : ""}</div></div>` : ""}
-  ${r.notes ? `<div class="section"><h3>${t("Notes")}</h3><div style="white-space:pre-wrap">${esc(r.notes)}</div></div>` : ""}`;
+  ${r.notes ? `<div class="section"><h3>${t("Notes")}</h3><div style="white-space:pre-wrap">${esc(r.notes)}</div></div>` : ""}
+  ${r.remarks ? `<div class="section"><h3>💬 ${t("Pilot remarks")}</h3><div class="fr-remarks">${esc(r.remarks)}</div></div>` : ""}`;
   $("r-body").innerHTML = h;
   const back = { flight: r.id, label: `${t("Flight")} #${r.id ?? ""}` };       // the departure/landing report gets a way back here
   const fr = r._friend;                                                       // a friend's flight carries its own reports

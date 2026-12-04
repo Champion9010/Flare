@@ -96,25 +96,39 @@
   </section>
   <section class="card" id="friends-view">
     <div id="fr-main">
-      <div class="lb-head"><div class="hello">Friends</div>
-        <div class="muted">Add each other's Flare ID to see each other's flights, landings and departures.</div></div>
-      <div class="fr-top">
-        <div class="fr-box"><small>Your Flare ID</small><div class="fr-id"><b id="fr-myid">—</b> <button class="btn" id="fr-copy">Copy</button></div>
-          <div class="msg">Give this to friends so they can add you.</div></div>
-        <div class="fr-box"><small>Add a friend</small><div class="fr-id"><input type="text" id="fr-add" class="wiz-input" inputmode="numeric" maxlength="10" placeholder="Their Flare ID">
-          <button class="btn primary" id="fr-add-btn">Add friend</button></div><div class="msg" id="fr-add-msg"></div></div>
-        <div class="fr-box"><label class="row"><input type="checkbox" id="fr-share" checked> Share my flights with friends</label>
-          <div class="msg">Friends who've added you back see your flights with their landing and departure reports. Your notes stay private.</div></div>
+      <div class="fr-hero">
+        <div class="fr-hero-text"><div class="fr-eyebrow">👥 Friends</div>
+          <h1>Fly together, compare landings</h1>
+          <p>Add each other's Flare ID to see each other's flights, landings and departures.</p></div>
+        <div class="fr-idcard"><small>Your Flare ID</small>
+          <div class="fr-idrow"><b id="fr-myid">—</b><button class="fr-iconbtn" id="fr-copy" title="Copy">⧉</button></div>
+          <span class="fr-hint" id="fr-copied">Give this to friends so they can add you.</span></div>
       </div>
-      <div class="msg" id="fr-error" style="display:none;color:var(--warn)"></div>
-      <div id="fr-requests" class="lb-list"></div>
-      <h3>Your friends</h3>
-      <div id="fr-list" class="lb-list"></div>
+      <div class="fr-bar">
+        <div class="fr-addbox"><span class="fr-addicon">＋</span>
+          <input type="text" id="fr-add" inputmode="numeric" maxlength="10" placeholder="Add a friend by their Flare ID" autocomplete="off">
+          <button class="btn primary" id="fr-add-btn">Add friend</button></div>
+        <div class="fr-toggles">
+          <label class="fr-switch"><input type="checkbox" id="fr-share" checked><i></i><span><b>Share my flights</b><small>Friends who've added you back see your flights and reports</small></span></label>
+          <label class="fr-switch"><input type="checkbox" id="fr-notes"><i></i><span><b>Share notes as remarks</b><small>Your flight notes show on your flights for friends</small></span></label>
+        </div>
+      </div>
+      <div class="fr-msg" id="fr-add-msg"></div>
+      <div class="fr-msg warn" id="fr-error" style="display:none"></div>
+      <div id="fr-requests"></div>
+      <div class="fr-sechead"><h3>Your friends <span class="fr-count" id="fr-count"></span></h3>
+        <input type="search" id="fr-q" class="fr-search" placeholder="Search friends"></div>
+      <div id="fr-list" class="fr-grid"></div>
     </div>
     <div id="fr-detail" style="display:none">
-      <div class="fr-dhead"><button class="btn" id="fr-back">← Friends</button><div class="hello" id="fr-title" style="margin:0"></div></div>
-      <div id="fr-totals"></div>
-      <div id="fr-flights"></div>
+      <div class="fr-banner" id="fr-banner">
+        <button class="fr-back" id="fr-back">← Friends</button>
+        <div class="fr-bannerbody"><div id="fr-bav"></div>
+          <div><h1 id="fr-title"></h1><div class="fr-bsub" id="fr-bsub"></div></div></div>
+      </div>
+      <div id="fr-totals" class="fr-tiles"></div>
+      <div class="fr-sechead"><h3>Flights</h3></div>
+      <div id="fr-flights" class="fr-flights"></div>
       <div class="lb-pager" id="fr-pager"><button class="btn" id="fr-prev">‹ Previous</button><span id="fr-page"></span><button class="btn" id="fr-next">Next ›</button></div>
     </div>
   </section>

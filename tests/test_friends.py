@@ -110,3 +110,33 @@ def test_friend_flight_is_unpacked(tmp_path):
     d = fr.flight(12345678, "u")
     assert d["name"] == "Ace" and d["flight"]["origin"] == "EGLL" and d["landing"]["kind"] == "landing"
     assert "added you back" in fr.flights(12345678)["error"]
+
+
+def test_notes_are_shared_as_remarks_only_when_opted_in(tmp_path):
+    lb = Logbook(tmp_path / "l.db")
+    lid = lb.add(landing())
+    rep = flight(lid, notes="  Late runway change, gusty  ")
+    off = shared_entry(1, rep, lb)
+    assert "remarks" not in json.loads(off["data"])["flight"] and json.loads(off["summary"])["remarks"] == ""
+    on = shared_entry(1, rep, lb, remarks=True)
+    assert json.loads(on["data"])["flight"]["remarks"] == "Late runway change, gusty"
+    assert "notes" not in json.loads(on["data"])["flight"]
+    assert json.loads(on["summary"])["remarks"] == "Late runway change, gusty"
+    long = shared_entry(1, flight(lid, notes="x" * 5000), lb, remarks=True)
+    assert len(json.loads(long["data"])["flight"]["remarks"]) == 2000 and len(json.loads(long["summary"])["remarks"]) == 140
+
+
+def test_turning_remarks_on_or_off_shares_flights_again(tmp_path):
+    fr, s, lb, calls = make(tmp_path)
+    s.update({"friends": "12345678"})
+    lb.add_flight(flight(lb.add(landing()), notes="hello"))
+    assert fr.share_sync() == 1
+    assert "remarks" not in json.loads(calls[-1][1]["flights"][0]["data"])["flight"]
+    assert fr.status()["share_notes"] is False
+    fr.set_sharing(True, notes=True)
+    assert s.get("share_notes") is True and fr.share_sync() == 1           # sent again, now with remarks
+    assert json.loads(calls[-1][1]["flights"][0]["data"])["flight"]["remarks"] == "hello"
+    fr.set_sharing(True, notes=True)                                        # unchanged: nothing to resend
+    assert fr.share_sync() == 0
+    fr.set_sharing(True, notes=False)
+    assert fr.share_sync() == 1 and "remarks" not in json.loads(calls[-1][1]["flights"][0]["data"])["flight"]

@@ -6,7 +6,8 @@ full flight report and its departure and landing reports. Your own flights are s
 that off ("share_friends"), which also removes what was shared. Only your newest flights are kept there.
 
 Each shared flight is the logged flight report (its track thinned) with its departure and landing reports. Your
-flight notes and network ID are left out.
+network ID is always left out, and your flight notes too unless you opt in ("share_notes"): then they're shared as
+the flight's remarks.
 """
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ SYNC_EVERY_S = 900
 KEEP = 300                      # the service keeps this many of your newest flights
 TRACK_POINTS = 600
 MAX_DATA = 190 * 1024
+MAX_REMARKS = 2000
+REMARKS_PREVIEW = 140
 BATCH_BYTES = 600 * 1024        # the service takes requests up to 1 MB
 CACHE_S = 30
 
@@ -49,7 +52,11 @@ def _private(rep: Optional[dict]) -> Optional[dict]:
     return rep
 
 
-def summary(rep: dict) -> dict:
+def remarks_of(rep: dict) -> str:
+    return str(rep.get("notes") or "").strip()[:MAX_REMARKS]
+
+
+def summary(rep: dict, remarks: bool = False) -> dict:
     """The line shown in a friend's flight list."""
     times, dist, sc, plan = rep.get("times") or {}, rep.get("distance") or {}, rep.get("score") or {}, rep.get("flight") or {}
     return {"created_at": rep.get("created_at"), "origin": rep.get("origin"), "destination": rep.get("destination"),
@@ -59,7 +66,8 @@ def summary(rep: dict) -> dict:
             "distance_nm": dist.get("flown_nm") or dist.get("great_circle_nm"),
             "score": sc.get("total"), "grade": sc.get("grade"),
             "landing_score": rep.get("landing_score"), "departure_score": rep.get("departure_score"),
-            "fpm": rep.get("landing_vs_fpm"), "air_start": bool(rep.get("air_start")), "slewed": bool(rep.get("slewed"))}
+            "fpm": rep.get("landing_vs_fpm"), "air_start": bool(rep.get("air_start")), "slewed": bool(rep.get("slewed")),
+            "remarks": remarks_of(rep)[:REMARKS_PREVIEW] if remarks else ""}
 
 
 def ended_ms(rep: dict) -> Optional[int]:
@@ -70,13 +78,15 @@ def ended_ms(rep: dict) -> Optional[int]:
     return int((start + ((rep.get("times") or {}).get("block_min") or 0) * 60) * 1000)
 
 
-def shared_entry(row_id: int, rep: dict, logbook) -> Optional[dict]:
-    """What's uploaded for one logged flight, or None if it can't be shared."""
+def shared_entry(row_id: int, rep: dict, logbook, remarks: bool = False) -> Optional[dict]:
+    """What's uploaded for one logged flight, or None if it can't be shared. remarks: include your notes."""
     if not rep.get("landing_id") or not rep.get("times"):
         return None
     flight = _private(rep) or {}
     flight["track"] = _thin(flight.get("track"), TRACK_POINTS)
     flight.pop("id", None)
+    if remarks and remarks_of(rep):
+        flight["remarks"] = remarks_of(rep)
     landing = departure = None
     if not rep.get("cloud_uid"):          # a flight restored from the cloud: its report ids belong to another PC
         landing = _private(logbook.get(rep["landing_id"]))
@@ -96,7 +106,7 @@ def shared_entry(row_id: int, rep: dict, logbook) -> Optional[dict]:
         data = json.dumps(doc, separators=(",", ":"))
     if len(data) > MAX_DATA:
         return None
-    return {"uid": flight_uid(row_id, rep), "ended": ended_ms(rep), "summary": json.dumps(summary(rep)), "data": data}
+    return {"uid": flight_uid(row_id, rep), "ended": ended_ms(rep), "summary": json.dumps(summary(rep, remarks)), "data": data}
 
 
 class Friends:
@@ -119,6 +129,10 @@ class Friends:
     def sharing(self) -> bool:
         return self.settings.get("share_friends") is not False
 
+    @property
+    def sharing_notes(self) -> bool:
+        return self.settings.get("share_notes") is True
+
     def _call(self, path: str, body: Optional[dict] = None) -> dict:
         base = server_url()
         if not base or not self.enabled:
@@ -140,12 +154,16 @@ class Friends:
             return {"error": "The Flare service doesn't support friends yet. Try again after the next Flare update.",
                     "share": self.sharing, "friends": [], "requests": []}
         d.setdefault("share", self.sharing)
+        d["share_notes"] = self.sharing_notes
         return d
 
-    def set_sharing(self, on: bool) -> dict:
+    def set_sharing(self, on: bool, notes: Optional[bool] = None) -> dict:
         changes: dict = {"share_friends": bool(on)}
         if not on:
             changes["friends_synced"] = 0               # turned back on later: share the newest flights again
+        if notes is not None and bool(notes) != self.sharing_notes:
+            # flights already shared are sent again, with their remarks added or taken out
+            changes.update({"share_notes": bool(notes), "friends_synced": 0})
         self.settings.update(changes)
         d = self.status()
         if on:
@@ -175,7 +193,7 @@ class Friends:
                 size, last = 0, done
                 for r in rows:
                     try:
-                        e = shared_entry(r["id"], json.loads(r["report"]), self.logbook)
+                        e = shared_entry(r["id"], json.loads(r["report"]), self.logbook, self.sharing_notes)
                     except (ValueError, TypeError):
                         e = None
                     if e and batch and size + len(e["data"]) > BATCH_BYTES:

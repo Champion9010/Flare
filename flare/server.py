@@ -885,7 +885,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     b = json.loads(body or b"{}")
                 except ValueError:
                     return self._json({"error": "bad json"}, 400)
-                return self._json(engine.friends.set_sharing(bool(b.get("share"))))
+                return self._json(engine.friends.set_sharing(bool(b.get("share")),
+                                                            None if b.get("notes") is None else bool(b.get("notes"))))
             if path.startswith("/api/premium/"):
                 pr = engine.premium
                 if pr is None:

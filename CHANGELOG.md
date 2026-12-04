@@ -2,15 +2,17 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.6.2] - 2026-12-04
+## [1.6.3] - 2026-12-04
 
 ### Added
-- **Friends: see each other's flights.** A new 👥 Friends page lists your friends and lets you open any friend's flight history: every flight with its route, aircraft, block time, distance, landing rate and grade, plus their totals. Click a flight for their full flight report, and from there their departure and landing reports, with the same charts, coaching, approach gates and replay as your own. A friendship counts once you've both added each other's Flare ID; the page shows who's still to add you back, and who has added you so you can add them back in one click. Your own flights are shared with friends automatically (your newest 300); untick **Share my flights with friends** to stop, which also removes what you'd shared. Your flight notes and network ID are never shared, and deleting a flight from your logbook takes it off what friends see.
+- **Share your notes as remarks.** A new **Share notes as remarks** switch on the Friends page (off unless you turn it on) shares the notes you wrote for each flight with your friends, like the remarks on a PIREP. They show as Pilot remarks on your flight report and as a preview in your flight list for friends. Turning it on or off updates the flights you've already shared.
+- **Friends: see each other's flights.** A new 👥 Friends page lists your friends and lets you open any friend's flight history: every flight with its route, aircraft, block time, distance, landing rate and grade, plus their totals. Click a flight for their full flight report, and from there their departure and landing reports, with the same charts, coaching, approach gates and replay as your own. A friendship counts once you've both added each other's Flare ID; the page shows who's still to add you back, and who has added you so you can add them back in one click. Your own flights are shared with friends automatically (your newest 300); untick **Share my flights with friends** to stop, which also removes what you'd shared. Your network ID is never shared, your flight notes only if you switch on remarks, and deleting a flight from your logbook takes it off what friends see.
 - **Your airports are ready before you get there.** Flare now downloads the taxiways, stands and holding points of your departure and destination airports (and your diversion airport) in the background as soon as you plan a flight or import a SimBrief plan, so they're on the map when you zoom in instead of after a long wait.
 - **"Loading airport layout…" on the map.** The first time you look at an airport, a small notice at the top of the map shows while Flare downloads its layout from OpenStreetMap, and says so if the download failed and it's trying again, so a bare runway no longer looks like Flare is broken.
 - **Layouts start loading before you zoom in.** As soon as you zoom in towards an airport (before its taxiways are drawn), Flare starts downloading its layout, and while you're parked it downloads the airport you're at, so it's usually there by the time you get close.
 
 ### Changed
+- **A fresh look for Friends.** The Friends page has a new design: a header with your Flare ID and a one-click copy, switches for sharing, friend cards showing who's flying right now, how many flights they've shared and when they last flew, and a search box once you have more than six friends. A friend's page opens with a banner in their colour, tiles with their totals, and their flights as cards with the route, flight number, aircraft, landing rate and grade, plus loading placeholders while it fetches.
 - **Airport layouts load faster.** Flare now downloads two parts of an airport at once instead of one after another, switches to the backup OpenStreetMap server after 15 seconds instead of a minute, and retries a failed download after 2 minutes instead of 10.
 
 ### Fixed
