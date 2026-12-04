@@ -10,6 +10,7 @@ the air doesn't break a flight; a teleport on the ground ends it.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Optional
 
@@ -203,6 +204,14 @@ def _track_min(track) -> Optional[float]:
     return round((pts[-1] - pts[0]) / 60, 1)
 
 
+def _wall_min(f: dict) -> Optional[float]:
+    """Block time by the clock on the wall, when the sim's times don't give one."""
+    a, b = f.get("block_off_wall"), f.get("block_on_wall")
+    if not a or not b or b <= a or b - a > 24 * 3600:
+        return None
+    return round((b - a) / 60, 1)
+
+
 def _fuel(a: Optional[dict], b: Optional[dict]) -> Optional[float]:
     if not a or not b or not a.get("fuel_lb") or not b.get("fuel_lb"):
         return None
@@ -238,7 +247,8 @@ def summarise(f: dict) -> dict:
             "taxi_out_min": _mins(f.get("block_off"), f.get("takeoff")),
             "air_min": _mins(f.get("takeoff"), f.get("touchdown")),
             "taxi_in_min": _mins(f.get("touchdown"), f.get("block_on")),
-            "block_min": _mins(first, f.get("block_on") or f.get("touchdown")) or _track_min(f.get("track")),
+            "block_min": (_mins(first, f.get("block_on") or f.get("touchdown")) or _wall_min(f)
+                          or _track_min(f.get("track"))),
         },
         "distance": {"great_circle_nm": round(gc, 1) if gc is not None else None,
                      "flown_nm": round(f["distance_flown_ft"] / 6076.12, 1)},
@@ -249,3 +259,98 @@ def summarise(f: dict) -> dict:
         "track": f["track"],
         "score": {"total": total, "grade": _grade(total)},
     }
+
+
+# ------------------------------------------------------------------ fixing a flight's times by hand
+CLOCK_KEYS = ("off_blocks", "airborne", "touchdown", "on_blocks")
+
+
+def _hhmm(v) -> Optional[int]:
+    """'17:59' (or '1759') as minutes after midnight, or None."""
+    m = re.fullmatch(r"\s*(\d{1,2}):?(\d{2})\s*", str(v or ""))
+    if not m or int(m[1]) > 23 or int(m[2]) > 59:
+        return None
+    return int(m[1]) * 60 + int(m[2])
+
+
+def _fmt_hhmm(minute: float) -> str:
+    m = int(round(minute)) % 1440
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def clock_times(rep: dict, touchdown_at: Optional[str] = None) -> dict:
+    """The flight's off-blocks, airborne, touchdown and on-blocks times (HH:MM, local) for the edit form."""
+    if rep.get("clock"):
+        return {k: rep["clock"].get(k) or "" for k in CLOCK_KEYS}
+    out = dict.fromkeys(CLOCK_KEYS, "")
+    td = _hhmm((touchdown_at or "")[11:16])
+    if td is None:
+        return out
+    tm = rep.get("times") or {}
+    out["touchdown"] = _fmt_hhmm(td)
+    if tm.get("air_min") is not None:
+        out["airborne"] = _fmt_hhmm(td - tm["air_min"])
+        if tm.get("taxi_out_min") is not None:
+            out["off_blocks"] = _fmt_hhmm(td - tm["air_min"] - tm["taxi_out_min"])
+    if tm.get("taxi_in_min") is not None:
+        out["on_blocks"] = _fmt_hhmm(td + tm["taxi_in_min"])
+    return out
+
+
+def edit_times(rep: dict, data: dict) -> dict:
+    """Set a flight's times (and fuel used) from what the pilot enters, e.g. when Flare was started late.
+
+    data: off_blocks / airborne / touchdown / on_blocks as "HH:MM" (any may be blank) and fuel_used_lb.
+    Times run forward, so a flight past midnight works. Returns {"ok": True} or {"error": ...}; rep is changed in place.
+    """
+    raw = {k: str(data.get(k) or "").strip() for k in CLOCK_KEYS}
+    mins: dict = {}
+    for k in CLOCK_KEYS:
+        if raw[k]:
+            mins[k] = _hhmm(raw[k])
+            if mins[k] is None:
+                return {"error": f"Enter times as HH:MM ({raw[k]!r} isn't one)"}
+    start = mins.get("off_blocks", mins.get("airborne"))
+    end = mins.get("on_blocks", mins.get("touchdown"))
+    if start is None or end is None:
+        return {"error": "Enter at least when you left (off blocks or airborne) and when you arrived (touchdown or on blocks)"}
+    # each time after the one before it, rolling past midnight
+    seq: list = []
+    abs_: dict = {}
+    prev: Optional[int] = None
+    for k in CLOCK_KEYS:
+        if k in mins:
+            v = mins[k]
+            if prev is not None:
+                v = prev + (v - prev) % 1440
+            abs_[k], prev = v, v
+            seq.append(k)
+    span = abs_[seq[-1]] - abs_[seq[0]]
+    if span <= 0 or span > 20 * 60:
+        return {"error": "Those times don't make a flight (it would last more than 20 hours or no time at all)"}
+
+    def gap(a, b):
+        return float(abs_[b] - abs_[a]) if a in abs_ and b in abs_ else None
+    tm = dict(rep.get("times") or {})
+    tm["taxi_out_min"] = gap("off_blocks", "airborne")
+    tm["air_min"] = gap("airborne", "touchdown")
+    tm["taxi_in_min"] = gap("touchdown", "on_blocks")
+    tm["block_min"] = float(abs_[seq[-1]] - abs_[seq[0]])
+    rep["times"] = tm
+    rep["clock"] = {k: _fmt_hhmm(abs_[k]) if k in abs_ else "" for k in CLOCK_KEYS}
+    fuel = data.get("fuel_used_lb")
+    if fuel not in (None, ""):
+        try:
+            f = float(fuel)
+        except (TypeError, ValueError):
+            return {"error": "Enter the fuel used as a number"}
+        if f < 0 or f > 2_000_000:
+            return {"error": "That fuel figure doesn't look right"}
+        rep["fuel"] = {**(rep.get("fuel") or {}), "block_lb": round(f) or None}
+    origin = re.sub(r"[^A-Z0-9]", "", str(data.get("origin") or "").upper())[:4]
+    if origin:
+        if len(origin) < 3:
+            return {"error": "Enter the departure airport's ICAO code"}
+        rep["origin"] = origin
+    rep["times_edited"] = True
+    return {"ok": True}

@@ -281,6 +281,20 @@ class Friends:
                     sent += len(batch)
                 self.settings.update({"friends_synced": last})
 
+    def reshare(self, row_id: int) -> None:
+        """A shared flight was edited: send it again (flights not shared yet go with the next sync)."""
+        if not self.enabled or not server_url() or not self.sharing or not self.ids():
+            return
+        if row_id > max(int(self.settings.get("friends_synced") or 0), 0):
+            return
+        r = self.logbook.query_one("SELECT id, report FROM flights WHERE id = ?", (row_id,))
+        try:
+            e = shared_entry(r["id"], json.loads(r["report"]), self.logbook, self.sharing_notes) if r else None
+            if e:
+                self._call("/v1/friends/share", {"flights": [e]})
+        except (OSError, ValueError, TypeError) as ex:
+            log.debug("Couldn't share an edited flight again: %s", ex)
+
     def unshare(self, row_id: int, rep: dict) -> None:
         """A flight was deleted from the logbook: take it off what friends see."""
         if not self.enabled or not server_url():

@@ -1240,3 +1240,24 @@ Object.assign(I18N.es, { "Friend flying": "Amigo volando", "Friends flying": "Am
   "Show on map": "Ver en el mapa", "📍 Show on map": "📍 Ver en el mapa", "Their flights": "Sus vuelos",
   "more friend is online on a network layer that's turned off.": "amigo más está en línea en una capa de red desactivada.",
   "more friends are online on network layers that are turned off.": "amigos más están en línea en capas de red desactivadas." });
+Object.assign(I18N.de, { "Edit times & fuel": "Zeiten & Treibstoff bearbeiten", "Edit times &amp; fuel": "Zeiten &amp; Treibstoff bearbeiten", "Touchdown": "Aufsetzen",
+  "Fuel at off blocks": "Treibstoff bei Off-Block", "Add times": "Zeiten eintragen", "Departed from (ICAO)": "Abflughafen (ICAO)", "Enter the departure airport's ICAO code": "Gib den ICAO-Code des Abflughafens ein", "Fuel used": "Verbrauchter Treibstoff", "times entered by hand": "Zeiten von Hand eingetragen",
+  "Flare didn't see all of this flight": "Flare hat diesen Flug nicht ganz gesehen",
+  "If it was started late, add your off-blocks and take-off times and fuel so your hours and hangar are right.": "Wurde Flare zu spät gestartet, trage Off-Block- und Startzeit sowie Treibstoff ein, damit deine Stunden und dein Hangar stimmen.",
+  "For when Flare missed part of the flight, for example because it was started after take-off. Times are local, as HH:MM; leave one blank if you don't know it.": "Für den Fall, dass Flare einen Teil des Flugs verpasst hat, z. B. weil es erst nach dem Start gestartet wurde. Ortszeit als HH:MM; leer lassen, wenn unbekannt.",
+  "Enter at least when you left (off blocks or airborne) and when you arrived (touchdown or on blocks)": "Gib mindestens die Abflugzeit (Off-Block oder Start) und die Ankunftszeit (Aufsetzen oder On-Block) ein",
+  "Enter the fuel used as a number": "Gib den verbrauchten Treibstoff als Zahl ein" });
+Object.assign(I18N.fr, { "Edit times & fuel": "Modifier horaires et carburant", "Edit times &amp; fuel": "Modifier horaires et carburant", "Touchdown": "Toucher",
+  "Fuel at off blocks": "Carburant au départ du poste", "Add times": "Ajouter les horaires", "Departed from (ICAO)": "Aéroport de départ (OACI)", "Enter the departure airport's ICAO code": "Indiquez le code OACI de l'aéroport de départ", "Fuel used": "Carburant utilisé", "times entered by hand": "horaires saisis à la main",
+  "Flare didn't see all of this flight": "Flare n'a pas vu tout ce vol",
+  "If it was started late, add your off-blocks and take-off times and fuel so your hours and hangar are right.": "Si Flare a été lancé en retard, ajoutez vos heures de départ du poste et de décollage ainsi que le carburant pour que vos heures et votre hangar soient justes.",
+  "For when Flare missed part of the flight, for example because it was started after take-off. Times are local, as HH:MM; leave one blank if you don't know it.": "Quand Flare a manqué une partie du vol, par exemple parce qu'il a été lancé après le décollage. Heures locales, au format HH:MM ; laissez vide si vous ne savez pas.",
+  "Enter at least when you left (off blocks or airborne) and when you arrived (touchdown or on blocks)": "Indiquez au moins votre départ (poste ou décollage) et votre arrivée (toucher ou poste)",
+  "Enter the fuel used as a number": "Indiquez le carburant utilisé en chiffres" });
+Object.assign(I18N.es, { "Edit times & fuel": "Editar horas y combustible", "Edit times &amp; fuel": "Editar horas y combustible", "Touchdown": "Toma",
+  "Fuel at off blocks": "Combustible con calzos fuera", "Add times": "Añadir horas", "Departed from (ICAO)": "Aeropuerto de salida (OACI)", "Enter the departure airport's ICAO code": "Indica el código OACI del aeropuerto de salida", "Fuel used": "Combustible usado", "times entered by hand": "horas introducidas a mano",
+  "Flare didn't see all of this flight": "Flare no vio todo este vuelo",
+  "If it was started late, add your off-blocks and take-off times and fuel so your hours and hangar are right.": "Si se inició tarde, añade la hora de calzos fuera, la de despegue y el combustible para que tus horas y tu hangar sean correctos.",
+  "For when Flare missed part of the flight, for example because it was started after take-off. Times are local, as HH:MM; leave one blank if you don't know it.": "Para cuando Flare se perdió parte del vuelo, por ejemplo porque se inició después del despegue. Horas locales, como HH:MM; deja en blanco si no la sabes.",
+  "Enter at least when you left (off blocks or airborne) and when you arrived (touchdown or on blocks)": "Indica al menos la salida (calzos fuera o despegue) y la llegada (toma o calzos puestos)",
+  "Enter the fuel used as a number": "Indica el combustible usado como número" });

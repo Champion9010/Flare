@@ -305,6 +305,21 @@
   <div id="saves-body"><div class="msg">Loading…</div></div>
 </div></div>
 <div class="modal" id="hangar-modal"><div class="sheet hg-sheet" role="dialog" aria-labelledby="hg-title" id="hg-sheet"></div></div>
+<div class="modal" id="times-modal"><div class="sheet" role="dialog" aria-labelledby="ft-title" style="max-width:520px">
+  <div class="flex"><h2 class="grow" id="ft-title">Edit times &amp; fuel</h2><button class="btn" id="ft-close">Close</button></div>
+  <div class="msg" style="margin:0 0 12px">For when Flare missed part of the flight, for example because it was started after take-off. Times are local, as HH:MM; leave one blank if you don't know it.</div>
+  <div class="ft-grid">
+    <label id="ft-origin-row" style="grid-column:1/-1"><span>Departed from (ICAO)</span><input type="text" id="ft-origin" placeholder="EGJB" maxlength="4" style="text-transform:uppercase"></label>
+    <label><span>Off blocks</span><input type="text" id="ft-off_blocks" placeholder="17:59" inputmode="numeric" maxlength="5"></label>
+    <label><span>Airborne</span><input type="text" id="ft-airborne" placeholder="18:04" inputmode="numeric" maxlength="5"></label>
+    <label><span>Touchdown</span><input type="text" id="ft-touchdown" placeholder="19:40" inputmode="numeric" maxlength="5"></label>
+    <label><span>On blocks</span><input type="text" id="ft-on_blocks" placeholder="19:46" inputmode="numeric" maxlength="5"></label>
+    <label><span>Fuel at off blocks <i class="ft-unit"></i></span><input type="text" id="ft-fuel-start" inputmode="numeric"></label>
+    <label><span>Fuel used <i class="ft-unit"></i></span><input type="text" id="ft-fuel-used" inputmode="numeric"></label>
+  </div>
+  <div class="msg" id="ft-calc"></div>
+  <div class="row" style="margin-top:14px"><span class="grow msg err" id="ft-err" style="margin:0"></span><button class="btn primary" id="ft-save">Save</button></div>
+</div></div>
 <div class="modal" id="notes-modal"><div class="sheet" role="dialog" aria-labelledby="notes-title">
   <div class="flex"><h2 class="grow" id="notes-title">Flight notes</h2><button class="btn" id="notes-close">Close</button></div>
   <textarea id="notes-text" class="notes-text" placeholder="Clearances, frequencies, gate, ATIS letter, anything…"></textarea>
