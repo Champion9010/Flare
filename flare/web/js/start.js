@@ -365,6 +365,7 @@ function connect() {
     loadApp();
   });
   es.addEventListener("achievement", (e) => { badgeToast(JSON.parse(e.data).badges); loadBadges(); });
+  friendEvents(es);
   es.onopen = () => loadApp();
   es.onerror = () => { $("status").textContent = "Disconnected — retrying"; $("status").classList.remove("live"); };
 }

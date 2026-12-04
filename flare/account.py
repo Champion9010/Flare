@@ -49,6 +49,7 @@ def delete_account(settings, logbook, call: Optional[Callable[[str, dict], dict]
         "pilot_name": "", "callsign": "", "friends": "", "lb_profile_sent": "",
         # flights already in the logbook stay private: only flights from now on are shared under the new identity
         "lb_synced": int(newest), "cloud_synced": int(newest), "friends_synced": int(newest),
+        "friend_requests_seen": [], "friend_requests_notified": [], "friend_requests_ignored": [], "friends_mutual_known": [], "friends_mutual_learned": False,
     })
     log.info("Account deleted%s%s", " online" if online else "", " and logbook wiped" if wipe_local else "")
     return {"ok": True, "online": online, "wiped": wipe_local, "backup": backup_path}

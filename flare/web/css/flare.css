@@ -865,3 +865,22 @@ body.friend-report section.log { display: none; }
 .fr-chev { color: var(--muted); font-size: 22px; }
 .fr-remarks { white-space: pre-wrap; background: var(--panel2); border-left: 3px solid var(--brand); border-radius: 0 10px 10px 0; padding: 10px 12px; font-style: italic; }
 #fr-detail .lb-pager { margin-top: 14px; }
+/* friend notifications and the Friends button's count */
+.rail .rb { position: relative; }
+.rb-count { position: absolute; top: 4px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--bad); color: #fff;
+  font: 700 10px/18px system-ui; text-align: center; box-shadow: 0 0 0 2px var(--header); animation: fr-pop .35s cubic-bezier(.3,1.6,.6,1); }
+.rb-count:empty { display: none; }
+@keyframes fr-pop { from { transform: scale(0); } to { transform: scale(1); } }
+.fr-toast { position: relative; display: flex; gap: 12px; align-items: flex-start; width: 340px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 16px; padding: 14px 16px; box-shadow: 0 18px 40px -14px rgba(0,0,0,.55), inset 4px 0 0 var(--brand);
+  animation: fr-in .35s cubic-bezier(.2,1.2,.4,1); transition: opacity .25s, transform .25s; }
+.fr-toast.out { opacity: 0; transform: translateX(30px); }
+@keyframes fr-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+.fr-tbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fr-tbody small { color: var(--brand); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.fr-tbody b { font-size: 15px; } .fr-tbody .sub { color: var(--muted); font-size: 12px; }
+.fr-tact { display: flex; gap: 6px; margin-top: 8px; } .fr-tact .btn { border-radius: 10px; padding: 6px 12px; }
+.fr-tx { position: absolute; top: 8px; right: 8px; border: 0; background: none; color: var(--muted); cursor: pointer; width: 24px; height: 24px; border-radius: 50%; }
+.fr-tx:hover { background: var(--panel2); color: var(--text); }
+.fr-ignore { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 8px; }
+.fr-ignore:hover { background: var(--panel2); color: var(--text); }
