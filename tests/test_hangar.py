@@ -159,7 +159,7 @@ def test_photo_lookup_not_repeated_too_often():
     none = lambda u: calls.append(u) or {"photos": []}
     h.fill_photo(a["id"], none, now=1000.0)
     h.fill_photo(a["id"], none, now=2000.0)                    # nothing found an hour ago: don't ask again yet
-    h.fill_photo(a["id"], none, now=1000.0 + 8 * 86400)        # a week later: try again
+    h.fill_photo(a["id"], none, now=1000.0 + 86400 + 1)        # a day later: try again
     assert len(calls) == 2
 
     def offline(u):
@@ -219,3 +219,32 @@ def test_set_arrival_via(tmp_path):
     f = app.set_procedures({"destination_rwy": "27R", "star": "ales1h", "via": "big", "trans": "aleso"})["flight"]
     assert (f["destination_rwy"], f["destination_via"], f["destination_trans"]) == ("27R", "BIG", "ALESO")
     assert "TRANS" in app.set_procedures({"trans": "X"})["error"]
+
+
+def test_flight_without_takeoff_or_block_times_still_counts_hours(tmp_path):
+    from flare.flights import _mins, _track_min
+    assert _track_min([[100.0, 51, 0], [1900.0, 52, 1]]) == 30 and _track_min([]) is None
+    assert _mins({"t": 500}, {"t": 100}) is None                  # the sim's clock was reset: no negative time
+    lb = Logbook(tmp_path / "l.db")
+    h = Hangar(lb)
+    rep = {"created_at": "2026-12-04T10:00:00", "origin": "EGJB", "destination": "LKPR", "aircraft": "GLEX",
+           "times": {"block_min": None, "air_min": None}, "distance": {"flown_nm": 600.0}, "fuel": {"block_lb": 1},
+           "score": {"total": 80, "grade": "B"}, "flight": {"registration": "CS-GLJ", "aircraft": "GLEX"},
+           "track": [[0.0, 49.4, -2.6, 0, 0, 0], [5400.0, 50.1, 14.3, 0, 0, 0]]}
+    rep["id"] = lb.add_flight(rep)
+    assert h.credit(rep)["minutes"] == 90
+
+
+def test_hours_missing_from_earlier_flights_are_counted_on_start(tmp_path):
+    lb = Logbook(tmp_path / "l.db")
+    h = Hangar(lb)
+    rep = {"created_at": "2026-12-04T10:00:00", "origin": "EGJB", "destination": "LKPR", "aircraft": "GLEX",
+           "times": {"block_min": None, "air_min": None}, "distance": {"flown_nm": 600.0}, "fuel": {"block_lb": 1},
+           "score": {"total": 80, "grade": "B"}, "flight": {"registration": "CS-GLJ"},
+           "track": [[0.0, 49.4, -2.6, 0, 0, 0], [3600.0, 50.1, 14.3, 0, 0, 0]]}
+    fid = lb.add_flight(rep)
+    a = h.save({"registration": "CS-GLJ"})["aircraft"]
+    with lb._lock:                                            # as an older Flare credited it: one flight, no time
+        lb._db.execute("UPDATE hangar SET flights=1, minutes=0, flight_ids=? WHERE id=?", (f"[{fid}]", a["id"]))
+        lb._db.commit()
+    assert Hangar(lb).get(a["id"])["minutes"] == 60

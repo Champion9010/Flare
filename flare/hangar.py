@@ -21,7 +21,8 @@ log = logging.getLogger(__name__)
 FIELDS = ("registration", "type", "name", "airline", "home_base", "location", "image", "notes")
 KEEP_FLIGHTS = 200
 PHOTO_API = "https://api.planespotters.net/pub/photos/reg/"
-PHOTO_RETRY_S = 7 * 86400          # no photo found: look again a week later
+PHOTO_RETRY_S = 86400              # no photo found: look again a day later
+PHOTO_RECHECK_S = 6 * 3600         # while Flare runs, look again for aircraft still without a photo
 PHOTO_COLS = (("photo_auto", "TEXT"), ("photo_credit", "TEXT"), ("photo_link", "TEXT"), ("photo_checked", "REAL DEFAULT 0"))
 
 
@@ -90,6 +91,37 @@ class Hangar:
             logbook._db.commit()
         if fresh:
             self._seed()
+        else:
+            self._repair_hours()
+
+    def _flight_minutes(self, fid: int) -> float:
+        """A logged flight's time: block time, else air time, else the span of its track."""
+        r = self.lb.query_one("SELECT block_min, air_min, report FROM flights WHERE id = ?", (fid,))
+        if not r:
+            return 0.0
+        m = r["block_min"] or r["air_min"]
+        if not m or m < 0:
+            try:
+                from .flights import _track_min
+                m = _track_min(json.loads(r["report"] or "{}").get("track"))
+            except Exception:
+                m = None
+        return float(m) if m and m > 0 else 0.0
+
+    def _repair_hours(self) -> None:
+        """Aircraft whose flights were credited with no time (an air start or a sim clock reset): count it again."""
+        with self.lb._lock:
+            rows = self.lb._db.execute("SELECT id, flight_ids FROM hangar WHERE flights > 0 AND COALESCE(minutes, 0) <= 0").fetchall()
+        for r in rows:
+            try:
+                mins = sum(self._flight_minutes(int(i)) for i in json.loads(r["flight_ids"] or "[]"))
+            except Exception:
+                log.exception("Couldn't recount hangar hours")
+                continue
+            if mins > 0:
+                with self.lb._lock:
+                    self.lb._db.execute("UPDATE hangar SET minutes=? WHERE id=?", (mins, r["id"]))
+                    self.lb._db.commit()
 
     def _seed(self) -> None:
         """First run: park every registration from past flights in the hangar, with its hours and last airport."""
@@ -118,6 +150,14 @@ class Hangar:
         threading.Thread(target=self._photo_worker, daemon=True, name="flare-hangar-photos").start()
         for a in self.list():
             self.want_photo(a["id"])
+
+        def recheck():
+            while True:
+                time.sleep(PHOTO_RECHECK_S)
+                for a in self.list():
+                    if not a["photo"]:
+                        self.want_photo(a["id"])
+        threading.Thread(target=recheck, daemon=True, name="flare-hangar-photo-recheck").start()
 
     def want_photo(self, aid: int) -> None:
         q = getattr(self, "_photo_q", None)
@@ -267,6 +307,9 @@ class Hangar:
             return None
         times = rep.get("times") or {}
         mins = times.get("block_min") or times.get("air_min") or 0
+        if (not mins or mins < 0) and rep.get("id"):
+            mins = self._flight_minutes(int(rep["id"]))
+        mins = max(0.0, float(mins or 0))
         dist = (rep.get("distance") or {}).get("flown_nm") or 0
         where = rep.get("destination") or a.get("location") or ""
         ids = (a["flight_ids"] + ([rep["id"]] if rep.get("id") else []))[-KEEP_FLIGHTS:]
