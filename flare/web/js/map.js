@@ -210,6 +210,7 @@ function restoreLayers() {
 }
 // ---- live
 function liveMode() {
+  stopPlayback();                     // a logged flight's playback aircraft must not stay on the live map
   $("map-title").textContent = t("Layers"); $("map-play").style.display = "none";
   $("flight-card").style.display = ""; renderFlightCard();
   MAP.fl.clearLayers(); MAP.trailPts = []; MAP.lastT = null; MAP.trail.clearLayers();
@@ -314,7 +315,10 @@ function setupPlayback(tr) {
   };
   drawPlayback();
 }
-function stopPlayback() { if (MAP.play) { MAP.play.on = false; if (MAP.play.marker) MAP.map.removeLayer(MAP.play.marker); } MAP.play = null; $("mp-play").textContent = "▶"; }
+function stopPlayback() {
+  if (MAP.play) { MAP.play.on = false; if (MAP.play.marker) MAP.play.marker.remove(); }
+  MAP.play = null; $("mp-play").textContent = "▶";
+}
 function playLoop(now) {
   const P = MAP.play; if (!P || !P.on) return;
   P.t = Math.min(P.t1, P.t + (now - P.last) / 1000 * +$("mp-speed").value); P.last = now;
@@ -329,7 +333,7 @@ function drawPlayback() {
   const lerp = (k) => a[k] === null || b[k] === null ? (a[k] ?? b[k]) : a[k] + (b[k] - a[k]) * f;
   const ll = [lerp(1), lerp(2)];
   const hdg = (Math.atan2((b[2] - a[2]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360;
-  if (!P.marker) P.marker = L.marker(ll, { icon: planeIcon(hdg, "#ff8a1f", 28), zIndexOffset: 1000 }).addTo(MAP.map);
+  if (!P.marker) P.marker = L.marker(ll, { icon: planeIcon(hdg, "#ff8a1f", 28), zIndexOffset: 1000 }).addTo(MAP.fl);   // cleared with the flight
   P.marker.setLatLng(ll); P.marker.setIcon(planeIcon(hdg, "#ff8a1f", 28));
   const el = P.t - P.t0, dist = P.dist[i - 1] + (P.dist[i] - P.dist[i - 1]) * f, fuel = lerp(5);
   $("mp-read").innerHTML = [[t("Elapsed"), hm(el / 60)], [t("Altitude"), `${Math.round(lerp(3)).toLocaleString()} ft`], ["GS", `${Math.round(lerp(4))} kt`],
