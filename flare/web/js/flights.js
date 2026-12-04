@@ -50,8 +50,8 @@ function renderFlight(r) {
     <div><small>Fuel used (block)</small><b>${fu.block_lb ? fmtW(fu.block_lb) : "—"}</b></div>
     <div><small>Fuel remaining</small><b>${fu.remaining_lb ? fmtW(fu.remaining_lb) : "—"}</b></div>
   </div>
-  ${r._friend ? "" : `<button class="ft-edit" data-ftedit="1">✎ ${t("Edit times & fuel")}</button>${r.times_edited
-    ? ` <span class="ft-edited">· ${t("times entered by hand")}${r.clock && r.clock.off_blocks ? ` (${t("off blocks")} ${esc(r.clock.off_blocks)})` : ""}</span>` : ""}`}
+  ${r._friend ? "" : `<button class="ft-edit" data-ftedit="1">✎ ${t("Edit times & fuel")}</button>`}${r.times_edited
+    ? ` <span class="ft-edited">${r._friend ? "⏱ " : "· "}${t("times entered by hand")}${r.clock && r.clock.off_blocks ? ` (${t("off blocks")} ${esc(r.clock.off_blocks)})` : ""}</span>` : ""}
   <div class="section"><h3>Departure &amp; landing</h3><div class="gates">
     ${r.departure_id ? `<div class="gate" style="cursor:pointer" data-fdep="${r.departure_id}"><span class="dot" style="background:${scoreColor(r.departure_score)}"></span>
       <div class="grow"><b>Departure</b> ${esc([r.origin, r.origin_rwy].filter(Boolean).join(" "))} — score ${r.departure_score}</div><span class="sub">View →</span></div>`
