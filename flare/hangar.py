@@ -288,6 +288,23 @@ class Hangar:
             self.lb._db.commit()
             return cur.rowcount > 0
 
+    def retime(self, fid: int, old_min: float) -> Optional[dict]:
+        """A logged flight's times were edited: its aircraft's hours follow."""
+        new_min = self._flight_minutes(fid)
+        with self.lb._lock:
+            rows = self.lb._db.execute("SELECT id, flight_ids FROM hangar").fetchall()
+        for r in rows:
+            try:
+                ids = json.loads(r["flight_ids"] or "[]")
+            except ValueError:
+                continue
+            if fid in ids:
+                with self.lb._lock:
+                    self.lb._db.execute("UPDATE hangar SET minutes=MAX(0, minutes+?) WHERE id=?", (new_min - old_min, r["id"]))
+                    self.lb._db.commit()
+                return self.get(r["id"])
+        return None
+
     def credit(self, rep: dict) -> Optional[dict]:
         """Credit a logged flight to its aircraft: new location, hours, distance and flight count."""
         plan = rep.get("flight") or {}

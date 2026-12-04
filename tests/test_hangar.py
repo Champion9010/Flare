@@ -248,3 +248,31 @@ def test_hours_missing_from_earlier_flights_are_counted_on_start(tmp_path):
         lb._db.execute("UPDATE hangar SET flights=1, minutes=0, flight_ids=? WHERE id=?", (f"[{fid}]", a["id"]))
         lb._db.commit()
     assert Hangar(lb).get(a["id"])["minutes"] == 60
+
+
+def test_times_entered_by_hand_for_a_flight_flare_joined_late(tmp_path):
+    from flare.flights import clock_times, edit_times
+    lb = Logbook(tmp_path / "l.db")
+    h = Hangar(lb)
+    rep = {"created_at": "2026-12-04T19:40:00", "origin": None, "destination": "LKPR", "aircraft": "GLEX", "air_start": True,
+           "times": {"taxi_out_min": None, "air_min": None, "taxi_in_min": 6.0, "block_min": 6.0},
+           "distance": {"flown_nm": 3.0}, "fuel": {"block_lb": 40, "remaining_lb": 1500},
+           "score": {"total": 80, "grade": "B"}, "flight": {"registration": "CS-GLJ"}, "track": []}
+    rep["id"] = fid = lb.add_flight(rep)
+    assert h.credit(rep)["minutes"] == 6
+    form = clock_times(rep, "2026-12-04T19:40:00")
+    assert form == {"off_blocks": "", "airborne": "", "touchdown": "19:40", "on_blocks": "19:46"}
+    assert edit_times(dict(rep), {"off_blocks": "25:00", "on_blocks": "19:46"})["error"]
+    assert edit_times(dict(rep), {"touchdown": "19:40"})["error"]
+    old = h._flight_minutes(fid)
+    rep = lb.get_flight(fid)
+    assert edit_times(rep, {**form, "off_blocks": "17:59", "airborne": "1804", "fuel_used_lb": 3500, "origin": "egjb"})["ok"]
+    assert rep["times"] == {"taxi_out_min": 5.0, "air_min": 96.0, "taxi_in_min": 6.0, "block_min": 107.0}
+    assert rep["fuel"]["block_lb"] == 3500 and rep["clock"]["airborne"] == "18:04" and rep["times_edited"]
+    assert lb.update_flight(fid, rep)
+    assert lb.list_flights()[0]["block_min"] == 107 and lb.list_flights()[0]["origin"] == "EGJB"
+    assert h.retime(fid, old)["minutes"] == 107                 # the hangar's hours follow
+    assert clock_times(lb.get_flight(fid))["off_blocks"] == "17:59"
+    # past midnight
+    r2 = {"times": {}}
+    assert edit_times(r2, {"off_blocks": "23:50", "on_blocks": "01:10"})["ok"] and r2["times"]["block_min"] == 80

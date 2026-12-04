@@ -35,6 +35,9 @@ function renderFlight(r) {
         stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
       <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div></div>
   ${plan}
+  ${!r._friend && (!tm.block_min || r.air_start) && !r.times_edited ? `<div class="ft-missing"><span>⏱</span><div class="grow"><b>${t("Flare didn't see all of this flight")}</b>
+    <div class="sub">${t("If it was started late, add your off-blocks and take-off times and fuel so your hours and hangar are right.")}</div></div>
+    <button class="btn" data-ftedit="1">${t("Add times")}</button></div>` : ""}
   <div style="display:flex;border-radius:8px;overflow:hidden;margin-top:14px">${seg("Taxi", tm.taxi_out_min, "#52525b")}${seg("Air", tm.air_min, css("--accent"))}${seg("Taxi", tm.taxi_in_min, "#52525b")}</div>
   <div class="grid">
     <div><small>Block time</small><b>${hm(tm.block_min)}</b></div>
@@ -47,6 +50,8 @@ function renderFlight(r) {
     <div><small>Fuel used (block)</small><b>${fu.block_lb ? fmtW(fu.block_lb) : "—"}</b></div>
     <div><small>Fuel remaining</small><b>${fu.remaining_lb ? fmtW(fu.remaining_lb) : "—"}</b></div>
   </div>
+  ${r._friend ? "" : `<button class="ft-edit" data-ftedit="1">✎ ${t("Edit times & fuel")}</button>${r.times_edited
+    ? ` <span class="ft-edited">· ${t("times entered by hand")}${r.clock && r.clock.off_blocks ? ` (${t("off blocks")} ${esc(r.clock.off_blocks)})` : ""}</span>` : ""}`}
   <div class="section"><h3>Departure &amp; landing</h3><div class="gates">
     ${r.departure_id ? `<div class="gate" style="cursor:pointer" data-fdep="${r.departure_id}"><span class="dot" style="background:${scoreColor(r.departure_score)}"></span>
       <div class="grow"><b>Departure</b> ${esc([r.origin, r.origin_rwy].filter(Boolean).join(" "))} — score ${r.departure_score}</div><span class="sub">View →</span></div>`
@@ -61,6 +66,7 @@ function renderFlight(r) {
   $("r-body").innerHTML = h;
   const back = { flight: r.id, label: `${t("Flight")} #${r.id ?? ""}` };       // the departure/landing report gets a way back here
   const fr = r._friend;                                                       // a friend's flight carries its own reports
+  $("r-body").querySelectorAll("[data-ftedit]").forEach((el) => el.onclick = () => openFlightTimes(r));
   $("r-body").querySelectorAll("[data-fdep]").forEach((el) => el.onclick = () => fr ? showFriendPart("departure") : openDeparture(+el.dataset.fdep, back));
   $("r-body").querySelectorAll("[data-fland]").forEach((el) => el.onclick = () => fr ? showFriendPart("landing") : openLanding(+el.dataset.fland, back));
   drawCharts();
@@ -335,3 +341,49 @@ function toastDeparture(r) {
   $("toast").classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => $("toast").classList.remove("show"), 10000);
 }
+
+// ------------------------------------------------------------------ edit a flight's times & fuel (Flare started late, etc.)
+const FT = { r: null, remaining: null };
+async function openFlightTimes(r) {
+  FT.r = r;
+  const d = await (await fetch(`/api/flights/${r.id}/times`)).json();
+  const c = d.clock || {};
+  ["off_blocks", "airborne", "touchdown", "on_blocks"].forEach((k) => { $(`ft-${k}`).value = c[k] || ""; });
+  FT.remaining = d.remaining_lb || null;
+  $("ft-origin").value = r.origin || ""; $("ft-origin-row").style.display = r.origin && !r.times_edited ? "none" : "";
+  const used = wConv(d.fuel_used_lb, "lb");
+  $("ft-fuel-used").value = used ? Math.round(used) : "";
+  $("ft-fuel-start").value = used && FT.remaining ? Math.round(used + wConv(FT.remaining, "lb")) : "";
+  document.querySelectorAll("#times-modal .ft-unit").forEach((el) => { el.textContent = `(${wShowUnit("lb")})`; });
+  $("ft-err").textContent = ""; ftCalc();
+  $("times-modal").classList.add("show");
+  $(c.off_blocks ? "ft-touchdown" : "ft-off_blocks").focus();
+}
+function ftMin(v) { const m = /^\s*(\d{1,2}):?(\d{2})\s*$/.exec(v || ""); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; }
+function ftCalc() {
+  const ks = ["off_blocks", "airborne", "touchdown", "on_blocks"], v = ks.map((k) => ftMin($(`ft-${k}`).value));
+  let prev = null; const abs = v.map((m) => { if (m === null) return null; const a = prev === null ? m : prev + ((m - prev) % 1440 + 1440) % 1440; prev = a; return a; });
+  const got = abs.filter((x) => x !== null), parts = [];
+  if (got.length >= 2) parts.push(`${t("Block time")} ${hm(got.at(-1) - got[0])}`);
+  if (abs[1] !== null && abs[2] !== null) parts.push(`${t("Air time")} ${hm(abs[2] - abs[1])}`);
+  $("ft-calc").textContent = parts.join(" · ");
+}
+["off_blocks", "airborne", "touchdown", "on_blocks"].forEach((k) => { $(`ft-${k}`).oninput = ftCalc; });
+$("ft-fuel-start").oninput = () => {               // fuel used = fuel at off blocks − fuel left at the end
+  const st = parseFloat($("ft-fuel-start").value);
+  if (FT.remaining && st > 0) $("ft-fuel-used").value = Math.max(0, Math.round(st - wConv(FT.remaining, "lb")));
+};
+$("ft-close").onclick = () => $("times-modal").classList.remove("show");
+$("ft-save").onclick = async () => {
+  const body = {};
+  ["off_blocks", "airborne", "touchdown", "on_blocks"].forEach((k) => { body[k] = $(`ft-${k}`).value.trim(); });
+  body.origin = $("ft-origin").value.trim();
+  const used = parseFloat($("ft-fuel-used").value);
+  if (!isNaN(used)) body.fuel_used_lb = wUnit() === "kg" ? used * LB_PER_KG : used;      // Flare keeps fuel in lb
+  const d = await post(`/api/flights/${FT.r.id}/times`, body);
+  if (d.error) { $("ft-err").textContent = t(d.error); return; }
+  $("times-modal").classList.remove("show");
+  renderReport(d.flight);
+  loadLog();
+  HG.at = 0;
+};

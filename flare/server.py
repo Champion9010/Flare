@@ -595,7 +595,6 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 except ValueError:
                     return self._json({"error": "bad tile"}, 400)
             if path.startswith("/api/airport/") and path.endswith("/runways"):
-                import re
                 icao = re.sub(r"[^A-Z0-9]", "", urllib.parse.unquote(path.split("/")[3]).upper())[:4]
                 ends = [e for e in engine.detector.runways.ends if e.airport == icao] if icao else []
                 s = engine.last_sample
@@ -604,7 +603,6 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                      "lat": round(e.lat, 6), "lon": round(e.lon, 6)} for e in sorted(ends, key=lambda e: e.ident)],
                     "wind": {"dir": round(s.wind_dir_deg), "kt": round(s.wind_kt)} if s and s.on_ground else None})
             if path.startswith("/api/airport/"):
-                import re
                 from .efb import airport_position
                 icao = re.sub(r"[^A-Z0-9]", "", urllib.parse.unquote(path.rsplit("/", 1)[1]).upper())[:4]
                 spy = engine.networks.vatspy() if engine.networks is not None else None
@@ -698,6 +696,16 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
             if path == "/api/flights.csv":
                 return self._send(200, logbook.export_flights_csv().encode(), "text/csv",
                                   {"Content-Disposition": 'attachment; filename="flights.csv"'})
+            m = re.fullmatch(r"/api/flights/(\d+)/times", path)
+            if m:
+                rep = logbook.get_flight(int(m[1]))
+                if not rep:
+                    return self._json({"error": "not found"}, 404)
+                from .flights import clock_times
+                land = logbook.get(rep["landing_id"]) if rep.get("landing_id") else None
+                return self._json({"clock": clock_times(rep, (land or {}).get("created_at") or rep.get("created_at")),
+                                   "fuel_used_lb": (rep.get("fuel") or {}).get("block_lb"),
+                                   "remaining_lb": (rep.get("fuel") or {}).get("remaining_lb")})
             if path.startswith("/api/flights/"):
                 tail = path.rsplit("/", 1)[1]
                 if tail == "latest":
@@ -849,6 +857,27 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if engine.resume is not None:
                     engine.resume.discard()             # and a saved one isn't put back later
                 return self._json(app.info())
+            m = re.fullmatch(r"/api/flights/(\d+)/times", path)
+            if m:
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                fid = int(m[1])
+                rep = logbook.get_flight(fid)
+                if not rep:
+                    return self._json({"error": "not found"}, 404)
+                from .flights import edit_times
+                old_min = engine.hangar._flight_minutes(fid)
+                r = edit_times(rep, data if isinstance(data, dict) else {})
+                if r.get("error"):
+                    return self._json(r, 400)
+                logbook.update_flight(fid, rep)
+                ac = engine.hangar.retime(fid, old_min)
+                if engine.friends is not None:
+                    threading.Thread(target=engine.friends.reshare, args=(fid,), daemon=True).start()
+                log.info("Flight #%s times edited: %s min block", fid, rep["times"]["block_min"])
+                return self._json({"ok": True, "flight": logbook.get_flight(fid), "aircraft": ac})
             if path == "/api/hangar":
                 try:
                     data = json.loads(body or b"{}")
@@ -964,7 +993,6 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 return self._json({"ok": True, "maximized": app.window.maximized})
             if path == "/api/window/titlebar":
                 # the desktop window's title bar takes the colour of Flare's own header (light or dark theme)
-                import re
                 try:
                     d = json.loads(body or b"{}")
                 except ValueError:

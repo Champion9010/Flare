@@ -164,6 +164,19 @@ class Logbook:
             rep["id"] = lid
             return lid
 
+    def update_flight(self, fid: int, rep: dict) -> bool:
+        """Save an edited flight report (its times or fuel), keeping the list columns in step."""
+        rep = {k: v for k, v in rep.items() if k != "id"}
+        with self._lock:
+            cur = self._db.execute(
+                "UPDATE flights SET origin=?, block_min=?, air_min=?, fuel_lb=?, report=? WHERE id=?",
+                (rep.get("origin"), (rep.get("times") or {}).get("block_min"), (rep.get("times") or {}).get("air_min"),
+                 (rep.get("fuel") or {}).get("block_lb"), json.dumps(rep), fid))
+            if cur.rowcount:
+                self._put_summary("flight", fid, rep)
+            self._db.commit()
+            return cur.rowcount > 0
+
     def get_flight(self, fid: int) -> Optional[dict]:
         with self._lock:
             row = self._db.execute("SELECT id, report FROM flights WHERE id=?", (fid,)).fetchone()
