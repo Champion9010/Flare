@@ -804,6 +804,8 @@ async function pollNetworks() {
   for (const net of Object.keys(APTS.atc)) if (!nets.includes(net) || !wanted[net].atc) delete APTS.atc[net];
   for (const net of Object.keys(APTS.traffic)) if (!nets.includes(net) || !wanted[net].pilots) delete APTS.traffic[net];
   APTS.pilots = traffic.concat(hidden);
+  MAP.friendTraffic = traffic.filter((p) => p.friend);           // friends drawn on the map (friends.js: Friends flying)
+  if (typeof updateMapFriends === "function") updateMapFriends();
   drawAirports();
   MAP.busy.clearLayers();
   if ($("ml-busy").checked) {

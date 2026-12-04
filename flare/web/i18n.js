@@ -1224,3 +1224,19 @@ Object.assign(I18N.es, { "New friend request": "Nueva solicitud de amistad", "Ne
   "new friend requests": "nuevas solicitudes de amistad", "Ignore": "Ignorar", "View": "Ver",
   "added you as a friend. Add them back to see each other's flights.": "te ha añadido como amigo. Añádelo para ver vuestros vuelos.",
   "added you back. You can now see each other's flights.": "también te ha añadido. Ya podéis ver vuestros vuelos." });
+// map: Friends flying
+Object.assign(I18N.de, { "Friend flying": "Freund in der Luft", "Friends flying": "Freunde in der Luft", "No friends flying": "Keine Freunde in der Luft",
+  "None of your friends are flying right now.": "Gerade fliegt keiner deiner Freunde.", "On ground": "Am Boden", "Following": "Folge", "Stop": "Stopp",
+  "Show on map": "Auf der Karte zeigen", "📍 Show on map": "📍 Auf der Karte zeigen", "Their flights": "Seine/ihre Flüge",
+  "more friend is online on a network layer that's turned off.": "weiterer Freund ist auf einer ausgeblendeten Netzwerkebene online.",
+  "more friends are online on network layers that are turned off.": "weitere Freunde sind auf ausgeblendeten Netzwerkebenen online." });
+Object.assign(I18N.fr, { "Friend flying": "Ami en vol", "Friends flying": "Amis en vol", "No friends flying": "Aucun ami en vol",
+  "None of your friends are flying right now.": "Aucun de vos amis ne vole en ce moment.", "On ground": "Au sol", "Following": "Suivi de", "Stop": "Arrêter",
+  "Show on map": "Voir sur la carte", "📍 Show on map": "📍 Voir sur la carte", "Their flights": "Ses vols",
+  "more friend is online on a network layer that's turned off.": "autre ami est en ligne sur une couche réseau masquée.",
+  "more friends are online on network layers that are turned off.": "autres amis sont en ligne sur des couches réseau masquées." });
+Object.assign(I18N.es, { "Friend flying": "Amigo volando", "Friends flying": "Amigos volando", "No friends flying": "Ningún amigo volando",
+  "None of your friends are flying right now.": "Ninguno de tus amigos está volando ahora.", "On ground": "En tierra", "Following": "Siguiendo a", "Stop": "Parar",
+  "Show on map": "Ver en el mapa", "📍 Show on map": "📍 Ver en el mapa", "Their flights": "Sus vuelos",
+  "more friend is online on a network layer that's turned off.": "amigo más está en línea en una capa de red desactivada.",
+  "more friends are online on network layers that are turned off.": "amigos más están en línea en capas de red desactivadas." });
