@@ -807,6 +807,7 @@ async function pollNetworks() {
   MAP.friendTraffic = traffic.filter((p) => p.friend);           // friends drawn on the map (friends.js: Friends flying)
   if (typeof updateMapFriends === "function") updateMapFriends();
   drawAirports();
+  refreshInbound();
   MAP.busy.clearLayers();
   if ($("ml-busy").checked) {
     const seen = {};
@@ -869,11 +870,36 @@ function drawAirports() {
     const counts = APT_KINDS.filter(([k]) => a.lists[k].length).map(([k, , sym, c]) =>
       `<span data-apt="${esc(a.icao)}" data-k="${k}" style="color:${aptKindColor(c)}"><i>${sym}</i>${a.lists[k].length}</span>`).join("");
     L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "apt-marker", iconSize: [0, 0],
-      html: `<div class="apt"><div class="apt-l"><b>${esc(a.icao)}</b>${kinds.length ? `<div class="atc-icon" data-apt="${esc(a.icao)}" data-k="atc">${kinds.map((k) =>
+      html: `<div class="apt" data-icao="${esc(a.icao)}"><div class="apt-l"><b>${esc(a.icao)}</b>${kinds.length ? `<div class="atc-icon" data-apt="${esc(a.icao)}" data-k="atc">${kinds.map((k) =>
         `<i style="background:${ATC_COLORS[k] || "#71717a"};color:${k === "ATIS" ? "#1c1917" : "#fff"}">${ATC_LETTER[k]}</i>`).join("")}</div>` : ""}</div>
         ${counts ? `<div class="apt-n">${counts}</div>` : ""}</div>` }), keyboard: false, pane: "apts" })
       .addTo(MAP.apts);
   }
+}
+// hovering an airport draws a dashed line from it to each aircraft flying in (great circle, coloured as Arrivals)
+function showInbound(icao) {
+  if (!MAP.map) return;
+  if (!MAP.inbound) MAP.inbound = L.layerGroup().addTo(MAP.map);
+  if (icao === MAP.inboundIcao && !showInbound.refresh) return;
+  MAP.inboundIcao = icao;
+  MAP.inbound.clearLayers();
+  const a = icao && MAP.aptShown && MAP.aptShown[icao];
+  if (!a) return;
+  const byKey = new Map((APTS.pilots || []).map((p) => [p.net + ":" + p.callsign, p]));
+  const seen = new Set(), col = aptKindColor(APT_KINDS.find((k) => k[0] === "arr")[3]);
+  for (const r of a.lists.arr || []) {
+    const p = byKey.get(r.net + ":" + r.cs);
+    if (!p || p.lat === null || p.lat === undefined) continue;
+    const at = p.lat.toFixed(3) + "," + p.lon.toFixed(3);       // a pilot on Flare and VATSIM at once gets one line
+    if (seen.has(at)) continue;
+    seen.add(at);
+    L.polyline(gcPoints([p.lat, p.lon], [a.lat, a.lon]), { color: col, weight: 1.8, opacity: .9, dashArray: "6 6", interactive: false })
+      .addTo(MAP.inbound);
+  }
+}
+function refreshInbound() {
+  if (!MAP.inboundIcao) return;
+  showInbound.refresh = true; showInbound(MAP.inboundIcao); showInbound.refresh = false;
 }
 // the list that opens when you hover a count (it stays open while the mouse is on it)
 function wireAptPop() {
@@ -886,8 +912,13 @@ function wireAptPop() {
   box.addEventListener("mouseover", (e) => {
     const el = e.target.closest && e.target.closest("[data-apt]");
     if (el) { clearTimeout(hideT); showAptPop(el); } else if (e.target.closest && e.target.closest("#apt-pop")) clearTimeout(hideT);
+    // the inbound lines stay while the mouse is on the airport or on its open list
+    const apt = e.target.closest && e.target.closest(".apt[data-icao]");
+    const onPop = e.target.closest && e.target.closest("#apt-pop") && pop.style.display === "block";
+    showInbound(apt ? apt.dataset.icao : onPop ? (pop.dataset.key || "").split("|")[0] : null);
   });
   box.addEventListener("mouseout", (e) => { if (e.target.closest && e.target.closest("[data-apt], #apt-pop")) hide(); });
+  box.addEventListener("mouseleave", () => showInbound(null));
   box.addEventListener("click", (e) => {
     const el = e.target.closest && e.target.closest("[data-apt]");
     if (el) {                                          // the ATC letters open the controllers' details

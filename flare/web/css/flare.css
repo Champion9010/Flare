@@ -668,6 +668,7 @@ body.view-map { overflow: hidden; }
 .apt-l { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .apt-l b { font: 800 11.5px/1 system-ui; color: var(--text); letter-spacing: .02em;
   text-shadow: -1px -1px 0 var(--panel), 1px -1px 0 var(--panel), -1px 1px 0 var(--panel), 1px 1px 0 var(--panel), 0 0 4px var(--panel); }
+.apt-l b { pointer-events: auto; cursor: default; }   /* hover the ICAO for lines to the aircraft flying in */
 .apt .atc-icon { pointer-events: auto; cursor: pointer; }
 .apt-n { display: flex; flex-direction: column; gap: 0; pointer-events: auto; }
 .apt-n span { font: 800 10.5px/12px system-ui; cursor: default; white-space: nowrap;

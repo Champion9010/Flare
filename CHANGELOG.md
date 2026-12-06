@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.7] - 2026-12-06
+
+### Added
+- **See who's flying in to an airport.** Hover an airport's name on the map (or its traffic counts) and a dashed line runs from it to every aircraft heading there, so you can see at a glance where its arrivals are. The lines stay while its list of arrivals is open and follow the aircraft as the traffic updates.
+
 ## [1.6.8] - 2026-12-04
 
 ### Added
