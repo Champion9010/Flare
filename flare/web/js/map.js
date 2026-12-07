@@ -53,10 +53,23 @@ function altColor(a) {
   }
   return "rgb(168,85,247)";
 }
-function planeIcon(hdg, color = "#fff", size = 26) {
+// an aircraft marker: the silhouette for its type (when known), sized by type, rotated to its heading
+function planeIcon(hdg, color = "#fff", size = 26, type = "") {
+  if (type && typeof acSvg === "function") {
+    const px = Math.round(size * Math.max(0.75, Math.min(1.3, acIconFor(type).size)));
+    return L.divIcon({ className: "ac-icon", iconSize: [px, px], iconAnchor: [px / 2, px / 2], html: acSvg(type, hdg, color, px) });
+  }
   return L.divIcon({ className: "ac-icon", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
     html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="transform:rotate(${hdg || 0}deg)"><path fill="${color}" stroke="rgba(0,0,0,.55)" stroke-width=".8"
       d="M12 1.5c.8 0 1.3.9 1.3 2v5.6l8.2 4.6v2l-8.2-2.4v4.9l2.3 1.7V21L12 20l-3.6 1v-1.6l2.3-1.7v-4.9l-8.2 2.4v-2l8.2-4.6V3.5c0-1.1.5-2 1.3-2z"/></svg>` });
+}
+// your own aircraft's type: the plan's, else a guess from the simulator's aircraft title
+function myAcType(s) {
+  const f = (appInfo && appInfo.flight) || {};
+  if (f.aircraft) return f.aircraft;
+  const title = (s && s.aircraft) || "";
+  if (MAP.myTitle !== title) { MAP.myTitle = title; MAP.myType = acTypeFromTitle(title); }
+  return MAP.myType;
 }
 // landing markers on the live map: where you touched down, how it went, click for the report
 function landingTip(l) {
@@ -108,25 +121,111 @@ function syncPlan() {
   if (show && !MAP.map.hasLayer(MAP.plan)) MAP.plan.addTo(MAP.map);
   else if (!show && MAP.map.hasLayer(MAP.plan)) MAP.map.removeLayer(MAP.plan);
 }
-function drawPlan(points, procs) {
+// ---- the plan's route. Simple: straight lines and dots, as it always was. Detailed: curved turns (fly-by and
+// fly-over), SIDs from the runway and STARs onto final, waypoint/VOR/NDB icons, frequencies, planned altitudes and
+// the ILS feather. Custom: pick from those.
+const ROUTE_PARTS = ["curves", "icons", "freq", "alt", "ils"];
+function routeOpts() {
+  const st = (appInfo && appInfo.settings) || {}, style = st.route_style || "detailed";
+  if (style === "simple") return { style };
+  if (style === "custom") { const on = String(st.route_custom ?? "curves,icons").split(","); return Object.fromEntries([["style", style], ...ROUTE_PARTS.map((k) => [k, on.includes(k)])]); }
+  return { style, curves: true, icons: true, freq: true, alt: true, ils: true };
+}
+function routeStyleSync() {
+  if (!$("ml-rstyle")) return;
+  const o = routeOpts();
+  $("ml-rstyle").value = o.style; $("ml-rcustom").style.display = o.style === "custom" ? "" : "none";
+  document.querySelectorAll("[data-rs]").forEach((c) => c.checked = !!o[c.dataset.rs]);
+}
+function wireRouteStyle() {
+  const save = async (changes) => { renderApp(await post("/api/settings", changes)); routeStyleSync(); redrawPlan(); };
+  $("ml-rstyle").onchange = () => save({ route_style: $("ml-rstyle").value });
+  document.querySelectorAll("[data-rs]").forEach((c) => c.onchange = () =>
+    save({ route_custom: [...document.querySelectorAll("[data-rs]")].filter((x) => x.checked).map((x) => x.dataset.rs).join(",") }));
+  routeStyleSync();
+}
+function redrawPlan() { if (MAP.planArgs) drawPlan(...MAP.planArgs); }
+// runway ends from Flare's runway database, fetched once per airport; the plan is redrawn when they arrive
+function planRunway(icao, ident) {
+  if (!icao || !ident) return null;
+  MAP.rwys = MAP.rwys || {};
+  const have = MAP.rwys[icao];
+  if (have === undefined) {
+    MAP.rwys[icao] = null;
+    fetch(`/api/airport/${encodeURIComponent(icao)}/runways`).then((r) => r.json())
+      .then((d) => { MAP.rwys[icao] = d.runways || []; if ((d.runways || []).length) redrawPlan(); })
+      .catch(() => { delete MAP.rwys[icao]; });
+    return null;
+  }
+  return (have || []).find((e) => e.ident === String(ident).toUpperCase()) || null;
+}
+const FIX_SVG = {        // nose-up 16×16 symbols: VOR hexagon, NDB dotted ring, waypoint triangle, airport ring, lat/lon cross
+  vor: `<path d="M5 1.5h6l3.5 6.5L11 14.5H5L1.5 8z" fill="none" stroke="#38bdf8" stroke-width="1.6"/><circle cx="8" cy="8" r="1.4" fill="#38bdf8"/>`,
+  ndb: `<circle cx="8" cy="8" r="6" fill="none" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="1.3 1.6"/><circle cx="8" cy="8" r="2" fill="#c084fc"/>`,
+  wpt: `<path d="M8 2.2l5.6 10H2.4z" fill="none" stroke="#cbd5e1" stroke-width="1.6"/>`,
+  apt: `<circle cx="8" cy="8" r="5" fill="none" stroke="#ff8a1f" stroke-width="2"/>`,
+  ll: `<path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="#cbd5e1" stroke-width="1.6"/>`,
+};
+function fixIcon(kind) {
+  return L.divIcon({ className: "fix-ic", iconSize: [14, 14], iconAnchor: [7, 7], html: `<svg width="14" height="14" viewBox="0 0 16 16">${FIX_SVG[kind] || FIX_SVG.wpt}</svg>` });
+}
+const altLabel = (ft) => ft >= 18000 ? "FL" + String(Math.round(ft / 100)).padStart(3, "0") : Math.round(ft / 100) * 100 + "";
+// where a procedure's join point sits in the full route (by name and position), to draw the en-route part between them
+function routeIndex(points, p) {
+  if (!p) return -1;
+  return points.findIndex((q) => q[0] === p[0] && Math.abs(q[1] - p[1]) < 1e-4 && Math.abs(q[2] - p[2]) < 1e-4);
+}
+function drawPlan(points, procs, flight) {
+  MAP.planArgs = [points, procs, flight];
   if (MAP.plan) { MAP.map.removeLayer(MAP.plan); MAP.plan = null; }
   if (!points || points.length < 2 || !$("ml-plan").checked) return;
+  const o = routeOpts(), f = flight || {};
   MAP.plan = L.layerGroup();
+  const shown = $("ml-procs").checked ? (procs || []).filter((pr) => (pr.points || []).length >= 2) : [];
   // SIDs and STARs: solid coloured legs under the waypoints, named where they start (SID) or begin (STAR)
-  if ($("ml-procs").checked) (procs || []).forEach((pr) => {
-    const ll = (pr.points || []).filter((p) => p && p[1] !== null && p[2] !== null).map((p) => [p[1], p[2]]);
+  shown.forEach((pr) => {
+    let ll;
+    if (o.curves) {
+      const rwy = pr.kind === "sid" ? planRunway(f.origin, f.origin_rwy) : planRunway(f.destination, f.destination_rwy);
+      const { fixes, course } = procedureFixes(pr, rwy, pr.kind === "sid" ? f.origin : f.destination);
+      ll = smoothPath(fixes, { radius: 1.6, course });
+    } else ll = pr.points.filter((p) => p && p[1] !== null && p[2] !== null).map((p) => [p[1], p[2]]);
     if (ll.length < 2) return;
     const col = PROC_COLORS[pr.kind] || "#2dd4bf", name = `${pr.name || ""} ${pr.kind === "sid" ? "SID" : "STAR"}`.trim();
     L.polyline(ll, { color: "#000", weight: 6, opacity: .35, interactive: false }).addTo(MAP.plan);
     L.polyline(ll, { color: col, weight: 3.5, opacity: .95 }).bindTooltip(esc(name), { sticky: true }).addTo(MAP.plan);
-    const i = pr.kind === "sid" ? 0 : ll.length - 2, at = [(ll[i][0] + ll[i + 1][0]) / 2, (ll[i][1] + ll[i + 1][1]) / 2];   // mid first/last leg
+    const k = Math.floor(ll.length * (pr.kind === "sid" ? 0.25 : 0.7)), at = ll[Math.min(ll.length - 1, k)];
     L.tooltip({ permanent: true, direction: "right", className: "proc-label", offset: [8, 0] })
       .setLatLng(at).setContent(`<span style="color:${col}">●</span> ${esc(name)}`).addTo(MAP.plan);
   });
-  L.polyline(points.map((p) => [p[1], p[2]]), { color: isDark() ? "#9b9ba3" : "#6b6b74", weight: 1.5, dashArray: "6 6", opacity: .8 }).addTo(MAP.plan);
+  // the en-route part: between the SID's last fix and the STAR's first (all of it when there are none)
+  let from = 0, to = points.length - 1;
+  if (o.curves) {
+    const sid = shown.find((p) => p.kind === "sid"), star = shown.find((p) => p.kind === "star");
+    const a = sid ? routeIndex(points, sid.points[sid.points.length - 1]) : -1, b = star ? routeIndex(points, star.points[0]) : -1;
+    if (a >= 0) from = a;
+    if (b >= 0 && b >= from) to = b;
+  }
+  // nothing between a SID and a STAR that meet at the same fix
+  const enroute = (to > from ? points.slice(from, to + 1) : []).filter((p) => p[1] !== null && p[2] !== null);
+  const line = o.curves ? smoothPath(enroute.map((p) => ({ lat: p[1], lon: p[2], flyover: !!(p[3] && p[3].fo) })), { radius: 4 })
+    : enroute.map((p) => [p[1], p[2]]);
+  if (line.length > 1) L.polyline(line, { color: isDark() ? "#9b9ba3" : "#6b6b74", weight: 1.5, dashArray: "6 6", opacity: .8 }).addTo(MAP.plan);
+  // the ILS feather on the arrival runway
+  const arr = o.ils ? planRunway(f.destination, f.destination_rwy) : null;
+  if (arr) L.polygon(ilsFeather(arr, 10, 2.5), { color: "#facc15", weight: 1.2, fillColor: "#facc15", fillOpacity: .18, interactive: false }).addTo(MAP.plan);
+  // the fixes: dots and names, or icons with frequencies and planned altitudes
   points.forEach((p, i) => {
-    const m = L.circleMarker([p[1], p[2]], { radius: i === 0 || i === points.length - 1 ? 4 : 2, color: "#9b9ba3", weight: 1, fillOpacity: .9 }).addTo(MAP.plan);
-    if (p[0]) m.bindTooltip(esc(p[0]), { permanent: true, direction: "right", className: "wpt-label", offset: [4, 0] });
+    if (p[1] === null || p[2] === null) return;
+    const meta = p[3] || {}, end = i === 0 || i === points.length - 1;
+    const kind = end ? "apt" : meta.t || "wpt";
+    const m = o.icons ? L.marker([p[1], p[2]], { icon: fixIcon(kind), interactive: !!p[0], keyboard: false })
+      : L.circleMarker([p[1], p[2]], { radius: end ? 4 : 2, color: "#9b9ba3", weight: 1, fillOpacity: .9 });
+    m.addTo(MAP.plan);
+    if (!p[0]) return;
+    const freq = o.freq && meta.f ? `<span class="wf">${esc(meta.f)}</span>` : "";
+    const alt = o.alt && meta.a && !end ? `<span class="wa">${altLabel(meta.a)}</span>` : "";
+    m.bindTooltip(`${esc(p[0])}${freq}${alt}`, { permanent: true, direction: "right", className: "wpt-label", offset: [o.icons ? 7 : 4, 0] });
   });
   syncPlan();
 }
@@ -169,8 +268,8 @@ async function openMap() {
     $("map-panel-head").onclick = () => { $("map-panel").classList.toggle("collapsed");
       $("map-collapse").textContent = $("map-panel").classList.contains("collapsed") ? "▾" : "▴"; };
     $("map-style").onchange = async () => { renderApp(await post("/api/settings", { map_style: $("map-style").value })); mapTiles(); };
-    for (const id of ["ml-plan", "ml-procs"]) $(id).onchange = () => { saveMapOptions();
-      MAP.flight ? showFlightOnMap(MAP.flight) : drawPlan(MAP.livePlan, MAP.liveProcs); };
+    for (const id of ["ml-plan", "ml-procs"]) $(id).onchange = () => { saveMapOptions(); redrawPlan(); };
+    wireRouteStyle();
     document.querySelectorAll("[data-net]").forEach((cb) => cb.onchange = () => { saveLayers(); pollNetworks(true); });
     $("mp-live").onclick = () => { MAP.flight = null; stopPlayback(); liveMode(); };
     restoreLayers();
@@ -204,9 +303,10 @@ function restoreLayers() {
     if (v === "1" || v === "0") $(id).checked = v === "1";
   }
   MAP.layersRestored = true;
+  routeStyleSync();
   MAP.traffic.trails = $("ml-trails").checked; MAP.traffic._redraw();
   radarLayer(); drawMyRoutes(); drawGround(); pollNetworks(true);
-  MAP.flight ? showFlightOnMap(MAP.flight) : drawPlan(MAP.livePlan, MAP.liveProcs);
+  redrawPlan();
 }
 // ---- live
 function liveMode() {
@@ -235,8 +335,9 @@ async function pollLive(first) {
   const lastReal = [...MAP.trailPts].reverse().find(Boolean);
   if (lastReal) MAP.lastT = lastReal[0];
   drawTrail(MAP.trail, MAP.trailPts);
-  if (JSON.stringify([d.plan || null, d.procedures || null]) !== JSON.stringify([MAP.livePlan || null, MAP.liveProcs || null]) || first) {
-    MAP.livePlan = d.plan; MAP.liveProcs = d.procedures; drawPlan(d.plan, d.procedures); }
+  const fl = (appInfo || {}).flight || {}, rw = [fl.origin, fl.origin_rwy, fl.destination, fl.destination_rwy].join("|");
+  if (JSON.stringify([d.plan || null, d.procedures || null, rw]) !== JSON.stringify([MAP.livePlan || null, MAP.liveProcs || null, MAP.liveRw]) || first) {
+    MAP.livePlan = d.plan; MAP.liveProcs = d.procedures; MAP.liveRw = rw; drawPlan(d.plan, d.procedures, fl); }
   MAP.paused = !!d.paused;
   drawLandings(d.landings || []);
   const s = d.sample;
@@ -253,13 +354,13 @@ async function pollLive(first) {
   if (s) {
     const ll = [s.lat, s.lon];
     if (!MAP.me) {
-      MAP.me = L.marker(ll, { icon: planeIcon(s.heading_deg, "#ff8a1f", 30), zIndexOffset: 1000 }).addTo(MAP.map);
+      MAP.me = L.marker(ll, { icon: planeIcon(s.heading_deg, "#ff8a1f", 30, myAcType(s)), zIndexOffset: 1000 }).addTo(MAP.map);
       MAP.me.on("mouseover", () => { MAP.planHover = true; syncPlan(); });
       MAP.me.on("mouseout", () => { MAP.planHover = false; syncPlan(); });
       MAP.me.on("click", (e) => { L.DomEvent.stopPropagation(e); MAP.planPinned = !MAP.planPinned; syncPlan(); });
       syncPlan();
     }
-    MAP.me.setLatLng(ll); MAP.me.setIcon(planeIcon(s.heading_deg, "#ff8a1f", 30));
+    MAP.me.setLatLng(ll); MAP.me.setIcon(planeIcon(s.heading_deg, "#ff8a1f", 30, myAcType(s)));
     MAP.me.bindTooltip(`${esc(s.aircraft || "You")} · ${Math.round(s.alt_ft).toLocaleString()} ft · ${Math.round(s.gs_kt)} kt`);
     if ($("ml-follow").checked) MAP.map.setView(ll, first ? Math.max(MAP.map.getZoom(), 8) : MAP.map.getZoom(), { animate: !first });
   }
@@ -275,7 +376,8 @@ async function showFlightOnMap(f) {
   $("map-sub").textContent = `${esc((f.flight && f.flight.flight) || f.aircraft || "")} · ${hm(f.times.block_min)} · ${fmt(f.distance.flown_nm)} nm`;
   const tr = (f.track || []).filter((p) => p && p[1] !== undefined);
   drawTrail(MAP.fl, tr.map((p) => p[3] === null ? null : p));
-  drawPlan(f.flight && f.flight.route_points, f.flight && f.flight.procedures);
+  drawPlan(f.flight && f.flight.route_points, f.flight && f.flight.procedures,
+    { ...(f.flight || {}), origin_rwy: (f.flight || {}).origin_rwy || f.origin_rwy, destination_rwy: f.destination_rwy || (f.flight || {}).destination_rwy });
   if (tr.length) MAP.map.fitBounds(L.latLngBounds(tr.map((p) => [p[1], p[2]])).pad(0.15));
   // departure & landing markers with their stats
   const pin = (ll, label, html) => L.marker(ll, { icon: L.divIcon({ className: "", iconSize: [14, 14],
@@ -333,8 +435,9 @@ function drawPlayback() {
   const lerp = (k) => a[k] === null || b[k] === null ? (a[k] ?? b[k]) : a[k] + (b[k] - a[k]) * f;
   const ll = [lerp(1), lerp(2)];
   const hdg = (Math.atan2((b[2] - a[2]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360;
-  if (!P.marker) P.marker = L.marker(ll, { icon: planeIcon(hdg, "#ff8a1f", 28), zIndexOffset: 1000 }).addTo(MAP.fl);   // cleared with the flight
-  P.marker.setLatLng(ll); P.marker.setIcon(planeIcon(hdg, "#ff8a1f", 28));
+  const ptype = MAP.flight ? (MAP.flight.flight || {}).aircraft || acTypeFromTitle(MAP.flight.aircraft) : "";
+  if (!P.marker) P.marker = L.marker(ll, { icon: planeIcon(hdg, "#ff8a1f", 28, ptype), zIndexOffset: 1000 }).addTo(MAP.fl);   // cleared with the flight
+  P.marker.setLatLng(ll); P.marker.setIcon(planeIcon(hdg, "#ff8a1f", 28, ptype));
   const el = P.t - P.t0, dist = P.dist[i - 1] + (P.dist[i] - P.dist[i - 1]) * f, fuel = lerp(5);
   $("mp-read").innerHTML = [[t("Elapsed"), hm(el / 60)], [t("Altitude"), `${Math.round(lerp(3)).toLocaleString()} ft`], ["GS", `${Math.round(lerp(4))} kt`],
     [t("Distance"), `${Math.round(dist)} nm`], fuel ? [t("Fuel"), fmtW(fuel)] : null].filter(Boolean)
@@ -765,7 +868,7 @@ async function renderHangar() {
     recent: (a, b) => (b.last_flown || "").localeCompare(a.last_flown || ""), loc: (a, b) => (a.location || "~").localeCompare(b.location || "~") }[HG.sort];
   list.sort(by);
   $("hg-list").innerHTML = list.map((a) => `<button class="hg-card" data-id="${a.id}" style="${hgImage(a)}">
-      ${a.photo ? "" : `<span class="sil">✈</span>`}<span class="shade"></span>${photoCredit(a)}
+      ${a.photo ? "" : `<span class="sil">${a.type ? acSvg(a.type, -12, "currentColor", 76) : "✈"}</span>`}<span class="shade"></span>${photoCredit(a)}
       ${isFlying(a) ? `<span class="hg-flag">${t("Flying now")}</span>` : ""}
       <span class="txt"><span><span class="reg">${esc(a.registration)}</span>
         <span class="meta" style="display:block">${esc([a.type || "—", fmtHours(a.minutes), `${a.flights} ${a.flights === 1 ? t("flight") : t("flights")}`].join(" • "))}</span></span>
@@ -775,6 +878,34 @@ async function renderHangar() {
   $("hg-list").querySelectorAll(".hg-card").forEach((c) => c.onclick = () => openAircraft(+c.dataset.id));
 }
 $("hg-add").onclick = () => openAircraft(null);
+$("hg-icons").onclick = () => openIconBrowser();
+// the aircraft icons on the map: every family with the ICAO type codes that use it, and a box to look a code up
+function iconPreview(type, px = 22) {
+  const ic = acIconFor(type);
+  return `<span class="hg-type-ic">${acSvg(type || "A320", 0, getComputedStyle(document.body).getPropertyValue("--brand").trim() || "#ff8a1f", px)}
+    ${type ? (ic.known ? `${t("Map icon")}: ${t(AC_FAMILY_NAMES[ic.family])}` : t("Not a type Flare knows: shown as a jet")) : ""}</span>`;
+}
+function openIconBrowser(q = "") {
+  const fams = Object.keys(AC_SHAPES), brand = getComputedStyle(document.body).getPropertyValue("--brand").trim() || "#ff8a1f";
+  const codes = (f) => [...new Set(AC_FAMILIES[f].split(/\s+/).filter((c) => AC_FAMILY[c] === f))].sort();
+  $("hg-sheet").innerHTML = `<div class="hg-body"><div class="flex"><h2 class="grow" style="margin:0">✈ ${t("Aircraft icons on the map")}</h2>
+      <button class="hbtn" id="ic-close">✕</button></div>
+    <p class="sub" style="margin:6px 0 10px">${t("Flare picks each aircraft's icon from its ICAO type code (from your plan, the network's flight plan, or your simulator's aircraft name), and draws bigger aircraft bigger. Codes Flare doesn't know are shown as a jet.")}</p>
+    <div class="ic-search"><input class="wiz-input" id="ic-q" maxlength="12" placeholder="${t("ICAO code, e.g. B738")}" value="${esc(q)}"><span class="ic-hit" id="ic-hit"></span></div>
+    <div class="ic-grid">${fams.map((f) => `<div class="ic-fam" data-fam="${f}"><div class="ic-pic">${acSvg(codes(f)[0] || "", 0, brand, Math.round(44 * Math.min(1.15, AC_SIZES[f] + 0.15)))}</div>
+      <div style="min-width:0"><b>${t(AC_FAMILY_NAMES[f])}</b><div class="ic-codes">${codes(f).join(" ")}</div></div></div>`).join("")}</div></div>`;
+  $("hangar-modal").classList.add("show");
+  $("ic-close").onclick = () => $("hangar-modal").classList.remove("show");
+  const look = () => {
+    const v = $("ic-q").value.trim(), fam = v ? acFamily(v) : null;
+    $("hg-sheet").querySelectorAll(".ic-fam").forEach((el) => el.classList.toggle("hit", el.dataset.fam === fam));
+    $("ic-hit").innerHTML = !v ? "" : fam ? `${acSvg(v, 0, brand, 22)} <b>${esc(acDesignator(v))}</b> → ${t(AC_FAMILY_NAMES[fam])}`
+      : `${t("Not a type Flare knows: shown as a jet")}`;
+    const hit = fam && $("hg-sheet").querySelector(`.ic-fam[data-fam="${fam}"]`);
+    if (hit) hit.scrollIntoView({ block: "nearest" });
+  };
+  $("ic-q").oninput = look; look(); $("ic-q").focus();
+}
 $("hg-q").oninput = () => { HG.q = $("hg-q").value; renderHangar(); };
 $("hg-sort").onchange = () => { HG.sort = $("hg-sort").value; lsSet("flare.hgsort", HG.sort); renderHangar(); };
 $("hangar-modal").onclick = (e) => { if (e.target.id === "hangar-modal") $("hangar-modal").classList.remove("show"); };
@@ -792,7 +923,7 @@ async function openAircraft(id, onSaved) {
         <div><b>${esc(a.location || "—")}</b><small>${isFlying(a) ? t("Flying from") : t("Parked at")}</small></div></div>` : ""}
       <div class="hg-form">
         <label>${t("Registration")}<input class="wiz-input" id="hg-reg" maxlength="10" value="${v("registration")}" placeholder="G-EZAB"></label>
-        <label>${t("Type (ICAO)")}<input class="wiz-input" id="hg-type" maxlength="4" value="${v("type")}" placeholder="A320"></label>
+        <label>${t("Type (ICAO)")}<input class="wiz-input" id="hg-type" maxlength="4" value="${v("type")}" placeholder="A320"><span id="hg-type-ic">${a.type ? iconPreview(a.type) : ""}</span></label>
         <label>${t("Airline / livery")}<input class="wiz-input" id="hg-airline" maxlength="40" value="${v("airline")}" placeholder="easyJet"></label>
         <label>${t("Nickname")}<input class="wiz-input" id="hg-name" maxlength="40" value="${v("name")}" placeholder="${t("Optional")}"></label>
         <label>${t("Home base")}<input class="wiz-input" id="hg-home" maxlength="4" value="${v("home_base")}" placeholder="EGJJ"></label>
@@ -818,6 +949,7 @@ async function openAircraft(id, onSaved) {
   $("hangar-modal").classList.add("show");
   const close = () => $("hangar-modal").classList.remove("show");
   $("hg-close").onclick = close;
+  $("hg-type").oninput = () => { const v = $("hg-type").value.trim(); $("hg-type-ic").innerHTML = v ? iconPreview(v) : ""; };
   $("hg-save").onclick = async () => {
     const body = { registration: $("hg-reg").value, type: $("hg-type").value, airline: $("hg-airline").value, name: $("hg-name").value,
       home_base: $("hg-home").value, location: $("hg-loc").value, image: $("hg-img").value, notes: $("hg-notes").value };

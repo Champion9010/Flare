@@ -151,14 +151,43 @@ def _prefile(ofp: dict) -> dict:
     return out
 
 
+FIX_TYPES = {"vor": "vor", "vordme": "vor", "vortac": "vor", "dme": "vor", "tacan": "vor", "ndb": "ndb", "ndbdme": "ndb",
+             "wpt": "wpt", "int": "wpt", "apt": "apt", "ltlg": "ll", "latlon": "ll"}
+
+
+def _fix_meta(f: dict) -> dict:
+    """What the map can show about a navlog fix: its type (vor, ndb, wpt, apt, ll), a navaid's frequency and the
+    planned altitude there. Empty when SimBrief sent none of them."""
+    out: dict = {}
+    kind = FIX_TYPES.get(str(f.get("type") or "").strip().lower())
+    if kind:
+        out["t"] = kind
+    freq = str(f.get("frequency") or "").strip()
+    if kind in ("vor", "ndb") and freq and _num(freq):
+        v = float(freq)
+        out["f"] = f"{v:.2f}" if kind == "vor" else f"{v:g}"
+    alt = _num(f.get("altitude_feet"))
+    if alt is not None and alt > 0:
+        out["a"] = int(round(alt))
+    if str(f.get("is_fly_over") or f.get("fly_over") or "0") == "1":
+        out["fo"] = 1
+    return out
+
+
+def _pt(ident, la, lo, f: Optional[dict] = None) -> list:
+    meta = _fix_meta(f) if f else {}
+    return [ident or "", la, lo, meta] if meta else [ident or "", la, lo]
+
+
 def _route_points(ofp: dict) -> list:
-    """[[ident, lat, lon], ...] from the OFP navlog, plus origin/destination airports."""
+    """[[ident, lat, lon(, meta)], ...] from the OFP navlog, plus origin/destination airports. meta (only when
+    SimBrief gave any) is {t: fix type, f: navaid frequency, a: planned altitude ft, fo: fly-over}."""
     pts: list = []
 
-    def add(ident, lat, lon):
+    def add(ident, lat, lon, f=None):
         la, lo = _num(lat), _num(lon)
-        if la is not None and lo is not None and (not pts or pts[-1][1:] != [la, lo]):
-            pts.append([ident or "", la, lo])
+        if la is not None and lo is not None and (not pts or pts[-1][1:3] != [la, lo]):
+            pts.append(_pt(ident, la, lo, f))
     def dct(v):                # SimBrief sends [] (not {}) for empty sections
         return v if isinstance(v, dict) else {}
     o, d = dct(ofp.get("origin")), dct(ofp.get("destination"))
@@ -171,7 +200,7 @@ def _route_points(ofp: dict) -> list:
         fixes = []
     for f in fixes[:400]:
         if isinstance(f, dict):
-            add(f.get("ident"), f.get("pos_lat"), f.get("pos_long"))
+            add(f.get("ident"), f.get("pos_lat"), f.get("pos_long"), f)
     add(d.get("icao_code"), d.get("pos_lat"), d.get("pos_long"))
     return pts
 
@@ -201,7 +230,7 @@ def _procedures(ofp: dict) -> list:
         return [a.get("icao_code") or "", la, lo] if la is not None and lo is not None else None
 
     def pt(f):
-        return [str(f.get("ident") or ""), _num(f.get("pos_lat")), _num(f.get("pos_long"))]
+        return _pt(str(f.get("ident") or ""), _num(f.get("pos_lat")), _num(f.get("pos_long")), f)
 
     def name(run):
         names = [str(f.get("via_airway") or "").strip() for f in run]

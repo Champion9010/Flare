@@ -534,8 +534,8 @@ function myIdentity() {
   return { cid: String(st.vatsim_cid || ""), callsigns };
 }
 
-// All traffic is drawn on one canvas: thousands of aircraft stay smooth while panning and zooming.
-const PLANE_PATH = new Path2D("M12 1.5c.8 0 1.3.9 1.3 2v5.6l8.2 4.6v2l-8.2-2.4v4.9l2.3 1.7V21L12 20l-3.6 1v-1.6l2.3-1.7v-4.9l-8.2 2.4v-2l8.2-4.6V3.5c0-1.1.5-2 1.3-2z");
+// All traffic is drawn on one canvas: thousands of aircraft stay smooth while panning and zooming. Each aircraft
+// is drawn with the silhouette for its type (actypes.js).
 let TrafficLayer = null;          // built once Leaflet has loaded
 function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.extend({
   initialize() { this.items = []; this._pts = []; this.trails = false; },
@@ -597,8 +597,10 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
       const pt = map.latLngToContainerPoint([p.lat, p.lon]);
       if (pt.x < -16 || pt.y < -16 || pt.x > size.x + 16 || pt.y > size.y + 16) continue;
       ctx.save();
-      ctx.translate(pt.x, pt.y); ctx.rotate((p.hdg || 0) * Math.PI / 180); ctx.scale(sc, sc); ctx.translate(-12, -12);
-      ctx.fillStyle = p.color; ctx.fill(PLANE_PATH); ctx.stroke(PLANE_PATH);
+      if (p._typeKey !== p.type) { p._typeKey = p.type; p._ic = acIconFor(p.type); }      // its silhouette and size, by type
+      const k = sc * Math.max(0.6, Math.min(1.35, p._ic.size));
+      ctx.translate(pt.x, pt.y); ctx.rotate((p.hdg || 0) * Math.PI / 180); ctx.scale(k, k);
+      acDraw(ctx, p._ic.family, p.color);
       ctx.restore();
       this._pts.push([pt.x, pt.y, p]);
     }

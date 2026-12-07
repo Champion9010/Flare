@@ -61,6 +61,7 @@
   <section class="card" id="hangar-view">
     <div class="hg-head"><div><div class="hello" style="margin:0">Your hangar</div>
       <div class="muted" id="hg-count">Your aircraft, where you left them and their hours.</div></div>
+      <button class="btn" id="hg-icons" title="Which icon each aircraft type gets on the map">✈ Map icons</button>
       <button class="btn primary" id="hg-add">＋ Add aircraft</button></div>
     <div class="hg-tools"><input id="hg-q" class="wiz-input" placeholder="Search registration, type, airline or airport">
       <select id="hg-sort" class="wiz-input"><option value="reg">Registration</option><option value="hours">Most hours</option>
@@ -151,6 +152,14 @@
           <label class="mrow"><input type="checkbox" id="ml-follow" checked> Follow my aircraft</label>
           <label class="mrow"><input type="checkbox" id="ml-plan" checked> Flight plan route</label>
           <label class="mrow"><input type="checkbox" id="ml-procs" checked> SIDs &amp; STARs <i class="ndot" style="background:#2dd4bf;margin-left:auto"></i><i class="ndot" style="background:#e879f9"></i></label>
+          <div class="mrow rstyle"><span class="grow">Route style</span><select id="ml-rstyle" class="wiz-input">
+            <option value="simple">Simple</option><option value="detailed">Detailed</option><option value="custom">Custom</option></select></div>
+          <div class="rs-custom" id="ml-rcustom" style="display:none">
+            <label class="mrow"><input type="checkbox" data-rs="curves"> Curved turns</label>
+            <label class="mrow"><input type="checkbox" data-rs="icons"> Waypoint, VOR &amp; NDB icons</label>
+            <label class="mrow"><input type="checkbox" data-rs="freq"> VOR &amp; NDB frequencies</label>
+            <label class="mrow"><input type="checkbox" data-rs="alt"> Planned altitudes</label>
+            <label class="mrow"><input type="checkbox" data-rs="ils"> ILS feather</label></div>
           <label class="mrow"><input type="checkbox" id="ml-ground" checked> Airport layout (zoom in)</label>
           <label class="mrow"><input type="checkbox" id="ml-trails"> All traffic trails</label>
           <label class="mrow"><input type="checkbox" id="ml-radar"> Weather radar</label>
@@ -479,6 +488,8 @@
 <script src="/js/logbook.js"></script>
 <script src="/js/settings.js"></script>
 <script src="/js/pages.js"></script>
+<script src="/js/routegeo.js"></script>
+<script src="/js/actypes.js"></script>
 <script src="/js/map.js"></script>
 <script src="/js/networks.js"></script>
 <script src="/js/premium.js"></script>
