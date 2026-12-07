@@ -105,6 +105,9 @@ class Presence:
             return None
         plan = self.flight() or {}
         callsign = (self.settings.get("callsign") or plan.get("callsign") or plan.get("flight") or "").strip()
+        if not callsign:                          # flying online without a callsign set in Flare: the network one
+            sess = getattr(getattr(self.engine, "online", None), "session", None)
+            callsign = str((sess or {}).get("callsign") or "") if isinstance(sess, dict) else ""
         return {
             "key": self.key(), "lat": round(s.lat, 5), "lon": round(s.lon, 5), "alt": round(s.alt_ft),
             "hdg": round(s.heading_deg) % 360, "gs": round(s.gs_kt), "on_ground": bool(s.on_ground),

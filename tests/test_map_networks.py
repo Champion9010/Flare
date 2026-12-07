@@ -378,6 +378,30 @@ console.log(JSON.stringify([tw.get(vat[0][1]), tw.get(flare[0]), tw.has(vat[1][1
 
 
 @pytest.mark.skipif(not __import__("shutil").which("node"), reason="node not installed")
+def test_flare_pilot_without_a_callsign_is_linked_by_position(tmp_path):
+    """No callsign set in Flare (shown as FLARE): the one network aircraft right beside it, same height and speed."""
+    import re
+    import subprocess
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "flare/web/js/networks.js").read_text(encoding="utf-8")
+    fn = re.search(r"const TWIN_DEG.*?\n}\n", src, re.S).group(0)
+    script = fn + """
+const dave = {callsign: "FLARE", fid: 12345678, lat: -38.5, lon: 175.2, alt: 12701, gs: 332};
+const anz = {callsign: "ANZ1DC", cid: 1500001, lat: -38.52, lon: 175.23, alt: 12776, gs: 340};
+const below = {callsign: "QFA1", cid: 2, lat: -38.5, lon: 175.2, alt: 5000, gs: 250};         // same spot, other height
+const parked = [{callsign: "FLARE", fid: 3, lat: 51.47, lon: -0.45, alt: 80, gs: 0, on_ground: true},
+                {callsign: "BAW2", cid: 4, lat: 51.47, lon: -0.45, alt: 80, gs: 0, on_ground: true}];
+const tw = linkTwins([dave, parked[0]], [["vatsim", anz], ["vatsim", below], ["vatsim", parked[1]]]);
+const two = linkTwins([dave], [["vatsim", anz], ["ivao", {...anz, cid: 5}]]);              // two candidates: no guess
+console.log(JSON.stringify([tw.get(dave) && tw.get(dave).id, tw.get(anz) && tw.get(anz).id, tw.has(below),
+  tw.has(parked[0]), two.has(dave)]));"""
+    f = tmp_path / "twins2.js"
+    f.write_text(script, encoding="utf-8")
+    out = subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == ["1500001", "12345678", False, False, False]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="node not installed")
 def test_your_own_vatsim_aircraft_is_not_drawn_twice(tmp_path):
     """Flare draws you already: your VATSIM copy is found by your CID, or your callsign close to you."""
     import re
