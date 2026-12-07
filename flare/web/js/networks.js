@@ -278,7 +278,7 @@ function drawRunway(ref, g, width, z, c) {
     L.marker(pt(end, 48 + hM / 2, 0), { interactive: false, keyboard: false, icon: L.divIcon({ className: "rwy-id", iconSize: [0, 0],
       html: `<div style="font-size:${font.toFixed(1)}px;transform:translate(-50%,-50%) rotate(${rot.toFixed(1)}deg)">${m[1]}${m[2] ? "<br>" + m[2] : ""}</div>` }) }).addTo(MAP.ground);
   }
-  // the runway's name ("13/31") along it, like Volanta: every few hundred pixels, turned to lie along the runway and kept upright
+  // the runway's name ("13/31") along it: every few hundred pixels, turned to lie along the runway and kept upright
   const name = String(ref || "").trim();
   if (name) {
     let rot = brg - 90;
@@ -476,7 +476,7 @@ const NET_COLORS = { flare: "#ff7a00", vatsim: null, ivao: "#38bdf8" };
 const FRIEND_COLOR = "#22c55e";
 const NET_NAMES = { flare: "Flare", vatsim: "VATSIM", ivao: "IVAO" };
 const SIM_NAMES = { msfs: "MSFS", xplane: "X-Plane" };
-const ATC_LETTER = { DEL: "D", GND: "G", TWR: "T", ATIS: "A" };     // airport badges (A is ATIS, as on VATSIM Radar); approach and centre have none
+const ATC_LETTER = { DEL: "D", GND: "G", TWR: "T", ATIS: "A" };     // airport badges (A is ATIS); approach and centre have none
 const ATC_COLORS = { DEL: "#2563eb", GND: "#16a34a", TWR: "#dc2626", APP: "#d97706", ATIS: "#eab308" };
 function netColor(net) { return NET_COLORS[net] || (isDark() ? "#e4e4e7" : "#3f3f46"); }
 function paintNetDots() { document.querySelectorAll("[data-dot]").forEach((d) => d.style.background = netColor(d.dataset.dot)); }
@@ -832,7 +832,7 @@ async function pollNetworks() {
   $("net-status").innerHTML = status.join("<br>");
   if (nets.length) MAP.netTimer = setTimeout(pollNetworks, 15000);
 }
-// ---- airports, as on VATSIM Radar: the ICAO, its ATC letters, and its traffic counted by kind (hover a count for the list)
+// ---- airports: the ICAO, its ATC letters, and its traffic counted by kind (hover a count for the list)
 const APTS = { atc: {}, traffic: {}, pilots: [] };
 const APT_KINDS = [                                    // [kind, title, symbol, colour]
   ["dep", "Departures", "▲", "#22c55e"], ["local", "Locals", "▬", "#a855f7"], ["prefile", "Prefiles", "▬", null],

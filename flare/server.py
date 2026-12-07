@@ -685,6 +685,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
             if path.startswith("/api/hangar/") and path.rsplit("/", 1)[1].isdigit():
                 a = engine.hangar.detail(int(path.rsplit("/", 1)[1]))
                 return self._json(a) if a else self._json({"error": "not found"}, 404)
+            if path == "/api/trash":
+                return self._json({"items": logbook.list_trash()})
+            if path == "/api/tags":
+                return self._json({"tags": logbook.all_tags()})
             if path == "/api/flights":
                 return self._json(logbook.list_flights())
             if path == "/api/logbook":
@@ -878,6 +882,49 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     threading.Thread(target=engine.friends.reshare, args=(fid,), daemon=True).start()
                 log.info("Flight #%s times edited: %s min block", fid, rep["times"]["block_min"])
                 return self._json({"ok": True, "flight": logbook.get_flight(fid), "aircraft": ac})
+            m = re.fullmatch(r"/api/flights/(\d+)/tags", path)
+            if m:
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                tags = logbook.set_tags(int(m[1]), (data or {}).get("tags") if isinstance(data, dict) else None)
+                if tags is None:
+                    return self._json({"error": "not found"}, 404)
+                return self._json({"ok": True, "tags": tags})
+            m = re.fullmatch(r"/api/hangar/(\d+)/move", path)
+            if m:
+                try:
+                    data = json.loads(body or b"{}")
+                    to = int(data.get("to"))
+                    ids = data.get("flight_ids")
+                    ids = None if ids is None else [int(i) for i in ids]
+                except (ValueError, TypeError, AttributeError):
+                    return self._json({"error": "bad request"}, 400)
+                r = engine.hangar.move_flights(int(m[1]), to, ids)
+                if r.get("error"):
+                    return self._json(r, 400)
+                log.info("Moved %d flights from aircraft #%s to #%s", r["moved"], m[1], to)
+                return self._json(r)
+            if path in ("/api/trash/restore", "/api/trash/purge"):
+                try:
+                    data = json.loads(body or b"{}")
+                    kind = str(data.get("kind") or "")
+                    rid = None if kind == "all" else int(data.get("id"))
+                except (ValueError, TypeError, AttributeError):
+                    return self._json({"error": "bad request"}, 400)
+                if path.endswith("/purge"):
+                    if kind != "all" and kind not in ("flight", "landing", "departure"):
+                        return self._json({"error": "bad request"}, 400)
+                    return self._json({"ok": True, "purged": logbook.purge_trash(kind, rid)})
+                if rid is None:
+                    return self._json({"error": "bad request"}, 400)
+                rep = logbook.restore(kind, rid)
+                if rep is None:
+                    return self._json({"error": "not found"}, 404)
+                if kind == "flight" and engine.friends is not None:      # friends see it again
+                    threading.Thread(target=engine.friends.reshare, args=(rid,), daemon=True).start()
+                return self._json({"ok": True, "kind": kind, "id": rid})
             if path == "/api/hangar":
                 try:
                     data = json.loads(body or b"{}")

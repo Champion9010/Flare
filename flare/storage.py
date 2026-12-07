@@ -5,8 +5,10 @@ import csv
 import io
 import json
 import logging
+import re
 import sqlite3
 import threading
+import time
 from pathlib import Path
 from typing import List, Optional
 
@@ -43,6 +45,25 @@ CSV_FIELDS = [
 HEAVY_KEYS = ("profile", "track")                   # chart data and flown track: most of a report's size
 HEAVY_PATHS = ", ".join(f"'$.{k}'" for k in HEAVY_KEYS)
 SUMMARY_TABLES = {"landing": "landings", "departure": "departures", "flight": "flights"}
+TRASH_DAYS = 30                                     # deleted entries can be restored for this long
+MAX_TAGS, MAX_TAG_LEN = 10, 24
+_TAG_BAD = re.compile(r"[^\w \-/.&+#']", re.UNICODE)
+
+
+def clean_tags(tags) -> List[str]:
+    """Tags as typed: letters, digits, spaces and - / . & + # ' kept; trimmed, de-duplicated (case-insensitive)."""
+    if isinstance(tags, str):
+        tags = tags.split(",")
+    out: List[str] = []
+    seen = set()
+    for t in tags if isinstance(tags, (list, tuple)) else []:
+        t = " ".join(_TAG_BAD.sub("", str(t or "")).split())[:MAX_TAG_LEN].strip()
+        if t and t.lower() not in seen:
+            seen.add(t.lower())
+            out.append(t)
+        if len(out) >= MAX_TAGS:
+            break
+    return out
 
 
 class Logbook:
@@ -70,8 +91,13 @@ class Logbook:
         # reading a small value out of a full report means reading and parsing all of it (up to ~100 KB).
         self._db.execute("""CREATE TABLE IF NOT EXISTS summaries (
             kind TEXT NOT NULL, id INTEGER NOT NULL, summary TEXT NOT NULL, PRIMARY KEY (kind, id)) WITHOUT ROWID""")
+        # Deleted flights, landings and departures wait here (the whole row) for TRASH_DAYS before going for good.
+        self._db.execute("""CREATE TABLE IF NOT EXISTS trash (
+            kind TEXT NOT NULL, id INTEGER NOT NULL, deleted_at REAL NOT NULL, row TEXT NOT NULL,
+            PRIMARY KEY (kind, id)) WITHOUT ROWID""")
         self._db.commit()
         self.sync_summaries()
+        self.purge_trash()
 
     def sync_summaries(self) -> int:
         """Add missing summaries (a logbook from before they existed, or a restored backup) and drop stale ones."""
@@ -132,11 +158,113 @@ class Logbook:
         return [dict(r) for r in rows]
 
     def delete(self, lid: int) -> bool:
+        return self._to_trash("landing", lid)
+
+    # ------------------------------------------------------------------ trash
+    def _to_trash(self, kind: str, rid: int, now: Optional[float] = None) -> bool:
+        """Move an entry to the trash (restorable for TRASH_DAYS)."""
+        table = SUMMARY_TABLES[kind]
         with self._lock:
-            cur = self._db.execute("DELETE FROM landings WHERE id=?", (lid,))
-            self._drop_summary("landing", lid)
+            row = self._db.execute(f"SELECT * FROM {table} WHERE id=?", (rid,)).fetchone()
+            if row is None:
+                return False
+            self._db.execute("INSERT OR REPLACE INTO trash (kind, id, deleted_at, row) VALUES (?,?,?,?)",
+                             (kind, rid, time.time() if now is None else now, json.dumps(dict(row))))
+            self._db.execute(f"DELETE FROM {table} WHERE id=?", (rid,))
+            self._drop_summary(kind, rid)
             self._db.commit()
-            return cur.rowcount > 0
+            return True
+
+    def list_trash(self, now: Optional[float] = None) -> List[dict]:
+        """What's in the trash, newest deletion first, with how many days each has left."""
+        now = time.time() if now is None else now
+        with self._lock:
+            rows = self._db.execute("SELECT kind, id, deleted_at, row FROM trash ORDER BY deleted_at DESC").fetchall()
+        out = []
+        for r in rows:
+            try:
+                d = json.loads(r["row"])
+            except ValueError:
+                continue
+            out.append({"kind": r["kind"], "id": r["id"], "deleted_at": r["deleted_at"],
+                        "days_left": max(0, int(TRASH_DAYS - (now - r["deleted_at"]) // 86400)),
+                        "created_at": d.get("created_at"), "aircraft": d.get("aircraft"),
+                        "origin": d.get("origin") if r["kind"] == "flight" else
+                        (d.get("airport") if r["kind"] == "departure" else None),
+                        "destination": d.get("destination") if r["kind"] == "flight" else
+                        (d.get("airport") if r["kind"] == "landing" else None),
+                        "flight_no": d.get("flight_no"), "runway": d.get("runway"),
+                        "score": d.get("score"), "grade": d.get("grade")})
+        return out
+
+    def restore(self, kind: str, rid: int) -> Optional[dict]:
+        """Put a deleted entry back, under its old number. Returns its report, or None."""
+        table = SUMMARY_TABLES.get(kind)
+        if table is None:
+            return None
+        with self._lock:
+            r = self._db.execute("SELECT row FROM trash WHERE kind=? AND id=?", (kind, rid)).fetchone()
+            if r is None:
+                return None
+            row = json.loads(r["row"])
+            have = {c[1] for c in self._db.execute(f"PRAGMA table_info({table})").fetchall()}
+            row = {k: v for k, v in row.items() if k in have}
+            self._db.execute(f"INSERT OR REPLACE INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                             tuple(row.values()))
+            self._db.execute("DELETE FROM trash WHERE kind=? AND id=?", (kind, rid))
+            rep = json.loads(row.get("report") or "{}")
+            self._put_summary(kind, rid, rep)
+            self._db.commit()
+        rep["id"] = rid
+        return rep
+
+    def purge_trash(self, kind: Optional[str] = None, rid: Optional[int] = None, now: Optional[float] = None) -> int:
+        """Delete for good: one entry (kind and rid), everything (kind "all"), or what's older than TRASH_DAYS."""
+        with self._lock:
+            if kind == "all":
+                cur = self._db.execute("DELETE FROM trash")
+            elif kind is not None and rid is not None:
+                cur = self._db.execute("DELETE FROM trash WHERE kind=? AND id=?", (kind, rid))
+            else:
+                cutoff = (time.time() if now is None else now) - TRASH_DAYS * 86400
+                cur = self._db.execute("DELETE FROM trash WHERE deleted_at < ?", (cutoff,))
+            self._db.commit()
+            return max(cur.rowcount, 0)
+
+    def trashed(self, kind: str, rid: int) -> Optional[dict]:
+        """A deleted entry's report (to unshare it from friends, say)."""
+        with self._lock:
+            r = self._db.execute("SELECT row FROM trash WHERE kind=? AND id=?", (kind, rid)).fetchone()
+        try:
+            return json.loads(json.loads(r["row"]).get("report") or "{}") if r else None
+        except ValueError:
+            return None
+
+    # ------------------------------------------------------------------- tags
+    def set_tags(self, fid: int, tags) -> Optional[List[str]]:
+        """Set a flight's tags. Returns them as saved, or None if there's no such flight."""
+        tags = clean_tags(tags)
+        with self._lock:
+            row = self._db.execute("SELECT report FROM flights WHERE id=?", (fid,)).fetchone()
+            if row is None:
+                return None
+            rep = json.loads(row["report"])
+            if tags:
+                rep["tags"] = tags
+            else:
+                rep.pop("tags", None)
+            self._db.execute("UPDATE flights SET report=? WHERE id=?", (json.dumps(rep), fid))
+            self._put_summary("flight", fid, rep)
+            self._db.commit()
+        return tags
+
+    def all_tags(self) -> List[dict]:
+        """Every tag in use with how many flights carry it, most used first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT j.value AS tag, COUNT(*) AS n FROM summaries s, json_each(s.summary, '$.tags') j"
+                " WHERE s.kind = 'flight' GROUP BY LOWER(j.value) ORDER BY n DESC, tag COLLATE NOCASE").fetchall()
+        return [dict(r) for r in rows]
 
     # ------------------------------------------------------------- departures
     def query_one(self, sql: str, args=()) -> Optional[sqlite3.Row]:
@@ -200,9 +328,15 @@ class Logbook:
             flights = [dict(r) for r in self._db.execute(
                 "SELECT 'flight' AS kind, f.id, created_at, origin, destination, flight_no, aircraft, block_min, air_min,"
                 " distance_nm, fuel_lb, score, grade, json_extract(s.summary, '$.departure_id') AS departure_id,"
-                " json_extract(s.summary, '$.landing_id') AS landing_id, json_extract(s.summary, '$.air_start') AS air_start"
+                " json_extract(s.summary, '$.landing_id') AS landing_id, json_extract(s.summary, '$.air_start') AS air_start,"
+                " json_extract(s.summary, '$.tags') AS tags, json_extract(s.summary, '$.flight.registration') AS registration"
                 " FROM flights f LEFT JOIN summaries s ON s.kind = 'flight' AND s.id = f.id"
                 " ORDER BY f.id DESC LIMIT ?", (limit,)).fetchall()]
+            for f in flights:
+                try:
+                    f["tags"] = json.loads(f["tags"]) if f["tags"] else []
+                except ValueError:
+                    f["tags"] = []
             used = self._db.execute(
                 "SELECT json_extract(summary, '$.landing_id'), json_extract(summary, '$.departure_id')"
                 " FROM summaries WHERE kind = 'flight'").fetchall()
@@ -247,11 +381,7 @@ class Logbook:
         return out
 
     def delete_flight(self, fid: int) -> bool:
-        with self._lock:
-            cur = self._db.execute("DELETE FROM flights WHERE id=?", (fid,))
-            self._drop_summary("flight", fid)
-            self._db.commit()
-            return cur.rowcount > 0
+        return self._to_trash("flight", fid)
 
     def flight_stats(self) -> dict:
         with self._lock:
@@ -354,11 +484,7 @@ class Logbook:
         return [dict(r) for r in rows]
 
     def delete_departure(self, did: int) -> bool:
-        with self._lock:
-            cur = self._db.execute("DELETE FROM departures WHERE id=?", (did,))
-            self._drop_summary("departure", did)
-            self._db.commit()
-            return cur.rowcount > 0
+        return self._to_trash("departure", did)
 
     def departure_stats(self) -> dict:
         with self._lock:

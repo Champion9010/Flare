@@ -18,7 +18,7 @@ from flare.updater import Updater
 
 READS = ["/api/ping", "/api/panel", "/api/startup", "/api/status", "/api/landings", "/api/achievements", "/api/app",
          "/api/changelog", "/api/departures", "/api/departures/stats", "/api/flights", "/api/flights/stats",
-         "/api/flights/routes", "/api/logbook", "/api/bests", "/api/trends", "/api/hangar", "/api/landings/1", "/api/friends"]
+         "/api/flights/routes", "/api/logbook", "/api/bests", "/api/trends", "/api/hangar", "/api/landings/1", "/api/friends", "/api/trash", "/api/tags"]
 PAGES = ["/", "/panel", "/overlay", "/splash", "/stream", "/i18n.js"]
 
 
@@ -171,3 +171,50 @@ def test_window_buttons(api):
     assert call("/api/window/move", "POST", {}, flare=False)[0] == 403
     assert done == ["max", "min", ("resize", "se"), ("move", "")]
     assert json.loads(call("/api/app")[2])["window_frame"] == "custom"
+
+
+def _api_flight(lb, reg="G-EZAA"):
+    return lb.add_flight({"created_at": "2026-11-01T10:00:00", "origin": "EGJJ", "destination": "EGLL", "aircraft": "A320",
+                          "times": {"block_min": 60, "air_min": 50}, "distance": {"flown_nm": 200}, "fuel": {"block_lb": 3000},
+                          "score": {"total": 80, "grade": "B"}, "flight": {"registration": reg}})
+
+
+def test_flight_tags_endpoint(api):
+    call, _, lb = api
+    fid = _api_flight(lb)
+    code, _, body = call(f"/api/flights/{fid}/tags", "POST", {"tags": ["cargo", "Cargo", "night/ops"]})
+    assert code == 200 and json.loads(body)["tags"] == ["cargo", "night/ops"]
+    assert call(f"/api/flights/{fid}/tags", "POST", {"tags": ["x"]}, flare=False)[0] == 403
+    assert call("/api/flights/999/tags", "POST", {"tags": ["x"]})[0] == 404
+    assert json.loads(call("/api/tags")[2])["tags"][0]["tag"] == "cargo"
+
+
+def test_trash_endpoints(api):
+    call, _, lb = api
+    fid = _api_flight(lb)
+    assert call(f"/api/flights/{fid}", "DELETE")[0] == 200
+    items = json.loads(call("/api/trash")[2])["items"]
+    assert [(i["kind"], i["id"]) for i in items] == [("flight", fid)]
+    code, _, body = call("/api/trash/restore", "POST", {"kind": "flight", "id": fid})
+    assert code == 200 and json.loads(body)["ok"] and lb.get_flight(fid)
+    assert call("/api/trash/restore", "POST", {"kind": "flight", "id": fid})[0] == 404
+    assert call("/api/trash/restore", "POST", {"kind": "flight"})[0] == 400
+    assert call("/api/trash/purge", "POST", {"kind": "bogus", "id": 1})[0] == 400
+    call(f"/api/flights/{fid}", "DELETE")
+    assert json.loads(call("/api/trash/purge", "POST", {"kind": "all"})[2])["purged"] == 1
+    assert json.loads(call("/api/trash")[2])["items"] == []
+
+
+def test_move_flights_endpoint(api):
+    call, _, lb = api
+    src = json.loads(call("/api/hangar", "POST", {"registration": "G-EZAA", "type": "A320"})[2])["aircraft"]
+    dst = json.loads(call("/api/hangar", "POST", {"registration": "G-EZBB", "type": "A20N"})[2])["aircraft"]
+    fid = _api_flight(lb)
+    rep = lb.get_flight(fid)
+    from flare.hangar import Hangar
+    Hangar(lb).credit(rep)
+    code, _, body = call(f"/api/hangar/{src['id']}/move", "POST", {"to": dst["id"]})
+    assert code == 200 and json.loads(body)["moved"] == 1
+    assert lb.get_flight(fid)["flight"]["registration"] == "G-EZBB"
+    assert call(f"/api/hangar/{src['id']}/move", "POST", {"to": dst["id"]})[0] == 400          # nothing left to move
+    assert call(f"/api/hangar/{src['id']}/move", "POST", {"to": "x"})[0] == 400

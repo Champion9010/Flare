@@ -33,7 +33,7 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
   - your plan's SIDs and STARs (from SimBrief), drawn in their own colours and named.
 
   The flight card's ⋯ menu has the flight's actions: report a diversion, edit the route, copy the plan, cancel it, pause tracking, autosave and real-time sync.
-- **Hangar:** the 🛩 Hangar page keeps your aircraft by registration, with where each one is parked, its flight hours, flights and distance. Pick one when you plan a flight on the map. Every logged flight moves its aircraft to the arrival airport and adds the block time; a registration Flare hasn't seen is added automatically.
+- **Hangar:** the 🛩 Hangar page keeps your aircraft by registration, with where each one is parked, its flight hours, flights and distance. Pick one when you plan a flight on the map. Every logged flight moves its aircraft to the arrival airport and adds the block time; a registration Flare hasn't seen is added automatically. Flights logged against the wrong aircraft can be moved to the right one from the aircraft's page, with their hours.
 
   Maps come from **Mapbox** (Dark, Light, Streets and Satellite) when a token is available, otherwise from free CARTO/OpenStreetMap tiles. Map data is © OpenStreetMap contributors, and the ATC sector data comes from the VATSpy data project.
 
@@ -92,6 +92,7 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
   - **Unlocking:** they're earned automatically, with a pop-up when you unlock one.
   - **Where to see them:** the 🏆 Badges page shows progress bars and the landing or departure that earned each badge. Reports list the badges they earned, and the Logbook page shows your latest ones.
   - **Existing logbooks:** your existing history is scored when you update, so you start with the badges you've already earned.
+- **Search, tags and trash:** search the logbook by anything, or with filters such as `route:EGLL-KJFK`, `tag:cargo`, `aircraft:A320` and `after:2026-01-01` (click **?** for the full list). Tag flights from their report. Deleted flights, landings and takeoffs go to the 🗑 Trash for 30 days, where you can restore them.
 - **Logbook:** the 📒 Logbook page (the old Home screen) shows your next SimBrief flight (or a prompt to import one), a ready check (sim connection, runway data, SimBrief, in-sim panel), your stats and recent landings. Away from the map, touching down switches to the analysis automatically.
 - **Share card:** the **Share** button on any landing makes a 1200×630 image of the landing, with the rate, grade, G, wind, touchdown distance, centerline and a runway strip. **Copy image** puts it on the clipboard to paste into Discord. **Save PNG** saves it to `Pictures\Flare`. **Copy text** gives a one-line summary.
 - **In-sim panel:** open ⚙ Settings → **In-sim panel** → **Install**, then restart MSFS. A Flare button appears in the MSFS toolbar. It shows live AGL, V/S, IAS and G, plus your last landing (rate, grade, G, wind, runway, touchdown distance and centerline). It works in VR and on a single monitor. The panel shows whatever Flare serves, so it updates along with Flare. It supports MSFS 2020 and 2024 (Microsoft Store and Steam).

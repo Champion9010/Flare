@@ -243,9 +243,14 @@
 
   <section class="card log">
     <div class="flex"><h2 style="margin:0">Logbook</h2>
-      <div class="tabs grow"><button class="tab sel" data-tab="flights">Flights</button><button class="tab" data-tab="landings">Landings</button><button class="tab" data-tab="departures">Departures</button></div>
-      <a class="btn" href="/api/flights.csv" id="export-link">Export CSV</a></div>
+      <div class="tabs grow"><button class="tab sel" data-tab="flights">Flights</button><button class="tab" data-tab="landings">Landings</button><button class="tab" data-tab="departures">Departures</button><button class="tab" data-tab="trash">Trash</button></div>
+      <button class="btn" id="log-trash-btn" style="margin-right:8px">🗑 Trash</button><a class="btn" href="/api/flights.csv" id="export-link">Export CSV</a></div>
     <div class="stats" id="stats" style="margin-top:12px"></div>
+    <div class="log-search" id="log-search"><input class="wiz-input" id="log-q" type="search" autocomplete="off" spellcheck="false"
+      placeholder="Search — e.g. route:EGLL-KJFK tag:cargo aircraft:A320">
+      <button class="hbtn" id="log-q-help" type="button" title="Search help">?</button>
+      <span class="sub" id="log-q-count"></span></div>
+    <div class="log-help" id="log-help" style="display:none"></div>
     <div class="log-map" id="log-map" style="display:none"></div>
     <div class="tbl"><table>
       <thead id="log-head"></thead>

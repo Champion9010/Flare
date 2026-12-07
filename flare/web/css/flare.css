@@ -926,3 +926,25 @@ body.friend-report section.log { display: none; }
 .ft-missing .grow { flex: 1; }
 .ft-edit { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 12px; padding: 0; margin-top: 8px; }
 .ft-edited { color: var(--muted); font-size: 12px; }
+
+/* logbook search, tags and trash */
+.log-search { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.log-search input { flex: 1; max-width: 520px; margin: 0; }
+.log-help { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); font-size: 12px; line-height: 1.7; }
+.log-help code { background: var(--panel); padding: 1px 5px; border-radius: 4px; cursor: pointer; }
+.ftag { display: inline-block; font-size: 10.5px; line-height: 1.4; padding: 0 7px; border-radius: 99px; margin: 0 2px; cursor: pointer;
+  background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); white-space: nowrap; }
+.ftag:hover { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.ftag .x { margin-left: 4px; opacity: .7; }
+.ftag .x:hover { opacity: 1; color: var(--bad); }
+.tag-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag-edit .ftag { font-size: 12px; padding: 2px 9px; }
+.tag-edit input { width: 180px; margin: 0; padding: 4px 8px; }
+.trash-act { white-space: nowrap; }
+.trash-act button { margin-left: 4px; }
+/* hold to end: the button fills while it's held */
+.hold-btn { position: relative; overflow: hidden; }
+.hold-btn::before { content: ""; position: absolute; inset: 0; transform-origin: left; transform: scaleX(0);
+  background: color-mix(in srgb, var(--bad) 35%, transparent); pointer-events: none; }
+.hold-btn.holding::before { transform: scaleX(1); transition: transform var(--hold, 1.5s) linear; }
+.hold-btn > * { position: relative; }

@@ -111,7 +111,7 @@ def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> 
         # launch screen first; the main window opens once updates are checked
         splash = webview.create_window("Flare", url + "splash", width=380, height=460, frameless=True, easy_drag=True,
                                        resizable=False, on_top=True, background_color="#0f0f10")
-    # Flare draws its own title bar on Windows (window buttons in its top bar, like Volanta), unless turned off in Settings
+    # Flare draws its own title bar on Windows (window buttons in its top bar), unless turned off in Settings
     custom = sys.platform == "win32" and app.settings.get("window_frame") != "windows"
     main = webview.create_window(title, url, width=1400, height=900, min_size=(420, 500), hidden=splash is not None,
                                  background_color="#0f0f10", text_select=True, minimized=minimized,
