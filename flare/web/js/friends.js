@@ -281,7 +281,7 @@ fetch("/api/friends/pending").then((r) => r.json()).then((d) => setFriendBadge(d
 
 // ------------------------------------------------------------------ the map: Friends flying (jump to a friend and follow them)
 function frIds(p) { return [pilotId(p), p.twin && p.twin.id].filter(Boolean).map(String); }
-function mfFind(id) { return (MAP.friendTraffic || []).find((p) => frIds(p).includes(String(id))); }
+function mfFind(id) { return [...(MAP.friendTraffic || []), ...(MAP.teamTraffic || [])].find((p) => frIds(p).includes(String(id))); }
 function frLabelOf(p) {
   const id = frIds(p).find((x) => x.length === 8);              // a Flare ID: the name they chose, if we know it
   const f = id && ((FR.list || {}).friends || []).find((x) => String(x.fid) === id);

@@ -2,7 +2,8 @@
 
 Only finished flights count (a landing, no slew/teleport). Each flight is uploaded once, with its
 block time, distance flown, landing score and touchdown rate, aircraft type and airports. Pilots can
-opt out (they're then hidden from every board) and choose the name shown.
+opt out (they're then hidden from every board) and choose the name shown. Pilots in a team upload their
+flights even when they've opted out, so their teams see them; they stay hidden from the public boards.
 """
 from __future__ import annotations
 
@@ -78,8 +79,8 @@ class Leaderboard:
                     raise OSError(d["error"])
                 self.settings.update({"lb_profile_sent": sig})
                 self._cache.clear()
-            if prof["hidden"]:
-                return 0
+            if prof["hidden"] and not self.settings.get("in_team"):
+                return 0                     # off the leaderboard and in no team: nothing to upload
             sent = 0
             while True:
                 done = int(self.settings.get("lb_synced") or 0)

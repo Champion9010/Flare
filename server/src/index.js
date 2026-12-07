@@ -21,6 +21,9 @@
 //   POST   /v1/friends {key, friends?: [flare id], share?}   -> {share, friends: [{fid, name, mutual, ...}], requests}
 //   POST   /v1/friends/share {key, flights: [{uid, ended, summary, data}]} · /v1/friends/unshare {key, uid}
 //   POST   /v1/friends/flights {key, fid, offset} · /v1/friends/flight {key, fid, uid}   (mutual friends only)
+//   POST   /v1/teams {key} -> {teams: [{id, name, tag, color, role, members, fids}]}
+//   POST   /v1/teams/create|join|leave|get|update|kick|role|delete {key, team, ...}   (see teams.js)
+//   GET    /v1/leaderboard?board=teams&period=&sort=        public team rankings
 //   GET    /p/<flare id>  ·  /v1/pilot/<flare id>   public profile + live tracking (premium, opt-in)
 //   GET    /v1/health
 // Keys never leave the service: pilots are identified by a one-way hash and an 8-digit Flare ID.
@@ -28,6 +31,7 @@ import { Board, clean } from "./presence.js";
 import * as stats from "./stats.js";
 import * as premium from "./premium.js";
 import * as friends from "./friends.js";
+import * as teams from "./teams.js";
 import { profilePage } from "./pages.js";
 export { Tracks } from "./tracks.js";
 
@@ -51,6 +55,7 @@ export class Presence {
     stats.migrate(this.sql);
     premium.migrate(this.sql);
     friends.migrate(this.sql);
+    teams.migrate(this.sql);
     // Live positions and paths are kept in storage too: Cloudflare restarts Durable Objects now and then, and
     // with them only in memory everyone vanished from the map until their next report.
     this.started = Date.now();
@@ -164,7 +169,7 @@ export class Presence {
       const ck = JSON.stringify([q.board, q.period, q.sort, q.limit, q.offset]);
       const hit = this._boardCache.get(ck);
       if (hit && Date.now() - hit.at < 60_000) return json(hit.data);
-      const data = stats.board(this.sql, q);
+      const data = q.board === "teams" ? teams.board(this.sql, q) : stats.board(this.sql, q);
       if (this._boardCache.size > 200) this._boardCache.clear();
       this._boardCache.set(ck, { at: Date.now(), data });
       return json(data);
@@ -252,11 +257,28 @@ export class Presence {
       const r = friends.flight(this.sql, fid, b.fid, b.uid);
       return json(r, r.error ? (r.error.startsWith("That flight") ? 404 : 403) : 200);
     }
+    if (path === "/v1/teams") return json(teams.mine(this.sql, fid));
+    if (path.startsWith("/v1/teams/")) {
+      const action = path.slice("/v1/teams/".length);
+      let r;
+      if (action === "create") r = teams.create(this.sql, fid, b);
+      else if (action === "join") r = teams.join(this.sql, fid, b.code);
+      else if (action === "leave") r = teams.leave(this.sql, fid, b.team);
+      else if (action === "get") r = teams.detail(this.sql, fid, b.team, { period: b.period, live: this.traffic() });
+      else if (action === "update") r = teams.update(this.sql, fid, b.team, b);
+      else if (action === "kick") r = teams.kick(this.sql, fid, b.team, b.fid);
+      else if (action === "role") r = teams.role(this.sql, fid, b.team, b.fid, b.role);
+      else if (action === "delete") r = b.confirm === "DELETE" ? teams.remove(this.sql, fid, b.team) : { error: "confirm with DELETE" };
+      else return json({ error: "not found" }, 404);
+      if (r.ok) this._boardCache.clear();
+      return json(r, r.error ? 400 : 200);
+    }
     if (path === "/v1/account/delete") {
       if (b.confirm !== "DELETE") return json({ error: "confirm with DELETE" }, 400);
       const r = premium.deleteAccount(this.sql, fid);
       if (r.error) return json(r, 409);
       friends.forget(this.sql, fid);
+      teams.forget(this.sql, fid);
       this.board.leave(id);
       for (const [pid, e] of this.board.pilots) if (e.pilot && e.pilot.fid === fid) this.board.leave(pid);
       this._boardCache.clear();

@@ -708,6 +708,7 @@ function showPilot(p) {
     <div class="atc-one">
       <div class="atc-cs" style="color:${p.color}">${esc(p.callsign)} ${p.premium ? premiumBadge(20) : ""}</div>
       <div class="atc-who">${p.name ? esc(p.name) + " • " : ""}${NET_NAMES[p.net] || p.net}${p.sim ? " • " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</div>
+      ${p.team ? `<div class="atc-team">${tmTag(p.team)} ${esc(p.team.name)} · <a href="#" data-open-team="${p.team.id}">${t("Your team")}</a></div>` : ""}
       <div class="atc-stats">
         <div><b>${Math.round(p.alt || 0).toLocaleString()}</b><small>${t("Altitude")} ft</small></div>
         <div><b>${Math.round(p.gs || 0)}</b><small>${t("Ground speed")} kt</small></div>
@@ -719,6 +720,8 @@ function showPilot(p) {
     </div>`;
   $("atc-card").style.display = "block";
   $("atc-card").querySelector(".atc-x").onclick = () => clearAtcSel();
+  const ot = $("atc-card").querySelector("[data-open-team]");
+  if (ot) ot.onclick = (e) => { e.preventDefault(); openTeam(+ot.dataset.openTeam); };
   if (id) $("friend-btn").onclick = async () => {
     if (isFriend) {                                    // unfriend whichever of their IDs is in the list
       [pilotId(p), tw && tw.id].filter(Boolean).forEach((x) => fs.delete(String(x)));
@@ -731,6 +734,7 @@ function showPilot(p) {
 async function pollNetworks() {
   clearTimeout(MAP.netTimer);
   if (!MAP.map) return;
+  if (typeof loadTeams === "function") await loadTeams().catch(() => null);   // teammates, in their team's colour
   paintNetDots();
   const wanted = {};
   document.querySelectorAll("[data-net]").forEach((c) => { (wanted[c.dataset.net] = wanted[c.dataset.net] || {})[c.dataset.what] = c.checked; });
@@ -778,8 +782,10 @@ async function pollNetworks() {
           || (net !== "flare" && isMe(net, p, meAt, my));       // or it's you, already drawn as your own aircraft
         if (fr && !dup) nF++;
         const inParty = net === "flare" && p.party && myParty() && p.party === myParty().code;
+        const team = typeof teamOf === "function" ? teamOf(net === "flare" ? p.fid : tw && tw.net === "flare" ? tw.id : null) : null;
         (dup ? hidden : traffic).push({ ...p, net, friend: fr, inParty, twin: tw ? { net: tw.net, id: tw.id } : null,
-          color: fr ? FRIEND_COLOR : inParty ? PARTY_COLOR : net === "flare" && p.premium && p.color ? p.color : netColor(net) });
+          team: team ? { id: team.id, tag: team.tag, name: team.name, color: team.color } : null,
+          color: fr ? FRIEND_COLOR : inParty ? PARTY_COLOR : team ? tmColor(team) : net === "flare" && p.premium && p.color ? p.color : netColor(net) });
       }
     }
     if (w.atc) cnt("atc", d.atc.length);
@@ -821,6 +827,7 @@ async function pollNetworks() {
   for (const net of Object.keys(APTS.traffic)) if (!nets.includes(net) || !wanted[net].pilots) delete APTS.traffic[net];
   APTS.pilots = traffic.concat(hidden);
   MAP.friendTraffic = traffic.filter((p) => p.friend);           // friends drawn on the map (friends.js: Friends flying)
+  MAP.teamTraffic = traffic.filter((p) => p.team);               // teammates (teams.js: Show on map)
   if (typeof updateMapFriends === "function") updateMapFriends();
   drawAirports();
   refreshInbound();
@@ -841,7 +848,7 @@ async function pollNetworks() {
     }
   }
   // friends on top, then Flare pilots, then the rest
-  traffic.sort((a, b) => (a.friend - b.friend) || (!!a.inParty - !!b.inParty) || ((a.net === "flare") - (b.net === "flare")));
+  traffic.sort((a, b) => (a.friend - b.friend) || (!!a.inParty - !!b.inParty) || (!!a.team - !!b.team) || ((a.net === "flare") - (b.net === "flare")));
   if (MAP.traffic) MAP.traffic.setData(traffic);
   $("net-total").textContent = nets.length ? `${t("Showing")}: ${nP.toLocaleString()} ${t("pilots")} · ${nA.toLocaleString()} ATC` +
     (nF ? ` · ${nF} ${t(nF === 1 ? "friend" : "friends")}` : "") : "";

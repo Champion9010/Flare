@@ -309,8 +309,10 @@ function avatar(name, seed, color) {
 }
 function pilotName(r) { return r.name || `${t("Flare pilot")} ${r.fid}`; }
 async function renderLeaderboard() {
+  if (LB.board === "teams" && ["score", "smooth"].includes($("lb-sort").value)) $("lb-sort").value = "time";
   const period = $("lb-period").value, sort = $("lb-sort").value, limit = Number($("lb-limit").value);
-  $("lb-sort-wrap").style.display = LB.board === "users" ? "" : "none";
+  $("lb-sort-wrap").style.display = LB.board === "users" || LB.board === "teams" ? "" : "none";
+  document.querySelectorAll('#lb-sort option[value="score"], #lb-sort option[value="smooth"]').forEach((o) => o.hidden = LB.board === "teams");
   document.querySelectorAll("#lb-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.board === LB.board));
   $("lb-list").innerHTML = `<div class="lb-empty">${t("Loading…")}</div>`;
   const q = `board=${LB.board}&period=${period}&sort=${sort}&limit=${limit}&offset=${LB.offset}`;
@@ -343,6 +345,13 @@ async function renderLeaderboard() {
         <div class="lb-name"><span class="nm"${r.color ? ` style="color:${esc(r.color)}"` : ""}>${esc(pilotName(r))}</span>${r.premium ? premiumBadge() : ""}${fr ? '<span style="color:#22c55e">★</span>' : ""}
           ${mine ? `<small>(${t("you")})</small>` : ""}</div>
         <div class="lb-val">${lbValue(sort, r)}</div></div>`;
+    }
+    if (LB.board === "teams") {
+      const mine = typeof TM !== "undefined" && TM.mine && (TM.mine.teams || []).some((x) => x.id === r.team);
+      return `<div class="lb-row${top}${mine ? " me" : ""}"><div class="lb-rank">${rank}</div><div class="tm-badge sm" style="--tc:${esc(r.color || "#ff7a00")}">${esc(r.tag)}</div>
+        <div class="lb-name"><div><span class="nm">${esc(r.name)}</span>${mine ? ` <small>(${t("your team")})</small>` : ""}
+          <small>${r.members} ${t(r.members === 1 ? "member" : "members")} · ${r.flights} ${t(r.flights === 1 ? "flight" : "flights")}</small></div></div>
+        <div class="lb-val">${sort === "flights" ? `${r.value.toLocaleString()} ${t(r.value === 1 ? "flight" : "flights")}` : lbValue(sort, r)}</div></div>`;
     }
     const sub = LB.board === "aircraft" ? `<small>${fmtMin(r.minutes)}</small>` : "";
     return `<div class="lb-row${top}"><div class="lb-rank">${rank}</div><div class="lb-name"><div><span class="nm">${esc(r.name)}</span>${sub}</div></div>
