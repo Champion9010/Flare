@@ -165,3 +165,14 @@ def test_clicked_flare_pilot_gets_the_whole_flight_from_the_service(monkeypatch)
     assert asked == ["https://live.example/v1/track?net=flare&id=0123456789abcdef"]
     assert len(tr) == 4 and tr[0] == [49.4, -2.6, 0] and tr[-1] == [49.61, -2.39, 9500]
     assert pr.trail("not-an-id") is None and len(asked) == 1           # nothing odd is sent to the service
+
+
+def test_network_callsign_used_when_none_is_set(tmp_path):
+    """Flying on VATSIM without a callsign in Flare: the live map shows the network one, not FLARE."""
+    p, eng, settings, calls = make(tmp_path)
+    p.flight = lambda: {"aircraft": "A320"}
+    eng.online = type("O", (), {"session": {"network": "vatsim", "callsign": "ANZ1DC"}})()
+    eng.last_sample, eng.last_sample_wall = sample(), time.time()
+    assert p.report()["callsign"] == "ANZ1DC"
+    settings.update({"callsign": "DAVE1"})
+    assert p.report()["callsign"] == "DAVE1"                # your own choice wins

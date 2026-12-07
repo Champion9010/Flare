@@ -21,6 +21,7 @@ All notable changes to Flare. Newest first.
 
 ### Fixed
 - **On-time arrivals measured from the real block times.** Punctuality against the schedule was worked out from when Flare logged the take-off, so the off-blocks delay was out by the taxi time and the arrival by the same amount. It now uses the actual off-blocks and on-blocks times, and is worked out again when you edit a flight's times by hand.
+- **A friend flying online no longer shows up twice.** A friend who hadn't set a callsign in Flare showed in **Friends flying** (and on the map) twice: once as "FLARE" on Flare's live map and once under their VATSIM or IVAO callsign. Flare now recognises it's the same aircraft from where it is, its height and its speed, and shows it once. Flare also now shares the callsign you're connected under on VATSIM or IVAO when you haven't set one, instead of "FLARE".
 
 ## [1.7] - 2026-12-06
 
