@@ -19,6 +19,7 @@
   <button class="rb" id="btn-badges" data-view="badges" title="Badges">🏆<span>Badges</span></button>
   <button class="rb" id="btn-lb" data-view="lb" title="Leaderboard">🏅<span>Ranks</span></button>
   <button class="rb" id="btn-friends" data-view="friends" title="Friends — your friends' flights, landings and departures">👥<span>Friends</span><b class="rb-count" id="fr-badge"></b></button>
+  <button class="rb" id="btn-teams" data-view="teams" title="Teams — fly as a group: members, who's flying, totals">🛡<span>Teams</span></button>
   <div class="rail-sp"></div>
   <button class="rb" id="btn-saves" title="Flight saves: resume after a simulator crash">💾<span>Saves</span></button>
   <button class="rb" id="btn-notes" title="Scratchpad notes for this flight">📝<span>Notes</span></button>
@@ -81,7 +82,7 @@
     <div class="lb-head"><div class="hello">Leaderboard</div>
       <div class="muted">Rankings across Flare pilots, airports and aircraft.</div></div>
     <div class="lb-tabs" id="lb-tabs">
-      <button data-board="users" class="on">Pilots</button><button data-board="airports">Airports</button><button data-board="aircraft">Aircraft</button></div>
+      <button data-board="users" class="on">Pilots</button><button data-board="airports">Airports</button><button data-board="aircraft">Aircraft</button><button data-board="teams">Teams</button></div>
     <div class="lb-filters">
       <label><span>Time period</span><select id="lb-period">
         <option value="today">Today</option><option value="week">This week</option><option value="month" selected>This month</option>
@@ -133,6 +134,28 @@
       <div id="fr-flights" class="fr-flights"></div>
       <div class="lb-pager" id="fr-pager"><button class="btn" id="fr-prev">‹ Previous</button><span id="fr-page"></span><button class="btn" id="fr-next">Next ›</button></div>
     </div>
+  </section>
+  <section class="card" id="teams-view">
+    <div id="tm-main">
+      <div class="fr-hero tm-hero">
+        <div class="fr-hero-text"><div class="fr-eyebrow">🛡 Teams</div>
+          <h1>Fly as a team</h1>
+          <p>Start a team for your virtual airline, squadron or friends, or join one with its invite code. See who's flying, your team's hours and its latest flights.</p></div>
+      </div>
+      <div class="tm-actions">
+        <div class="fr-addbox"><span class="fr-addicon">⇥</span>
+          <input type="text" id="tm-code" maxlength="9" placeholder="Join with an invite code" autocomplete="off" spellcheck="false">
+          <button class="btn primary" id="tm-join">Join</button></div>
+        <button class="btn" id="tm-new">＋ Start a team</button>
+      </div>
+      <div class="tm-form" id="tm-form" style="display:none"></div>
+      <div class="fr-msg" id="tm-msg"></div>
+      <div class="fr-msg warn" id="tm-error" style="display:none"></div>
+      <div class="fr-sechead"><h3>Your teams <span class="fr-count" id="tm-count"></span></h3></div>
+      <div id="tm-list" class="fr-grid"></div>
+      <div class="msg tm-note">Your teams see the flights you upload for the leaderboard: while you're in a team they're uploaded even if you've hidden yourself from the public leaderboard, and they stay hidden from it.</div>
+    </div>
+    <div id="tm-detail" style="display:none"></div>
   </section>
   <section class="card" id="map-view">
     <div id="map"></div>
@@ -504,6 +527,7 @@
 <script src="/js/premium.js"></script>
 <script src="/js/efb.js"></script>
 <script src="/js/friends.js"></script>
+<script src="/js/teams.js"></script>
 <script src="/js/start.js"></script>
 </body>
 </html>

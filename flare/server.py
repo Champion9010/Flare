@@ -86,6 +86,7 @@ class Engine:
         self.leaderboard: Any = None
         self.premium: Any = None             # Flare Premium (status, cloud logbook, parties), set by the app
         self.friends: Any = None             # friends' flights (friends.py), set by the app
+        self.teams: Any = None               # teams you're in (teams.py), set by the app
         self.autosaver: Any = None           # flight autosave / crash recovery, set by the app
         self.take_notes: Any = None          # returns (and clears) the pilot's notes for the flight just finished
         self.metars: Any = None              # live METAR cache for the EFB
@@ -540,6 +541,11 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if not engine.premium.updated and not engine.premium.error:
                     engine.premium.refresh()
                 return self._json(engine.premium.info())
+            if path == "/api/teams":
+                if engine.teams is None:
+                    return self._json({"teams": [], "error": "Teams aren't available here"})
+                q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                return self._json(engine.teams.mine(fresh="fresh" in q))
             if path == "/api/friends" or path.startswith("/api/friends/"):
                 if engine.friends is None:
                     return self._json({"error": "Friends aren't available here", "friends": [], "requests": []})
@@ -990,6 +996,15 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if action == "delete":
                     return self._json(sv.delete(str(b.get("sid") or "")))
                 return self._json({"error": "not found"}, 404)
+            if path.startswith("/api/teams/"):
+                if engine.teams is None:
+                    return self._json({"error": "Teams aren't available here"}, 404)
+                try:
+                    b = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                r = engine.teams.act(path[len("/api/teams/"):], b if isinstance(b, dict) else {})
+                return self._json(r, 404 if r.get("error") == "not found" else 200)
             if path == "/api/friends/ignore":
                 if engine.friends is None:
                     return self._json({"error": "not available"}, 404)

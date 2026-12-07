@@ -384,4 +384,5 @@ function connect() {
   await loadLog();
   connect();
   loadScenery();
+  loadTeams();
 })();

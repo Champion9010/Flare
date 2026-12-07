@@ -160,6 +160,9 @@ def cmd_run(a: argparse.Namespace) -> int:
     from .friends import Friends
     engine.friends = Friends(settings, logbook, key=engine.presence.key, enabled=not a.demo, publish=hub.publish)
     engine.friends.start()
+    from .teams import Teams
+    engine.teams = Teams(settings, key=engine.presence.key, enabled=not a.demo,
+                         on_joined=lambda: engine.leaderboard.kick() if engine.leaderboard is not None else None)
     updater.beta = lambda: bool(settings.get("early_access")) and engine.premium.active
     from .autosave import AutoSaver
     engine.autosaver = AutoSaver(HOME if not a.demo else HOME / "demo", settings, engine, engine.premium,
