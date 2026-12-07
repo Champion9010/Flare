@@ -40,7 +40,7 @@ test("start a team, others join with its code, and see each other", { skip }, ()
   const m = teams.mine(sql, B);
   assert.equal(m.teams.length, 1);
   assert.deepEqual({ ...m.teams[0], fids: m.teams[0].fids.sort() }, { id: t.id, name: "Flare Air", tag: "FLR", color: "#ff7a00",
-    role: "member", public: true, members: 2, fids: [A, B] });
+    role: "member", public: true, members: 2, chat_last: 0, fids: [A, B] });
   const d = teams.detail(sql, B, t.id, { period: "month", live: [{ fid: A, callsign: "FLR1", dep: "EGLL", arr: "LFPG", alt: 30000 }] }, now);
   assert.equal(d.role, "member");
   assert.equal(d.team.code, t.code);
@@ -110,4 +110,53 @@ test("the team leaderboard lists public teams by their members' flying", { skip 
   assert.deepEqual(rows.map((r) => [r.name, r.tag, r.value, r.flights, r.members]), [["Big Team", "BIG", 120, 2, 2], ["Small Team", "SML", 100, 1, 1]]);
   assert.equal(teams.board(sql, { period: "month", sort: "flights" }, now).rows[0].team, a.id);
   assert.ok(b.ok && hidden.ok);
+});
+
+test("team chat: members post, read and delete messages", { skip }, () => {
+  const sql = db();
+  stats.upsertUser(sql, A, { name: "Alpha" }); stats.upsertUser(sql, B, { name: "Bravo" }); stats.upsertUser(sql, C, { name: "Charlie" });
+  const t = teams.create(sql, A, { name: "Flare Air", tag: "FLR" });
+  teams.join(sql, B, t.code);
+  assert.match(teams.post(sql, C, t.id, "hi").error, /not in this team/);
+  assert.match(teams.messages(sql, C, t.id).error, /not in this team/);
+  assert.match(teams.post(sql, A, t.id, "   ").error, /Write a message/);
+  assert.match(teams.post(sql, A, t.id, "x".repeat(501)).error, /500/);
+  const p1 = teams.post(sql, A, t.id, "  Group flight\n\n\n\nat 8 tonight  ", 1000);
+  assert.ok(p1.ok);
+  assert.match(teams.post(sql, A, t.id, "again", 1500).error, /Slow down/);
+  const p2 = teams.post(sql, B, t.id, "I'm in", 2000);
+  let m = teams.messages(sql, B, t.id);
+  assert.deepEqual(m.messages.map((x) => x.text), ["Group flight\n\nat 8 tonight", "I'm in"]);
+  assert.equal(m.messages[0].name, "Alpha"); assert.equal(m.messages[1].mine, true);
+  assert.deepEqual(teams.messages(sql, A, t.id, p1.id).messages.map((x) => x.id), [p2.id]);
+  // unread marker in mine(): the newest message from someone else
+  assert.equal(teams.mine(sql, A).teams[0].chat_last, p2.id);
+  assert.equal(teams.mine(sql, B).teams[0].chat_last, p1.id);
+  // a member can't delete someone else's message; the owner can
+  assert.match(teams.unpost(sql, B, t.id, p1.id).error, /owner and admins/);
+  assert.ok(teams.unpost(sql, B, t.id, p2.id).ok);
+  assert.ok(teams.unpost(sql, A, t.id, p1.id).ok);
+  assert.equal(teams.messages(sql, A, t.id).messages.length, 0);
+  // only the newest KEEP_MESSAGES are kept
+  for (let i = 0; i < teams.KEEP_MESSAGES + 5; i++) teams.post(sql, A, t.id, `m${i}`, 10000 + i * 2000);
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM team_messages").one().n, teams.KEEP_MESSAGES);
+  // deleting the team takes its chat with it
+  teams.remove(sql, A, t.id);
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM team_messages").one().n, 0);
+});
+
+test("account reset forgets uploaded flights but keeps the pilot", { skip }, () => {
+  const sql = db(), now = Date.now();
+  stats.upsertUser(sql, A, { name: "Alpha" }); stats.upsertUser(sql, B, { name: "Bravo" });
+  stats.addFlights(sql, A, [fl("a1", now - 1000), fl("a2", now - 2000)]);
+  stats.addFlights(sql, B, [fl("b1", now - 1000)]);
+  friends.sync(sql, A, { friends: [B], share: true });
+  friends.share(sql, A, [{ uid: "a1", ended: now - 1000, dep: "EGLL", arr: "LFPG" }]);
+  assert.deepEqual(stats.resetFlights(sql, A), { ok: true, flights: 2 });
+  friends.forgetFlights(sql, A);
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM flights WHERE fid = ?", A).one().n, 0);
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM flights WHERE fid = ?", B).one().n, 1);
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM shared_flights WHERE fid = ?", A).one().n, 0);
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM users WHERE fid = ?", A).one().n, 1);
+  assert.ok(sql.exec("SELECT COUNT(*) AS n FROM friends WHERE fid = ?", A).one().n >= 1);
 });

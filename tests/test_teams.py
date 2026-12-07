@@ -70,3 +70,15 @@ def test_in_a_team_flights_upload_even_off_the_leaderboard(tmp_path):
     s.update({"in_team": True})
     assert board.sync() == 1
     assert calls[-1][0] == "flights" and calls[-1][1]["hidden"] is True     # still hidden from the public boards
+
+
+def test_chat_reads_do_not_refresh_your_teams(tmp_path, live_server):
+    calls = []
+
+    def post(url, body):
+        calls.append(url.rsplit("/v1", 1)[1])
+        return {"ok": True, "teams": [], "messages": []}
+    tm = Teams(Settings(tmp_path / "s.json"), key=lambda: "k", post=post)
+    for a in ("messages", "post", "unpost"):
+        assert tm.act(a, {"team": 1, "text": "hi"})["ok"]
+    assert calls == ["/teams/messages", "/teams/post", "/teams/unpost"]

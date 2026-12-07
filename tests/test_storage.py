@@ -151,3 +151,19 @@ def test_wipe_clears_summaries(tmp_path):
     lb.add(_landing())
     wipe_logbook(lb)
     assert lb.query_one("SELECT COUNT(*) AS n FROM summaries")["n"] == 0 and lb.logbook_entries() == []
+
+
+def test_route_history():
+    from flare.storage import Logbook
+    lb = Logbook(":memory:")
+    assert lb.route_history("EGLL", "LFPG") == {"count": 0, "back": 0, "last": None, "last_id": None, "best_score": None,
+                                                "best_grade": None, "avg_block_min": None}
+    for i, (o, d, sc, g, blk) in enumerate([("EGLL", "LFPG", 70, "C", 70), ("EGLL", "LFPG", 90, "A", 80),
+                                           ("LFPG", "EGLL", 60, "D", 75), ("egll", "lfpg", None, None, 60)]):
+        lb.add_flight({"created_at": f"2026-11-0{i + 1}T10:00:00", "origin": o, "destination": d,
+                       "times": {"block_min": blk, "air_min": blk - 10}, "distance": {"flown_nm": 200.0},
+                       "fuel": {"block_lb": 1}, "score": {"total": sc, "grade": g}})
+    h = lb.route_history("egll", "LFPG")
+    assert h == {"count": 3, "back": 1, "last": "2026-11-04T10:00:00", "last_id": 4, "best_score": 90, "best_grade": "A",
+                 "avg_block_min": 70.0}
+    assert lb.route_history("", "LFPG")["count"] == 0

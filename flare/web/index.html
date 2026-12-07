@@ -19,7 +19,7 @@
   <button class="rb" id="btn-badges" data-view="badges" title="Badges">🏆<span>Badges</span></button>
   <button class="rb" id="btn-lb" data-view="lb" title="Leaderboard">🏅<span>Ranks</span></button>
   <button class="rb" id="btn-friends" data-view="friends" title="Friends — your friends' flights, landings and departures">👥<span>Friends</span><b class="rb-count" id="fr-badge"></b></button>
-  <button class="rb" id="btn-teams" data-view="teams" title="Teams — fly as a group: members, who's flying, totals">🛡<span>Teams</span></button>
+  <button class="rb" id="btn-teams" data-view="teams" title="Teams — fly as a group: members, who's flying, totals">🛡<span>Teams</span><b class="rb-count" id="tm-badge"></b></button>
   <div class="rail-sp"></div>
   <button class="rb" id="btn-saves" title="Flight saves: resume after a simulator crash">💾<span>Saves</span></button>
   <button class="rb" id="btn-notes" title="Scratchpad notes for this flight">📝<span>Notes</span></button>
@@ -282,7 +282,8 @@
     <div class="log-search" id="log-search"><input class="wiz-input" id="log-q" type="search" autocomplete="off" spellcheck="false"
       placeholder="Search — e.g. route:EGLL-KJFK tag:cargo aircraft:A320">
       <button class="hbtn" id="log-q-help" type="button" title="Search help">?</button>
-      <span class="sub" id="log-q-count"></span></div>
+      <span class="sub" id="log-q-count"></span>
+      <button class="hbtn log-view" id="log-compact" type="button" title="Compact view: two lines per flight">☰</button></div>
     <div class="log-help" id="log-help" style="display:none"></div>
     <div class="log-import" id="log-import" style="display:none"></div>
     <div class="log-map" id="log-map" style="display:none"></div>
@@ -381,7 +382,20 @@
     <div class="msg">Flare doesn't need a login: this PC has its own private key, and your Flare ID is what friends add to see you.
       To move to a new PC, save a backup below and restore it there.</div>
     <div class="acct-danger">
-      <div class="row"><div class="grow"><b>Delete account</b><div class="msg" style="margin:2px 0 0">Removes your profile, leaderboard
+      <div class="row"><div class="grow"><b>Reset account</b><div class="msg" style="margin:2px 0 0">Start again with an empty logbook:
+        your flights, landings, takeoffs, hangar and badges go. Your Flare ID, friends, teams and Premium stay.</div></div>
+        <button class="btn danger" id="acct-reset-open">Reset…</button></div>
+      <div id="acct-reset" style="display:none">
+        <ul class="acct-list">
+          <li>A backup of your logbook is saved to Documents\Flare Backups first, so you can restore it from Settings.</li>
+          <li>Your flights on the leaderboard and the ones you share with friends are removed too, so your figures start from zero there. Your teams see your new flights as you fly them.</li>
+          <li>Your Flare ID, friends, teams, Premium, saved flights and settings are kept.</li>
+        </ul>
+        <div class="row" style="margin-top:8px"><input type="text" id="acct-reset-confirm" class="wiz-input" style="width:200px" placeholder="Type RESET to confirm" autocomplete="off">
+          <button class="btn danger" id="acct-reset-go" disabled>Reset my account</button><button class="btn" id="acct-reset-cancel">Cancel</button></div>
+      </div>
+      <div class="msg" id="acct-reset-msg"></div>
+      <div class="row" style="margin-top:14px"><div class="grow"><b>Delete account</b><div class="msg" style="margin:2px 0 0">Removes your profile, leaderboard
         flights, cloud logbook, saved flights and parties from Flare's service, and gives this PC a new Flare ID.</div></div>
         <button class="btn danger" id="acct-del-open">Delete account…</button></div>
       <div id="acct-del" style="display:none">

@@ -1064,3 +1064,40 @@ body.view-teams #home, body.view-teams .rview, body.view-teams #badges, body.vie
 }
 #tm-detail .fr-tiles { margin-top: 0; padding: 0; grid-template-columns: repeat(6, 1fr); }
 @media (max-width: 1100px) { #tm-detail .fr-tiles { grid-template-columns: repeat(3, 1fr); } }
+/* logbook: compact view */
+.log-view { margin-left: auto; }
+.log-view.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+table.compact thead { display: none; }
+table.compact td { padding: 0; }
+.lc { position: relative; padding: 8px 40px 8px 12px; }
+.lc-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.lc-route { font-size: 14px; white-space: nowrap; }
+.lc-route small { color: var(--muted); font-weight: 500; }
+.lc-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.lc-grade { white-space: nowrap; font-size: 13px; }
+.lc-sub { margin-top: 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-del { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+.fc-hist { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; font-size: 12px; margin: -2px 0 10px; }
+.fc-hist[data-route-hist] { cursor: pointer; }
+.fc-hist[data-route-hist]:hover > span:first-child { text-decoration: underline; }
+/* team chat */
+.tm-chat { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; }
+.tm-msgs { max-height: 360px; min-height: 120px; overflow-y: auto; padding: 10px 14px 6px; }
+.tm-chat-empty { padding: 30px 0; text-align: center; }
+.tm-day { text-align: center; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 8px 0 4px; }
+.tm-m { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 6px 28px 2px 0; }
+.tm-m.cont { padding-top: 0; }
+.tm-m .fr-av, .tm-mgap { flex: 0 0 32px; width: 32px; height: 32px; font-size: 12px; }
+.tm-mgap { height: 0; }
+.tm-mbody { min-width: 0; flex: 1; }
+.tm-mhead { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.tm-mhead .sub { font-size: 11px; }
+.tm-mtext { font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.tm-m.mine .tm-mhead b { color: var(--brand); }
+.tm-mdel { position: absolute; right: 0; top: 6px; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; font-size: 12px; }
+.tm-m:hover .tm-mdel { opacity: 1; }
+.tm-say { display: flex; gap: 8px; align-items: flex-end; padding: 10px 14px; border-top: 1px solid var(--line); }
+.tm-say textarea { flex: 1; margin: 0; resize: none; font: inherit; font-size: 13.5px; line-height: 1.4; max-height: 140px; }
+.tm-chat-msg:empty { display: none; }
+.tm-chat-msg { padding: 0 14px 10px; color: var(--bad); }
+.tm-unread { margin-left: auto; font-size: 16px; }

@@ -235,6 +235,23 @@ $("acct-del-go").onclick = async () => {
   renderApp(r); loadPremium(true);
   if (r.wiped) setTimeout(() => location.reload(), 6000);     // the logbook is empty now: start the page afresh
 };
+$("acct-reset-open").onclick = () => { $("acct-reset").style.display = ""; $("acct-reset-open").style.display = "none"; $("acct-reset-confirm").focus(); };
+$("acct-reset-cancel").onclick = () => { $("acct-reset").style.display = "none"; $("acct-reset-open").style.display = "";
+  $("acct-reset-confirm").value = ""; $("acct-reset-go").disabled = true; };
+$("acct-reset-confirm").oninput = () => { $("acct-reset-go").disabled = $("acct-reset-confirm").value.trim() !== "RESET"; };
+$("acct-reset-go").onclick = async () => {
+  const msg = $("acct-reset-msg"), btn = $("acct-reset-go");
+  msg.classList.remove("err"); msg.textContent = t("Saving a backup and resetting…"); btn.disabled = true;
+  let r;
+  try { r = await post("/api/account/reset", { confirm: "RESET" }); }
+  catch (e) { r = { error: t("Couldn't reach Flare — is it still running?") }; }
+  if (!r || r.error) { msg.classList.add("err"); msg.textContent = t((r && r.error) || "Couldn't reset the account"); btn.disabled = false; return; }
+  $("acct-reset-cancel").onclick();
+  msg.textContent = `${t("Your account was reset.")}${r.backup ? ` ${t("Logbook backup saved to")} ${r.backup}` : ""}${r.note ? ` ${t(r.note)}` : ""}`;
+  HG.list = null;
+  renderApp(r);
+  setTimeout(() => location.reload(), 6000);                  // the logbook is empty now: start the page afresh
+};
 $("copy-fid").onclick = () => { try { navigator.clipboard.writeText($("my-fid").textContent); } catch (e) {} };
 function renderVisibility(visible) {
   $("private-pill").style.display = visible ? "none" : "";

@@ -507,6 +507,29 @@ function sceneryLayerSync() {
         { direction: "top", offset: [0, -4] }).addTo(MAP.scenery);
   }
 }
+// how often you've flown this route before: "3rd time on this route · last 12 Nov · best A 92"
+function fcRouteHist(f, dest) {
+  const o = (f.origin || "").toUpperCase(), d = (dest || "").toUpperCase();
+  if (!o || !d || o === d) return "";
+  const key = o + "-" + d;
+  if (!FC.rh || FC.rh.key !== key || Date.now() - FC.rh.at > 600000) {
+    FC.rh = { key, at: Date.now(), data: FC.rh && FC.rh.key === key ? FC.rh.data : null };
+    fetch(`/api/flights/route-history?from=${encodeURIComponent(o)}&to=${encodeURIComponent(d)}`).then((r) => r.json())
+      .then((h) => { if (FC.rh && FC.rh.key === key) { FC.rh.data = h; renderFlightCard(); } }).catch(() => {});
+  }
+  const h = FC.rh.data;
+  if (!h) return "";
+  const n = h.count;
+  if (!n) return `<div class="fc-hist"><span>✨ ${t("Your first time on this route")}</span>${h.back ? `<span class="sub">· ${t("flown the other way")} ${h.back}×</span>` : ""}</div>`;
+  const nth = n + 1;
+  const ord = (LANG || "en") === "en" ? nth + (nth % 100 >= 11 && nth % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][nth % 10] || "th") : nth + ".";
+  const last = h.last ? new Date(h.last).toLocaleDateString(undefined, { day: "numeric", month: "short", year: new Date(h.last).getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }) : "";
+  return `<div class="fc-hist" data-route-hist="${esc(o)}:${esc(d)}" title="${t("Show these flights in your logbook")}">
+    <span>🔁 ${(LANG || "en") === "en" ? `${ord} ${t("time on this route")}` : `${t("Flown before")}: ${n}×`}</span>
+    ${last ? `<span class="sub">· ${t("last")} ${esc(last)}</span>` : ""}
+    ${h.best_grade ? `<span class="sub">· ${t("best")} <b style="color:${scoreColor(h.best_score)}">${esc(h.best_grade)}</b> ${h.best_score}</span>` : ""}
+    ${h.avg_block_min ? `<span class="sub">· ${t("avg")} ${fmtMin(h.avg_block_min)}</span>` : ""}</div>`;
+}
 function renderFlightCard(force) {
   if (typeof ratcShow === "function" && $("ratc")) ratcShow();
   const card = $("flight-card");
@@ -616,6 +639,7 @@ function renderFlightCard(force) {
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
       <div class="ap" style="text-align:right">${scBadge(destId)}${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
     ${f ? fcTimes(f, toGo, s) : ""}
+    ${f ? fcRouteHist(f, destId) : ""}
     ${f && f.origin ? `<div class="fc-procs">${fcProcChips(f, procs)}
       ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}
     ${peSides.length ? procEditor(f, "fc", peSides) : ""}
@@ -655,6 +679,9 @@ function renderFlightCard(force) {
       FC.schedEdit = false; renderApp(r); renderFlightCard(true);
     };
   }
+  const rh = card.querySelector("[data-route-hist]");
+  if (rh) rh.onclick = () => { const [o, d] = rh.dataset.routeHist.split(":"); showView("home"); if (logTab !== "flights") showLogTab("flights");
+    setLogQuery(`from:${o} to:${d}`); $("log-q").scrollIntoView({ block: "center" }); };
   if ($("fc-pe-edit")) $("fc-pe-edit").onclick = () => { FC.procEdit = true; renderFlightCard(true); };
   if ($("fc-pe-go")) wireProcEditor(f, "fc", peSides, () => renderFlightCard(true));
   const endNow = async () => {

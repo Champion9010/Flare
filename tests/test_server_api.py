@@ -18,7 +18,8 @@ from flare.updater import Updater
 
 READS = ["/api/ping", "/api/panel", "/api/startup", "/api/status", "/api/landings", "/api/achievements", "/api/app",
          "/api/changelog", "/api/departures", "/api/departures/stats", "/api/flights", "/api/flights/stats",
-         "/api/flights/routes", "/api/logbook", "/api/bests", "/api/trends", "/api/hangar", "/api/landings/1", "/api/friends", "/api/trash", "/api/tags", "/api/scenery", "/api/teams"]
+         "/api/flights/routes", "/api/logbook", "/api/bests", "/api/trends", "/api/hangar", "/api/landings/1", "/api/friends", "/api/trash", "/api/tags", "/api/scenery", "/api/teams",
+         "/api/flights/route-history?from=EGLL&to=LFPG"]
 PAGES = ["/", "/panel", "/overlay", "/splash", "/stream", "/i18n.js"]
 
 
@@ -230,3 +231,8 @@ def test_import_flights_endpoint(api):
     assert r["imported"] == 1 and lb.list_flights()[0]["block_min"] == 70
     assert call("/api/import/flights", "POST", {"csv": "a,b\n1,2\n"})[0] == 400
     assert call("/api/import/flights", "POST", {"csv": csv}, flare=False)[0] == 403
+
+
+def test_import_template_is_served(api):
+    code, ctype, body = api[0]("/api/import/template.csv")
+    assert code == 200 and ctype.startswith("text/csv") and (body.decode() if isinstance(body, bytes) else body).startswith("Date,From,To")

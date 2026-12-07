@@ -268,10 +268,23 @@ export class Presence {
       else if (action === "update") r = teams.update(this.sql, fid, b.team, b);
       else if (action === "kick") r = teams.kick(this.sql, fid, b.team, b.fid);
       else if (action === "role") r = teams.role(this.sql, fid, b.team, b.fid, b.role);
+      else if (action === "messages") return json(teams.messages(this.sql, fid, b.team, b.after));
+      else if (action === "post") r = teams.post(this.sql, fid, b.team, b.text);
+      else if (action === "unpost") r = teams.unpost(this.sql, fid, b.team, b.id);
       else if (action === "delete") r = b.confirm === "DELETE" ? teams.remove(this.sql, fid, b.team) : { error: "confirm with DELETE" };
       else return json({ error: "not found" }, 404);
-      if (r.ok) this._boardCache.clear();
+      if (r.ok && action !== "post" && action !== "unpost") this._boardCache.clear();
       return json(r, r.error ? 400 : 200);
+    }
+    if (path === "/v1/account/reset") {
+      // start the logbook afresh but keep the account: your leaderboard flights, cloud logbook and the flights you
+      // share with friends go; your Flare ID, friends, teams, Premium and saved flights stay
+      if (b.confirm !== "RESET") return json({ error: "confirm with RESET" }, 400);
+      const r = stats.resetFlights(this.sql, fid);
+      friends.forgetFlights(this.sql, fid);
+      this._boardCache.clear();
+      this.dirty();
+      return json(r);
     }
     if (path === "/v1/account/delete") {
       if (b.confirm !== "DELETE") return json({ error: "confirm with DELETE" }, 400);

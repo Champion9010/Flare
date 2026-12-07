@@ -158,3 +158,8 @@ export function forget(sql, fid) {
   sql.exec("DELETE FROM friends WHERE fid = ? OR friend = ?", fid, fid);
   sql.exec("DELETE FROM shared_flights WHERE fid = ?", fid);
 }
+
+/** Stop sharing all of a pilot's flights (their friendships stay). */
+export function forgetFlights(sql, fid) {
+  sql.exec("DELETE FROM shared_flights WHERE fid = ?", fid);
+}

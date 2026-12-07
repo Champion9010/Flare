@@ -158,3 +158,11 @@ export function premiumSet(sql, now = Date.now()) {
   return new Set(sql.exec("SELECT fid, premium, premium_until, paid_until FROM users WHERE premium = 1 OR paid_until > ?", now).toArray()
     .filter((u) => isPremium(u, now)).map((u) => u.fid));
 }
+
+/** Forget a pilot's uploaded flights (the leaderboard's and the cloud logbook's), keeping the pilot. */
+export function resetFlights(sql, fid) {
+  const n = sql.exec("SELECT COUNT(*) AS n FROM flights WHERE fid = ?", fid).one().n;
+  sql.exec("DELETE FROM flights WHERE fid = ?", fid);
+  try { sql.exec("DELETE FROM cloud_flights WHERE fid = ?", fid); } catch (e) { /* no cloud logbook table yet */ }
+  return { ok: true, flights: n };
+}
