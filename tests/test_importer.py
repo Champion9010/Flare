@@ -154,3 +154,11 @@ def test_punctuality_stats():
     assert p == {"n": 3, "on_time": 2, "pct": 67, "avg_delay_min": 16, "early": 1, "worst_delay_min": 40,
                  "left_late": 1, "departures": 3}
     assert sorted(e["arrival_delay_min"] for e in lb.logbook_entries() if e["arrival_delay_min"] is not None) == [-3, 10, 40]
+
+
+def test_the_template_imports_cleanly(tmp_path):
+    lb = Logbook(":memory:")
+    r = importer.run(lb, importer.TEMPLATE, {}, commit=False)
+    assert r["ready"] == 2 and not r["skipped_n"] and not r.get("unmapped")
+    assert set(r["columns"]) == set(importer.FIELDS)
+    assert r["fuel_unit"] == "kg"

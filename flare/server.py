@@ -705,6 +705,13 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 return self._json(logbook.logbook_entries())
             if path == "/api/flights/routes":
                 return self._json({"routes": logbook.flight_routes()})
+            if path == "/api/flights/route-history":
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
+                return self._json(logbook.route_history(q.get("from", ""), q.get("to", "")))
+            if path == "/api/import/template.csv":
+                from .importer import TEMPLATE
+                return self._send(200, TEMPLATE.encode(), "text/csv",
+                                  {"Content-Disposition": 'attachment; filename="flare-import-template.csv"'})
             if path == "/api/flights/stats":
                 return self._json(logbook.flight_stats())
             if path == "/api/flights.csv":
@@ -1138,6 +1145,35 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 p = folder / f"flare-backup-{time.strftime('%Y%m%d-%H%M%S')}.zip"
                 p.write_bytes(make_backup(Path(logbook.path).parent, Path(logbook.path)))
                 return self._json({"path": str(p), "folder": str(folder), "can_open": sys.platform == "win32"})
+            if path == "/api/account/reset":
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                if data.get("confirm") != "RESET":
+                    return self._json({"error": "Type RESET to confirm"}, 400)
+                from .account import reset_account
+                from .insights import make_backup
+
+                def backup() -> str:
+                    folder = backup_dir()
+                    folder.mkdir(parents=True, exist_ok=True)
+                    p = folder / f"flare-backup-before-reset-{time.strftime('%Y%m%d-%H%M%S')}.zip"
+                    p.write_bytes(make_backup(Path(logbook.path).parent, Path(logbook.path)))
+                    return str(p)
+                from .presence import server_url
+                prem = engine.premium
+                call = prem._call if prem is not None and prem.enabled and server_url() else None
+                r = reset_account(app.settings, logbook, call, backup)
+                if r.get("error"):
+                    return self._json(r, 409)
+                if engine.leaderboard is not None:
+                    engine.leaderboard._cache.clear()
+                if engine.achievements is not None:
+                    from .achievements import Tracker
+                    engine.achievements.unlocked, engine.achievements.tracker = {}, Tracker()
+                app.publish("app", app.info())
+                return self._json({**r, **app.info()})
             if path == "/api/account/delete":
                 try:
                     data = json.loads(body or b"{}")

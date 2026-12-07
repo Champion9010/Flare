@@ -1,7 +1,7 @@
 // Flare — Teams page: your teams, joining and starting one, and a team's members, who's flying, totals and flights.
 // Teammates also show on the map in their team's colour (networks.js asks teamOf()).
 // Classic script: shares globals with the other files in js/ (load after friends.js, before start.js).
-const TM = { mine: null, id: null, data: null, period: "month", form: null, at: 0 };
+const TM = { mine: null, id: null, data: null, period: "month", form: null, at: 0, chat: null };
 const TM_COLORS = ["#ff7a00", "#e11d48", "#7c3aed", "#2563eb", "#0891b2", "#16a34a", "#ca8a04", "#64748b"];
 const TM_PERIODS = [["week", "This week"], ["month", "This month"], ["year", "This year"], ["all", "All time"]];
 
@@ -10,6 +10,7 @@ async function loadTeams(fresh) {
   if (!fresh && TM.mine && Date.now() - TM.at < 60000) return TM.mine;
   try { TM.mine = await (await fetch(`/api/teams${fresh ? "?fresh=1" : ""}`)).json(); } catch (e) { TM.mine = { teams: [], error: "Flare service unreachable" }; }
   TM.at = Date.now();
+  tmBadge();
   return TM.mine;
 }
 // the first of your teams a Flare pilot is in: {id, name, tag, color} or null
@@ -20,6 +21,14 @@ function teamOf(fid) {
 function tmColor(team) { return team && team.color ? team.color : "#ff7a00"; }
 function tmTag(team, big) {
   return `<span class="tm-tag${big ? " big" : ""}" style="--tc:${esc(tmColor(team))}">${esc(team.tag || "")}</span>`;
+}
+function tmSeen(id) { return Number(lsGet(`flare.tmseen.${id}`) || 0); }
+function tmUnread(team) { return (team.chat_last || 0) > tmSeen(team.id); }
+// the count on the Teams button: teams with messages you haven't read
+function tmBadge() {
+  const n = ((TM.mine && TM.mine.teams) || []).filter((x) => tmUnread(x) && !(TM.chat && TM.chat.team === x.id && TM.id === x.id)).length;
+  $("tm-badge").textContent = n ? String(n) : "";
+  $("tm-badge").title = n ? t("New messages") : "";
 }
 function tmRole(role) { return role === "owner" ? t("Owner") : role === "admin" ? t("Admin") : t("Member"); }
 
@@ -34,7 +43,8 @@ async function renderTeams() {
   $("tm-count").textContent = list.length || "";
   $("tm-list").innerHTML = list.length ? list.map((x) => `<div class="fr-card open tm-card" data-tm="${x.id}" style="--tc:${esc(tmColor(x))}">
       <div class="fr-cardtop"><div class="tm-badge">${esc(x.tag)}</div><div class="fr-who"><b>${esc(x.name)}</b>
-        <small>${x.members} ${t(x.members === 1 ? "member" : "members")} · ${tmRole(x.role)}</small></div></div>
+        <small>${x.members} ${t(x.members === 1 ? "member" : "members")} · ${tmRole(x.role)}</small></div>
+        ${tmUnread(x) ? `<span class="tm-unread" title="${t("New messages")}">💬</span>` : ""}</div>
       <div class="fr-cta">${t("Open team")} <span>→</span></div></div>`).join("")
     : `<div class="fr-empty"><div class="fr-empty-ic">🛡</div><b>${t("You're not in a team yet")}</b>
       <span>${t("Join one with the invite code a teammate gives you, or start your own and share its code.")}</span></div>`;
@@ -105,6 +115,7 @@ async function renderTeam() {
   drawTeam();
 }
 function drawTeam() {
+  const draft = $("tm-say") ? $("tm-say").value : "";             // a redraw keeps what you were typing
   const d = TM.data, tm = d.team, tot = d.totals, admin = d.role === "owner" || d.role === "admin";
   const hrs = (m) => fmtMin(m);
   const members = d.members.map((m, i) => {
@@ -148,6 +159,10 @@ function drawTeam() {
       <div class="fr-tile"><b>${tot.score ?? "—"}</b><small>${t("Avg landing")}</small></div>
       <div class="fr-tile"><b>${tot.smooth_fpm != null ? `-${tot.smooth_fpm} fpm` : "—"}</b><small>${t("Smoothest landing")}</small></div>
     </div>
+    <div class="fr-sechead"><h3>${t("Team chat")}</h3></div>
+    <div class="tm-chat"><div class="tm-msgs" id="tm-msgs"><div class="sub tm-chat-empty">${t("Loading messages…")}</div></div>
+      <div class="tm-say"><textarea class="wiz-input" id="tm-say" rows="1" maxlength="500" placeholder="${t("Message your team…")}"></textarea>
+        <button class="btn primary" id="tm-send">${t("Send")}</button></div><div class="tm-chat-msg sub" id="tm-chat-msg"></div></div>
     <div class="fr-sechead"><h3>${t("Members")}</h3></div><div class="tm-members">${members}</div>
     <div class="fr-sechead"><h3>${t("Latest flights")}</h3></div><div class="tm-flights">${recent}</div>
     ${admin ? `<div class="fr-sechead"><h3>${t("Team settings")}</h3></div><div class="tm-form"><div class="tm-fields">${teamFields(tm)}</div>
@@ -155,6 +170,7 @@ function drawTeam() {
     <div class="tm-danger"><button class="btn" id="tm-leave">${t("Leave team")}</button>
       ${d.role === "owner" ? `<button class="btn bad" id="tm-delete">${t("Delete team")}</button>` : ""}</div>`;
   $("tm-back").onclick = () => { TM.id = null; renderTeams(); };
+  wireChat(tm.id, admin, draft);
   $("tm-copy").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(tm.code); $("tm-copy").textContent = "✓ " + t("Copied"); };
   if ($("tm-newcode")) $("tm-newcode").onclick = async () => {
     if (!confirm(t("Make a new invite code? The old one stops working."))) return;
@@ -196,4 +212,76 @@ async function tmAct(action, body) {
   await loadTeams(true);
   await renderTeam();
   return r;
+}
+
+// ------------------------------------------------------------------ team chat
+// Messages load when the team page opens and every 10 s while it's open; new ones are fetched after the last one seen.
+function wireChat(team, admin, draft) {
+  if (!TM.chat || TM.chat.team !== team) TM.chat = { team, msgs: [], last: 0, admin };
+  TM.chat.admin = admin;
+  const say = $("tm-say");
+  say.value = draft || "";
+  const grow = () => { say.style.height = "auto"; say.style.height = Math.min(say.scrollHeight, 140) + "px"; };
+  say.oninput = grow; grow();
+  say.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); } };
+  $("tm-send").onclick = sendChat;
+  $("tm-msgs").onclick = async (e) => {
+    const b = e.target.closest("[data-unpost]"); if (!b) return;
+    if (!confirm(t("Delete this message?"))) return;
+    const r = await post("/api/teams/unpost", { team, id: +b.dataset.unpost });
+    if (r.error) { $("tm-chat-msg").textContent = t(r.error); return; }
+    TM.chat.msgs = TM.chat.msgs.filter((m) => m.id !== +b.dataset.unpost); drawChat();
+  };
+  drawChat();
+  loadChat();
+  clearInterval(TM.chatTimer);
+  TM.chatTimer = setInterval(() => {
+    if (!document.body.classList.contains("view-teams") || TM.id !== team || document.hidden) {
+      if (TM.id !== team) clearInterval(TM.chatTimer);
+      return;
+    }
+    loadChat();
+  }, 10000);
+}
+async function loadChat() {
+  const c = TM.chat; if (!c) return;
+  const r = await post("/api/teams/messages", { team: c.team, after: c.last });
+  if (!TM.chat || TM.chat !== c) return;
+  if (r.error) { if (!c.msgs.length) $("tm-msgs").innerHTML = `<div class="sub tm-chat-empty">${esc(t(r.error))}</div>`; return; }
+  const fresh = (r.messages || []).filter((m) => m.id > c.last);
+  c.loaded = true;
+  if (fresh.length) { c.msgs = [...c.msgs, ...fresh].slice(-300); c.last = fresh[fresh.length - 1].id; }
+  if (fresh.length || !c.drawn) drawChat();
+  if (c.last > tmSeen(c.team)) { lsSet(`flare.tmseen.${c.team}`, String(c.last)); tmBadge(); }
+}
+function drawChat() {
+  const c = TM.chat, box = $("tm-msgs"); if (!c || !box) return;
+  if (!c.loaded) return;
+  c.drawn = true;
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  if (!c.msgs.length) { box.innerHTML = `<div class="sub tm-chat-empty">${t("No messages yet. Say hello, or plan your next group flight.")}</div>`; return; }
+  let prevDay = "", prevFid = null;
+  box.innerHTML = c.msgs.map((m) => {
+    const d = new Date(m.at), day = d.toDateString();
+    const head = day !== prevDay ? `<div class="tm-day">${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}</div>` : "";
+    const same = day === prevDay && prevFid === m.fid;
+    prevDay = day; prevFid = m.fid;
+    const del = m.mine || c.admin ? `<button class="tm-mdel" data-unpost="${m.id}" title="${t("Delete")}">✕</button>` : "";
+    return `${head}<div class="tm-m${m.mine ? " mine" : ""}${same ? " cont" : ""}">${same ? `<div class="tm-mgap"></div>` : frAvatar(m, "sm")}
+      <div class="tm-mbody">${same ? "" : `<div class="tm-mhead"><b>${esc(frName(m))}</b><span class="sub">${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>`}
+        <div class="tm-mtext">${esc(m.text).replace(/\n/g, "<br>")}</div></div>${del}</div>`;
+  }).join("");
+  if (near || !c.scrolled) { box.scrollTop = box.scrollHeight; c.scrolled = true; }
+}
+async function sendChat() {
+  const c = TM.chat, say = $("tm-say"), text = say.value.trim();
+  if (!c || !text) return;
+  $("tm-send").disabled = true;
+  const r = await post("/api/teams/post", { team: c.team, text });
+  $("tm-send").disabled = false;
+  if (r.error) { $("tm-chat-msg").textContent = t(r.error); return; }
+  $("tm-chat-msg").textContent = "";
+  say.value = ""; say.style.height = "auto"; say.focus();
+  await loadChat();
+  $("tm-msgs").scrollTop = $("tm-msgs").scrollHeight;
 }

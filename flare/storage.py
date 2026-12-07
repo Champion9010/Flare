@@ -359,6 +359,28 @@ class Logbook:
                 if r["id"] not in used_d]
         return sorted(flights + lands + deps, key=lambda e: e["created_at"] or "", reverse=True)[:limit]
 
+    def route_history(self, origin: str, destination: str) -> dict:
+        """How often you've flown origin to destination: {count, back (the other way), last, last_id, best_score,
+        best_grade, avg_block_min}."""
+        o, d = (origin or "").strip().upper(), (destination or "").strip().upper()
+        if not o or not d:
+            return {"count": 0, "back": 0}
+        with self._lock:
+            r = self._db.execute(
+                "SELECT COUNT(*) AS n, MAX(created_at) AS last, AVG(block_min) AS blk, MAX(score) AS best"
+                " FROM flights WHERE UPPER(origin) = ? AND UPPER(destination) = ?", (o, d)).fetchone()
+            back = self._db.execute("SELECT COUNT(*) FROM flights WHERE UPPER(origin) = ? AND UPPER(destination) = ?",
+                                    (d, o)).fetchone()[0]
+            last = self._db.execute(
+                "SELECT id FROM flights WHERE UPPER(origin) = ? AND UPPER(destination) = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+                (o, d)).fetchone()
+            best = self._db.execute(
+                "SELECT grade FROM flights WHERE UPPER(origin) = ? AND UPPER(destination) = ? AND score IS NOT NULL"
+                " ORDER BY score DESC LIMIT 1", (o, d)).fetchone()
+        return {"count": r["n"], "back": back, "last": r["last"], "last_id": last[0] if last else None,
+                "best_score": r["best"], "best_grade": best[0] if best else None,
+                "avg_block_min": round(r["blk"], 1) if r["blk"] is not None else None}
+
     def flight_routes(self, limit: int = 1000, max_points: int = 150) -> List[dict]:
         """The routes of the latest flights, thinned for drawing many at once: [{id, origin, destination, pts}]."""
         with self._lock:

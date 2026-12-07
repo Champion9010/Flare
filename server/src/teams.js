@@ -25,6 +25,9 @@ export function migrate(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS team_members (team INTEGER, fid INTEGER, role TEXT, joined INTEGER,
     PRIMARY KEY (team, fid))`);
   sql.exec(`CREATE INDEX IF NOT EXISTS team_members_fid ON team_members (fid)`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS team_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, team INTEGER, fid INTEGER,
+    text TEXT, at INTEGER)`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS team_messages_team ON team_messages (team, id)`);
 }
 
 function newCode(sql) {
@@ -76,10 +79,11 @@ function membership(sql, team, fid) {
 /** The teams you're in: [{id, name, tag, color, role, members, fids}]. fids lets the app mark teammates on the map. */
 export function mine(sql, fid) {
   const rows = sql.exec(`SELECT t.id, t.name, t.tag, t.color, t.public, m.role,
-      (SELECT COUNT(*) FROM team_members x WHERE x.team = t.id) AS members
+      (SELECT COUNT(*) FROM team_members x WHERE x.team = t.id) AS members,
+      (SELECT MAX(id) FROM team_messages c WHERE c.team = t.id AND c.fid != m.fid) AS chat_last
     FROM team_members m JOIN teams t ON t.id = m.team WHERE m.fid = ? ORDER BY m.joined`, fid).toArray();
   return { fid, teams: rows.map((r) => ({ id: r.id, name: r.name, tag: r.tag, color: r.color || null, role: r.role,
-    public: !!r.public, members: r.members,
+    public: !!r.public, members: r.members, chat_last: r.chat_last || 0,
     fids: sql.exec("SELECT fid FROM team_members WHERE team = ?", r.id).toArray().map((x) => x.fid) })) };
 }
 
@@ -118,6 +122,7 @@ export function join(sql, fid, code, now = Date.now()) {
 }
 
 function dropTeam(sql, team) {
+  sql.exec("DELETE FROM team_messages WHERE team = ?", team);
   sql.exec("DELETE FROM team_members WHERE team = ?", team);
   sql.exec("DELETE FROM teams WHERE id = ?", team);
 }
@@ -248,4 +253,48 @@ export function board(sql, { period = "month", sort = "time", limit = 25, offset
 /** On account deletion: leave every team (handing over the ones owned). */
 export function forget(sql, fid) {
   for (const r of sql.exec("SELECT team FROM team_members WHERE fid = ?", fid).toArray()) leave(sql, fid, r.team);
+}
+
+// ------------------------------------------------------------------ team chat
+export const MAX_MESSAGE = 500;            // characters
+export const KEEP_MESSAGES = 300;          // per team; older ones are dropped
+const MIN_GAP_MS = 1500;                   // between two messages from the same pilot
+
+/** Messages after `after` (an id), oldest first, the latest 100 at most. Members only. */
+export function messages(sql, fid, team, after = 0) {
+  team = Number(team);
+  const m = membership(sql, team, fid);
+  if (!m) return { error: "You're not in this team" };
+  const rows = sql.exec(`SELECT c.id, c.fid, c.text, c.at, u.name, u.color FROM team_messages c LEFT JOIN users u ON u.fid = c.fid
+    WHERE c.team = ? AND c.id > ? ORDER BY c.id DESC LIMIT 100`, team, Math.max(0, Number(after) || 0)).toArray().reverse();
+  return { messages: rows.map((r) => ({ id: r.id, fid: r.fid, name: r.name || "", color: r.color || null, text: r.text, at: r.at,
+    mine: r.fid === fid })), role: m.role };
+}
+
+/** Post a message to the team's chat. */
+export function post(sql, fid, team, text, now = Date.now()) {
+  team = Number(team);
+  if (!membership(sql, team, fid)) return { error: "You're not in this team" };
+  text = String(text ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  if (!text) return { error: "Write a message first" };
+  if (text.length > MAX_MESSAGE) return { error: `A message can be ${MAX_MESSAGE} characters at most` };
+  const last = sql.exec("SELECT MAX(at) AS at FROM team_messages WHERE fid = ?", fid).one().at;
+  if (last && now - last < MIN_GAP_MS) return { error: "Slow down a little" };
+  sql.exec("INSERT INTO team_messages (team, fid, text, at) VALUES (?, ?, ?, ?)", team, fid, text, now);
+  const id = sql.exec("SELECT last_insert_rowid() AS id").one().id;
+  sql.exec(`DELETE FROM team_messages WHERE team = ? AND id NOT IN
+    (SELECT id FROM team_messages WHERE team = ? ORDER BY id DESC LIMIT ?)`, team, team, KEEP_MESSAGES);
+  return { ok: true, id };
+}
+
+/** Delete a message: your own, or anyone's if you're the owner or an admin. */
+export function unpost(sql, fid, team, id) {
+  team = Number(team);
+  const m = membership(sql, team, fid);
+  if (!m) return { error: "You're not in this team" };
+  const msg = sql.exec("SELECT fid FROM team_messages WHERE id = ? AND team = ?", Number(id), team).toArray()[0];
+  if (!msg) return { error: "That message is gone" };
+  if (msg.fid !== fid && m.role === "member") return { error: "Only the owner and admins can delete other pilots' messages" };
+  sql.exec("DELETE FROM team_messages WHERE id = ?", Number(id));
+  return { ok: true };
 }

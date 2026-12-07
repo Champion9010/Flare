@@ -179,11 +179,35 @@ function trashButton() {
   $("log-trash-btn").textContent = logTab === "trash" ? `← ${t("Back to flights")}` : `🗑 ${t("Trash")}${trashItems.length ? ` (${trashItems.length})` : ""}`;
 }
 function rotColor(r) { return r === null || r === undefined ? "inherit" : r >= 1.5 && r <= 3.5 ? css("--good") : r < 1 || r > 4.5 ? css("--bad") : css("--warn"); }
+function logCompact() { return !!(appInfo && appInfo.settings && appInfo.settings.log_compact); }
+$("log-compact").onclick = async () => { renderApp(await post("/api/settings", { log_compact: !logCompact() })); renderLog(); };
+// the compact view: two lines per entry, route and grade on top, date, aircraft and figures under them
+function logCompactRow(r, grade) {
+  const fl = r.kind === "flight";
+  const when = esc((r.created_at || "").replace("T", " ").slice(0, 16));
+  const what = fl ? `${esc(r.flight_no || "")} ${delayBadge(r)}${r.imported ? `<span class="tag">${t("Imported")}</span>` : ""} ${tagChips(r.tags)}`
+    : `${esc(r.flight_no || "")} <span class="tag">${r.kind === "landing" ? t("Landing only") : t("Takeoff only")}</span>`;
+  const figs = fl ? [r.aircraft && esc(r.aircraft), r.block_min != null && `${hm(r.block_min)} ${t("block")}`,
+    r.distance_nm != null && `${fmt(r.distance_nm)} nm`, r.fuel_lb && fmtW(r.fuel_lb)]
+    : [r.aircraft && esc(r.aircraft), r.kind === "landing" && r.vs_fpm != null && `<span style="color:${vsColor(r.vs_fpm)}">${fmt(r.vs_fpm)} fpm</span>`];
+  const attr = fl ? `data-flight="${r.id}" class="lc-row${r.id === selectedFlight ? " sel" : ""}"`
+    : `${r.kind === "landing" ? `data-id="${r.id}"` : `data-dep="${r.id}"`} class="lc-row part"`;
+  const del = fl ? `data-delflight="${r.id}"` : r.kind === "landing" ? `data-del="${r.id}"` : `data-deldep="${r.id}"`;
+  return `<tr ${attr}><td colspan="12"><div class="lc">
+    <div class="lc-top"><b class="lc-route">${esc(r.origin || "—")} → ${esc(r.destination || "—")}${r.kind === "landing" && r.runway ? ` <small>${esc(r.runway)}</small>` : ""}</b>
+      <span class="lc-what">${what}</span><span class="lc-grade">${grade(r)}</span></div>
+    <div class="lc-sub sub">${[when, ...figs].filter(Boolean).join(" · ")}</div>
+    <button class="del lc-del" title="${t("Move to trash")}" ${del}>✕</button></div></td></tr>`;
+}
 function renderLog() {
   setTimeout(drawLogMap, 0);
   trashButton();
   renderStats();
   $("log-head").innerHTML = "<tr>" + LOG_COLS[logTab].map(([k, l]) => `<th ${k ? `data-k="${k}"` : ""}>${l}</th>`).join("") + "</tr>";
+  const compact = logCompact() && logTab === "flights";
+  $("log-compact").classList.toggle("on", logCompact());
+  $("log-compact").style.display = logTab === "flights" ? "" : "none";
+  $("log").closest("table").classList.toggle("compact", compact);
   if (logTab === "flights") {
     // one list: flights (their takeoff and landing are inside them), plus any landing or takeoff that never became
     // part of a flight, so nothing goes missing
@@ -193,6 +217,11 @@ function renderLog() {
     $("log-q-count").textContent = logQ.trim() ? `${shown.length} ${t("of")} ${logEntries.length}` : "";
     const fsort = [...shown].sort((a, b) => ((key(a) ?? -1e9) > (key(b) ?? -1e9) ? 1 : (key(a) ?? -1e9) < (key(b) ?? -1e9) ? -1 : 0) * sortDir);
     const grade = (r) => r.grade ? `<b style="color:${scoreColor(r.score)}">${r.grade}</b> ${r.score}` : `<span class="sub">—</span>`;
+    if (compact) {
+      $("log").innerHTML = fsort.length ? fsort.map((r) => logCompactRow(r, grade)).join("")
+        : `<tr><td colspan="12" class="empty">${logEntries.length ? t("No flights match your search.") : t("No flights yet.")}</td></tr>`;
+      return;
+    }
     $("log").innerHTML = fsort.length ? fsort.map((r) => r.kind === "flight" ? `<tr data-flight="${r.id}" class="${r.id === selectedFlight ? "sel" : ""}">
       <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight_no || "—")} ${delayBadge(r)}${r.imported ? `<span class="tag" title="${t("Imported from a CSV file")}">${t("Imported")}</span>` : ""} ${tagChips(r.tags)}</td><td>${esc(r.aircraft || "—")}</td>
       <td>${esc(r.origin || "—")}</td><td>${esc(r.destination || "—")}</td><td>${hm(r.block_min)}</td><td>${hm(r.air_min)}</td>
@@ -311,7 +340,22 @@ const IMP = { text: "", name: "", opts: { dayfirst: "auto", fuel_unit: "auto" } 
 const IMP_FIELDS = { date: "Date", origin: "From", destination: "To", aircraft: "Aircraft", registration: "Registration",
   flight_no: "Flight", block: "Block time", air: "Air time", distance: "Distance", fuel: "Fuel", landing_rate: "Landing rate",
   off_blocks: "Off blocks", on_blocks: "On blocks", notes: "Notes", tags: "Tags" };
-$("log-import-btn").onclick = () => { $("log-import-file").value = ""; $("log-import-file").click(); };
+function pickImportFile() { $("log-import-file").value = ""; $("log-import-file").click(); }
+// the button opens a short intro first: what Flare reads, a template to start from, and the file picker
+$("log-import-btn").onclick = () => {
+  const box = $("log-import");
+  if (box.style.display !== "none" && !IMP.text) { closeImport(); return; }
+  if (logTab !== "flights") showLogTab("flights");
+  box.style.display = "";
+  box.innerHTML = `<button class="hbtn imp-x" id="imp-close" title="${t("Close")}">✕</button><b>⇪ ${t("Import flights")}</b>
+    <div class="sub" style="margin:6px 0 8px">${t("Bring in flights from another logbook or a spreadsheet saved as CSV. Flare needs a date, a departure airport and an arrival airport (ICAO codes) for each flight, and reads these columns too:")}
+      ${Object.entries(IMP_FIELDS).filter(([f]) => !["date", "origin", "destination"].includes(f)).map(([, l]) => t(l)).join(", ")}.
+      ${t("You'll see what Flare found before anything is saved.")}</div>
+    <button class="btn primary" id="imp-pick">${t("Choose a CSV file…")}</button>
+    <a class="btn" href="/api/import/template.csv" download="flare-import-template.csv">⤓ ${t("Download a template")}</a>`;
+  $("imp-close").onclick = closeImport;
+  $("imp-pick").onclick = pickImportFile;
+};
 $("log-import-file").onchange = async () => {
   const file = $("log-import-file").files[0]; if (!file) return;
   if (file.size > 20e6) { alert(t("That file is too big (20 MB at most)")); return; }

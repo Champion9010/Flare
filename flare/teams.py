@@ -16,7 +16,8 @@ from .presence import _post, server_url
 
 log = logging.getLogger(__name__)
 
-ACTIONS = ("create", "join", "leave", "get", "update", "kick", "role", "delete")
+ACTIONS = ("create", "join", "leave", "get", "update", "kick", "role", "delete", "messages", "post", "unpost")
+READS = ("get", "messages", "post", "unpost")      # nothing about your teams themselves changes
 CACHE_S = 60
 
 
@@ -62,11 +63,11 @@ class Teams:
         return d
 
     def act(self, action: str, body: dict) -> dict:
-        """create / join / leave / get / update / kick / role / delete, as the service has them."""
+        """create / join / leave / get / update / kick / role / delete, and the team chat's messages / post / unpost."""
         if action not in ACTIONS:
             return {"error": "not found"}
         body = {k: v for k, v in (body or {}).items() if k != "key"}
         d = self._call("/v1/teams/" + action, body)
-        if action != "get" and d.get("ok"):
+        if action not in READS and d.get("ok"):
             self.mine(fresh=True)                   # membership or names changed: refresh the map's teammates
         return d

@@ -17,7 +17,7 @@ from .updater import Updater
 
 log = logging.getLogger(__name__)
 
-DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False,
+DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile": "auto", "tour_done": False, "log_compact": False,
                     "language": "auto", "simulator": "auto", "xplane_host": "127.0.0.1", "last_seen_version": "",
                     "theme": "auto", "map_style": "auto", "map_layers": "flare:pilots", "map_options": "", "mapbox_token": "", "route_style": "detailed", "route_custom": "curves,icons",
                     "share_position": True, "callsign": "", "presence_key": "", "friends": "", "share_friends": True, "share_notes": False, "friends_synced": 0, "in_team": False,

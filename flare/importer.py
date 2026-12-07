@@ -51,6 +51,14 @@ _UNIT_SUFFIX = ("hhmmss", "hhmm", "minutes", "minute", "mins", "min", "hours", "
                 "mi", "kgs", "kg", "lbs", "lb", "fpm", "ftmin", "utc", "z", "local", "lt")
 FIELDS = tuple(ALIASES)
 
+# A file to start from: Flare's own column names, with two example flights.
+TEMPLATE = (
+    "Date,From,To,Flight number,Aircraft,Registration,Off blocks,On blocks,Block time,Air time,Distance nm,Fuel kg,"
+    "Landing rate fpm,Notes,Tags\r\n"
+    "2026-03-14,EGLL,LFPG,BAW304,A320,G-EUUA,08:05,09:20,1:15,0:58,201,2450,-142,Smooth day,\"short-haul, europe\"\r\n"
+    "2026-03-15,LFPG,EGLL,BAW305,A320,G-EUUA,10:40,11:50,1:10,0:55,201,2380,-188,,short-haul\r\n"
+)
+
 
 def _norm(h: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (h or "").lower())
