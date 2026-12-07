@@ -61,15 +61,50 @@ function renderFlight(r) {
   </div><div class="msg" style="margin-top:6px">Flight grade = 40% departure + 60% landing.</div></div>
   ${r.stand_out || r.stand_in ? `<div class="section"><h3>Stands</h3><div>${r.stand_out ? `${t("Departed from stand")} <b>${esc(r.stand_out)}</b>` : ""}
     ${r.stand_out && r.stand_in ? " · " : ""}${r.stand_in ? `${t("arrived at stand")} <b>${esc(r.stand_in)}</b>` : ""}</div></div>` : ""}
+  ${r._friend ? ((r.tags || []).length ? `<div class="section"><h3>🏷 ${t("Tags")}</h3><div class="tag-edit">${(r.tags || []).map((x) => `<span class="ftag">${esc(x)}</span>`).join("")}</div></div>` : "")
+    : `<div class="section"><h3>🏷 ${t("Tags")}</h3><div class="tag-edit" id="ft-tags"></div></div>`}
   ${r.notes ? `<div class="section"><h3>${t("Notes")}</h3><div style="white-space:pre-wrap">${esc(r.notes)}</div></div>` : ""}
   ${r.remarks ? `<div class="section"><h3>💬 ${t("Pilot remarks")}</h3><div class="fr-remarks">${esc(r.remarks)}</div></div>` : ""}`;
   $("r-body").innerHTML = h;
   const back = { flight: r.id, label: `${t("Flight")} #${r.id ?? ""}` };       // the departure/landing report gets a way back here
   const fr = r._friend;                                                       // a friend's flight carries its own reports
   $("r-body").querySelectorAll("[data-ftedit]").forEach((el) => el.onclick = () => openFlightTimes(r));
+  if (!fr && $("ft-tags")) renderFlightTags(r);
   $("r-body").querySelectorAll("[data-fdep]").forEach((el) => el.onclick = () => fr ? showFriendPart("departure") : openDeparture(+el.dataset.fdep, back));
   $("r-body").querySelectorAll("[data-fland]").forEach((el) => el.onclick = () => fr ? showFriendPart("landing") : openLanding(+el.dataset.fland, back));
   drawCharts();
+}
+// a flight's tags: click one to find the others with it, ✕ to remove it, type a new one and press Enter (or a comma)
+async function renderFlightTags(r) {
+  const box = $("ft-tags"); if (!box) return;
+  const tags = r.tags || [];
+  box.innerHTML = tags.map((x, i) => `<span class="ftag" data-find="${esc(x)}">${esc(x)}<span class="x" data-rm="${i}" title="${t("Remove")}">✕</span></span>`).join("")
+    + `<input class="wiz-input" id="ft-tag-in" list="ft-tag-list" maxlength="24" placeholder="${tags.length >= 10 ? t("10 tags at most") : t("Add a tag…")}" ${tags.length >= 10 ? "disabled" : ""}>
+       <datalist id="ft-tag-list"></datalist><span class="sub" id="ft-tag-msg"></span>`;
+  const save = async (next) => {
+    const res = await post(`/api/flights/${r.id}/tags`, { tags: next });
+    if (!res || res.error) { $("ft-tag-msg").textContent = t((res && res.error) || "Couldn't save"); return; }
+    r.tags = res.tags; renderFlightTags(r);
+    const e = (logEntries || []).find((x) => x.kind === "flight" && x.id === r.id); if (e) e.tags = res.tags;
+    setTimeout(() => $("ft-tag-in") && $("ft-tag-in").focus(), 0);
+  };
+  box.querySelectorAll("[data-rm]").forEach((el) => el.onclick = (e) => { e.stopPropagation(); save(tags.filter((_, i) => i !== +el.dataset.rm)); });
+  box.querySelectorAll("[data-find]").forEach((el) => el.onclick = () => { showView("home"); if (logTab !== "flights") showLogTab("flights");
+    setLogQuery(tagToken(el.dataset.find)); $("log-q").scrollIntoView({ block: "center" }); });
+  const inp = $("ft-tag-in");
+  inp.onkeydown = (e) => {
+    if (e.key !== "Enter" && e.key !== ",") return;
+    e.preventDefault();
+    const v = inp.value.trim(); if (!v) return;
+    if (tags.some((x) => x.toLowerCase() === v.toLowerCase())) { inp.value = ""; return; }
+    save([...tags, v]);
+  };
+  inp.onblur = () => { const v = inp.value.trim(); if (v && !tags.some((x) => x.toLowerCase() === v.toLowerCase())) save([...tags, v]); };
+  try {
+    const all = (await (await fetch("/api/tags")).json()).tags || [];
+    $("ft-tag-list").innerHTML = all.filter((x) => !tags.some((y) => y.toLowerCase() === x.tag.toLowerCase()))
+      .map((x) => `<option value="${esc(x.tag)}">`).join("");
+  } catch (e) { /* suggestions are optional */ }
 }
 function drawFlightCharts(r) {
   const tr = (r.track || []).filter((p) => p[3] !== null);

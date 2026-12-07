@@ -392,6 +392,7 @@ function renderFlightCard(force) {
   const card = $("flight-card");
   if (!card || MAP.flight) return;
   if (FC.menuOpen && !force) return;                       // keep the options menu steady while it's open
+  if (FC.holding) return;                                  // you're holding End flight: don't swap the button out
   const ae = document.activeElement;
   if (!force && ae && ae.closest && ae.closest("#flight-card .dep-ed")) return;   // you're choosing a runway or typing a SID
   const f = (appInfo || {}).flight, s = MAP.lastSample, connected = !!s && /Connected|Demo/.test(MAP.lastStatus || "");
@@ -511,7 +512,7 @@ function renderFlightCard(force) {
       ${f ? `<button class="btn" id="fc-efb">📋 EFB</button><button class="btn" id="fc-divert">${t("Divert")}</button>` : `<button class="btn primary" id="fc-addplan">${t("Add a plan")}</button>`}
       ${f && net ? `<button class="btn" id="fc-prefile">${t("Prefile")} ${NETWORKS[net]}</button>` : ""}
       <button class="btn" id="fc-notes">📝 ${t("Notes")}</button>
-      <button class="btn" id="fc-end">${notStarted ? "✕ " + t("Cancel flight") : t("End flight")}</button></div>
+      <button class="btn hold-btn" id="fc-end" title="${t("Hold to end")}"><span>${notStarted ? "✕ " + t("Cancel flight") : t("End flight")}</span></button></div>
     <div class="msg" id="fc-msg">${connected ? "" : t("Waiting for the simulator — your flight is logged automatically from block-off to block-on.")}</div></div>`;
   if ($("fc-min")) $("fc-min").onclick = () => { lsSet("flare.fcmin", card.classList.contains("mini") ? "0" : "1"); renderFlightCard(); };
   wireFcMenu(f, connected, notStarted);
@@ -536,13 +537,22 @@ function renderFlightCard(force) {
   }
   if ($("fc-pe-edit")) $("fc-pe-edit").onclick = () => { FC.procEdit = true; renderFlightCard(true); };
   if ($("fc-pe-go")) wireProcEditor(f, "fc", peSides, () => renderFlightCard(true));
-  $("fc-end").onclick = async () => {
-    if (!confirm(notStarted ? t("Cancel this flight? Flare clears the plan.")
-      : landed ? t("End this flight? Flare logs it now and clears the plan.")
-      : t("End this flight? You haven't landed yet, so it won't be logged. Flare clears the plan."))) return;
+  const endNow = async () => {
     lsSet("flare.free", "0"); FC.mode = null;
     try { renderApp(await post("/api/flight/end", {})); } catch (e) { /* Flare stopped: nothing to end */ }
     renderFlightCard();
+  };
+  // End flight is held for 1.5 s, so a stray click can't end a flight; a short click says how
+  holdToConfirm($("fc-end"), HOLD_END_MS, endNow, () => {
+    $("fc-msg").textContent = notStarted ? t("Hold the button to cancel the flight.")
+      : landed ? t("Hold the button to end the flight. Flare logs it and clears the plan.")
+      : t("Hold the button to end the flight. You haven't landed yet, so it won't be logged.");
+  });
+  FC.endConfirm = async () => {                              // from the ⋯ menu: ask instead
+    if (!confirm(notStarted ? t("Cancel this flight? Flare clears the plan.")
+      : landed ? t("End this flight? Flare logs it now and clears the plan.")
+      : t("End this flight? You haven't landed yet, so it won't be logged. Flare clears the plan."))) return;
+    endNow();
   };
 }
 
@@ -599,6 +609,29 @@ function wireFcMenu(f, connected, notStarted) {
   if (!btn) return;
   btn.onclick = (e) => { e.stopPropagation(); FC.menuOpen ? closeFcMenu() : openFcMenu(f, connected, notStarted); };
 }
+// a button that acts only once it's been held down for ms (mouse, touch, or Enter/Space); a short press calls short()
+const HOLD_END_MS = 1500;
+function holdToConfirm(btn, ms, done, short) {
+  if (!btn) return;
+  let timer = null, fired = false;
+  btn.style.setProperty("--hold", ms / 1000 + "s");
+  const start = (e) => {
+    if (timer || (e.button !== undefined && e.button !== 0)) return;
+    fired = false; FC.holding = true; btn.classList.add("holding");
+    timer = setTimeout(() => { timer = null; fired = true; FC.holding = false; btn.classList.remove("holding"); done(); }, ms);
+  };
+  const stop = () => {
+    if (!timer) return;
+    clearTimeout(timer); timer = null; FC.holding = false; btn.classList.remove("holding");
+    if (!fired && short) short();
+  };
+  btn.onpointerdown = (e) => { btn.setPointerCapture && e.pointerId !== undefined && btn.setPointerCapture(e.pointerId); start(e); };
+  btn.onpointerup = stop; btn.onpointercancel = stop; btn.onlostpointercapture = stop;
+  btn.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); start(e); } };
+  btn.onkeyup = (e) => { if (e.key === "Enter" || e.key === " ") stop(); };
+  btn.onblur = stop;
+  btn.onclick = (e) => e.preventDefault();
+}
 function closeFcMenu() { FC.menuOpen = false; $("flight-card").classList.remove("menu-open"); const m = $("fc-menu"); if (m) m.remove(); renderFlightCard(true); }
 document.addEventListener("click", (e) => { if (FC.menuOpen && !e.target.closest("#fc-menu")) closeFcMenu(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && FC.menuOpen) closeFcMenu(); });
@@ -641,7 +674,7 @@ function openFcMenu(f, connected, notStarted) {
     if (a === "edit" || a === "plan") { FC.mode = "plan"; FC.prefill = f; FC.acId = f ? f.hangar_id || null : undefined; closeFcMenu(); return; }
     if (a === "hangar") { closeFcMenu(); showView("hangar"); return; }
     if (a === "copy") { try { await navigator.clipboard.writeText(planText(f)); msg(t("Copied.")); } catch (err) { msg(t("Couldn't copy.")); } return; }
-    if (a === "end") { closeFcMenu(); $("fc-end").click(); return; }
+    if (a === "end") { closeFcMenu(); if (FC.endConfirm) FC.endConfirm(); return; }
     if (a === "clearmap") { await post("/api/live/clear", {}); MAP.trailPts = []; MAP.lastT = null; MAP.tdSig = null; drawTrail(MAP.trail, []);
       drawLandings([]); closeFcMenu(); pollLive(true); return; }
     if (a === "pause") { const r = await post("/api/tracking", { paused: !MAP.paused }); MAP.paused = !!r.paused; closeFcMenu(); return; }
@@ -770,7 +803,14 @@ async function openAircraft(id, onSaved) {
         <button class="btn primary" id="hg-save">${id ? t("Save changes") : t("Add to hangar")}</button>
         ${id ? `<button class="btn" id="hg-fly">✈ ${t("Fly this aircraft")}</button><span class="grow" style="flex:1"></span><button class="btn" id="hg-del" style="color:var(--bad)">${t("Remove")}</button>` : ""}</div>
       <div class="msg" id="hg-msg"></div>
+      ${id && (a.flight_ids || []).length ? `<div class="rp-label">${t("Move flights to another aircraft")}</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select class="wiz-input" id="hg-move-to" style="flex:1;min-width:180px;margin:0">
+          <option value="">${t("Loading your hangar…")}</option></select>
+          <button class="btn" id="hg-move" disabled>${t("Move all")} ${(a.flight_ids || []).length} ${(a.flight_ids || []).length === 1 ? t("flight") : t("flights")}</button></div>
+        <div class="sub" style="margin-top:4px">${t("For flights logged against the wrong aircraft: their hours, distance and count move too. Tick flights below to move only those.")}</div>
+        <div class="msg" id="hg-move-msg"></div>` : ""}
       ${id ? `<div class="rp-label">${t("Recent flights")}</div><div class="hg-recent">${(a.recent || []).map((r) => `<div data-f="${r.id}">
+          <input type="checkbox" class="hg-pick" data-pick="${r.id}" title="${t("Select to move")}" style="margin:0 6px 0 0">
           <b style="min-width:110px">${esc(r.origin || "—")} → ${esc(r.destination || "—")}</b><span class="sub" style="flex:1">${esc(r.flight_no || "")} ${new Date(r.created_at).toLocaleDateString()}</span>
           <span>${hm(r.block_min)}</span><b style="color:${scoreColor(r.score)};min-width:24px;text-align:right">${esc(r.grade || "")}</b></div>`).join("")
         || `<div class="sub" style="cursor:default">${t("No flights in this aircraft yet.")}</div>`}</div>` : ""}
@@ -804,5 +844,32 @@ async function openAircraft(id, onSaved) {
     await post(`/api/hangar/${id}`, {}, "DELETE");
     close(); HG.list = null; renderHangar();
   };
-  $("hg-sheet").querySelectorAll("[data-f]").forEach((r) => r.onclick = () => { close(); openFlight(+r.dataset.f); });
+  $("hg-sheet").querySelectorAll("[data-f]").forEach((r) => r.onclick = (e) => { if (e.target.closest(".hg-pick")) return; close(); openFlight(+r.dataset.f); });
+  const picked = () => [...$("hg-sheet").querySelectorAll(".hg-pick:checked")].map((c) => +c.dataset.pick);
+  const allN = (a.flight_ids || []).length;
+  const moveLabel = () => { const n = picked().length;
+    $("hg-move").textContent = n ? `${t("Move")} ${n} ${t("selected")}` : `${t("Move all")} ${allN} ${allN === 1 ? t("flight") : t("flights")}`; };
+  $("hg-sheet").querySelectorAll(".hg-pick").forEach((c) => c.onchange = () => $("hg-move") && moveLabel());
+  if ($("hg-move-to")) {
+    fetch("/api/hangar").then((r) => r.json()).then((d) => {
+      const others = (d.aircraft || []).filter((x) => x.id !== a.id);
+      $("hg-move-to").innerHTML = others.length ? `<option value="">${t("Choose an aircraft…")}</option>` + others.map((x) =>
+        `<option value="${x.id}">${esc(x.registration)}${x.type ? " · " + esc(x.type) : ""}${x.airline ? " · " + esc(x.airline) : ""}</option>`).join("")
+        : `<option value="">${t("Add another aircraft first")}</option>`;
+    }).catch(() => {});
+    $("hg-move-to").onchange = () => { $("hg-move").disabled = !$("hg-move-to").value; };
+    $("hg-move").onclick = async () => {
+      const sel = $("hg-move-to"), to = +sel.value; if (!to) return;
+      const name = sel.options[sel.selectedIndex].textContent;
+      const ids = picked();
+      if (!confirm(ids.length ? `${t("Move")} ${ids.length} ${ids.length === 1 ? t("flight") : t("flights")} ${t("from")} ${a.registration} ${t("to")} ${name}?`
+        : `${t("Move all flights from")} ${a.registration} ${t("to")} ${name}?`)) return;
+      const r = await post(`/api/hangar/${a.id}/move`, ids.length ? { to, flight_ids: ids } : { to });
+      if (!r || r.error) { $("hg-move-msg").classList.add("err"); $("hg-move-msg").textContent = t((r && r.error) || "Couldn't move the flights"); return; }
+      HG.list = null;
+      if (document.body.classList.contains("view-hangar")) renderHangar();
+      openAircraft(a.id, onSaved);
+      if (typeof loadLog === "function") loadLog();
+    };
+  }
 }

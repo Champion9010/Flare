@@ -1,13 +1,15 @@
 // Flare — logbook list and live numbers. Classic script: shares globals with the other files in js/.
 // ------------------------------------------------------------------ logbook
 let rows = [], deps = [], depStats = {}, sortK = "id", sortDir = -1, logTab = "flights", selectedDep = null;
-let flights = [], flightStats = {}, selectedFlight = null, logEntries = [];
+let flights = [], flightStats = {}, selectedFlight = null, logEntries = [], trashItems = [], logQ = "";
 const LOG_COLS = {
   flights: [["id", "#"], ["created_at", "Date"], ["flight_no", "Flight"], ["aircraft", "Aircraft"], ["origin", "From"],
     ["destination", "To"], ["block_min", "Block"], ["air_min", "Air"], ["distance_nm", "Distance"], ["fuel_lb", "Fuel"],
     ["score", "Grade"], [null, ""]],
   landings: [["id", "#"], ["created_at", "Date"], ["flight", "Flight"], ["aircraft", "Aircraft"], ["airport", "Airport"],
     ["runway", "Rwy"], ["vs_fpm", "V/S"], ["g_peak", "G"], ["score", "Score"], ["kind", "Type"], [null, ""]],
+  trash: [["deleted_at", "Deleted"], ["created_at", "Date"], ["kind", "What"], ["flight_no", "Flight"], ["aircraft", "Aircraft"],
+    ["origin", "From"], ["destination", "To"], ["score", "Grade"], ["days_left", "Kept for"], [null, ""]],
   departures: [["id", "#"], ["created_at", "Date"], ["flight", "Flight"], ["aircraft", "Aircraft"], ["airport", "Airport"],
     ["runway", "Rwy"], ["vr_kt", "Vr"], ["rotation_rate", "Rotation"], ["centerline_ft", "C/L max"], ["score", "Score"], [null, ""]],
 };
@@ -17,6 +19,7 @@ async function loadLog() {
     fetch("/api/departures/stats").then((r) => r.json()), fetch("/api/flights").then((r) => r.json()),
     fetch("/api/flights/stats").then((r) => r.json())]);
   try { logEntries = await (await fetch("/api/logbook")).json(); } catch (e) { logEntries = flights.map((f) => ({ ...f, kind: "flight" })); }
+  try { trashItems = (await (await fetch("/api/trash")).json()).items || []; } catch (e) { trashItems = []; }
   const st = (await (await fetch("/api/status")).json()).stats;
   homeStats = st;
   renderLog();
@@ -25,6 +28,15 @@ async function loadLog() {
 function hm(min) { if (min === null || min === undefined) return "—"; const m = Math.round(min); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; }
 function renderStats() {
   const st = homeStats || {}, d = depStats || {}, fs = flightStats || {};
+  if (logTab === "trash") {
+    $("stats").innerHTML = `<div class="sub" style="grid-column:1/-1">${t("Deleted flights, landings and takeoffs stay here for 30 days, then they're gone for good.")}
+      ${trashItems.length ? `<button class="btn" id="trash-empty" style="margin-left:8px;color:var(--bad)">${t("Empty trash")}</button>` : ""}</div>`;
+    if ($("trash-empty")) $("trash-empty").onclick = async () => {
+      if (!confirm(t("Delete everything in the trash for good? This can't be undone."))) return;
+      await post("/api/trash/purge", { kind: "all" }); loadLog();
+    };
+    return;
+  }
   if (logTab === "flights") {
     $("stats").innerHTML = fs.n ? `
       <div><b>${fs.n}</b><small>Flights</small></div>
@@ -52,37 +64,145 @@ function renderStats() {
 document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
   logTab = b.dataset.tab; sortK = "id"; sortDir = -1;
   document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("sel", x === b));
-  $("export-link").href = { flights: "/api/flights.csv", landings: "/api/export.csv", departures: "/api/departures.csv" }[logTab];
+  $("export-link").href = { flights: "/api/flights.csv", landings: "/api/export.csv", departures: "/api/departures.csv" }[logTab] || "#";
+  $("export-link").style.visibility = logTab === "trash" ? "hidden" : "";
+  $("log-search").style.display = logTab === "trash" ? "none" : "";
+  if (logTab === "trash") { sortK = "deleted_at"; $("log-help").style.display = "none"; }
   renderLog();
 });
+// ---- logbook search: free text plus filters like route:EGLL-KJFK tag:cargo aircraft:A320,B738 before:2026-06-01
+const LOG_FILTERS = {
+  route: "route", from: "from", origin: "from", to: "to", dest: "to", destination: "to", airport: "airport",
+  aircraft: "aircraft", type: "aircraft", reg: "reg", registration: "reg", flight: "flight", callsign: "flight",
+  tag: "tag", before: "before", after: "after", on: "on",
+};
+function parseLogQuery(q) {
+  const out = { terms: [], filters: [] };
+  const rx = /(\w+):\s*("([^"]*)"|[^\s"]+)|"([^"]*)"|(\S+)/g;
+  let m;
+  while ((m = rx.exec(q || ""))) {
+    const key = m[1] && LOG_FILTERS[m[1].toLowerCase()];
+    if (key) {
+      const raw = m[3] !== undefined ? m[3] : m[2];
+      const vals = raw.split(",").map((v) => v.trim().toLowerCase()).filter(Boolean);
+      if (vals.length) out.filters.push([key, vals]);
+    } else {
+      const term = (m[4] !== undefined ? m[4] : m[1] ? m[0] : m[5] || "").trim().toLowerCase();
+      if (term) out.terms.push(term);
+    }
+  }
+  return out;
+}
+// fields of a logbook row, whichever tab it's from
+function logFields(r) {
+  const origin = (r.origin || (logTab === "departures" ? r.airport : "") || "").toLowerCase();
+  const dest = (r.destination || (logTab === "landings" ? r.airport : "") || "").toLowerCase();
+  return { origin, dest, aircraft: (r.aircraft || "").toLowerCase(), reg: (r.registration || "").toLowerCase(),
+    flight: (r.flight_no || r.flight || "").toLowerCase(), tags: (r.tags || []).map((x) => String(x).toLowerCase()),
+    date: (r.created_at || "").slice(0, 10), runway: (r.runway || "").toLowerCase() };
+}
+function logMatches(r, q) {
+  if (!q.terms.length && !q.filters.length) return true;
+  const f = logFields(r);
+  for (const [k, vals] of q.filters) {
+    const ok = vals.some((v) => {
+      if (k === "route") {
+        const [a, b] = v.split(/[-–>]+/).map((x) => x.trim());
+        if (!a || !b) return f.origin === a || f.dest === a;
+        return (f.origin === a && f.dest === b) || (f.origin === b && f.dest === a);   // either direction
+      }
+      if (k === "from") return f.origin === v;
+      if (k === "to") return f.dest === v;
+      if (k === "airport") return f.origin === v || f.dest === v;
+      if (k === "aircraft") return f.aircraft.includes(v);
+      if (k === "reg") return f.reg.replace(/-/g, "") === v.replace(/-/g, "");
+      if (k === "flight") return f.flight.replace(/\s/g, "").includes(v.replace(/\s/g, ""));
+      if (k === "tag") return f.tags.includes(v);
+      if (k === "before") return !!f.date && f.date < v;
+      if (k === "after") return !!f.date && f.date > v;
+      if (k === "on") return f.date.startsWith(v);
+      return true;
+    });
+    if (!ok) return false;
+  }
+  const hay = [f.origin, f.dest, f.aircraft, f.reg, f.flight, f.runway, f.date, ...f.tags].join(" ");
+  return q.terms.every((term) => hay.includes(term));
+}
+function setLogQuery(q) { logQ = q; $("log-q").value = q; renderLog(); }
+function addLogFilter(token) {
+  const cur = logQ.trim();
+  setLogQuery(cur.split(/\s+/).includes(token) ? cur : (cur ? cur + " " : "") + token);
+}
+const tagToken = (x) => /\s/.test(x) ? `tag:"${x}"` : `tag:${x}`;
+function tagChips(tags) {
+  return (tags || []).map((x) => `<span class="ftag" data-tagq="${esc(x)}" title="${t("Show flights with this tag")}">${esc(x)}</span>`).join("");
+}
+$("log-q").oninput = () => { logQ = $("log-q").value; clearTimeout(renderLog._q); renderLog._q = setTimeout(renderLog, 120); };
+$("log-q-help").onclick = () => {
+  const box = $("log-help"), ex = (c, d) => `<code data-ex="${esc(c)}">${esc(c)}</code> ${d}`;
+  box.style.display = box.style.display === "none" ? "" : "none";
+  box.innerHTML = [ex("route:EGLL-KJFK", t("flights between two airports, either way")), ex("from:EGLL", t("departed from")),
+    ex("to:KJFK", t("arrived at")), ex("airport:EGJJ", t("from or to")), ex("aircraft:A320,B738", t("type (several with commas)")),
+    ex("reg:G-EZAB", t("registration")), ex("flight:BAW", t("flight number")), ex("tag:cargo", t("tag (quotes for spaces: tag:\"world tour\")")),
+    ex("after:2026-01-01", t("and")) + " " + ex("before:2026-07-01", t("dates")), t("Anything else is searched everywhere.")].join("<br>");
+  box.querySelectorAll("[data-ex]").forEach((c) => c.onclick = () => addLogFilter(c.dataset.ex));
+};
+
+function showLogTab(tab) { const b = document.querySelector(`.tab[data-tab="${tab}"]`); if (b) b.onclick(); }
+$("log-trash-btn").onclick = () => showLogTab(logTab === "trash" ? "flights" : "trash");
+function trashButton() {
+  $("log-trash-btn").textContent = logTab === "trash" ? `← ${t("Back to flights")}` : `🗑 ${t("Trash")}${trashItems.length ? ` (${trashItems.length})` : ""}`;
+}
 function rotColor(r) { return r === null || r === undefined ? "inherit" : r >= 1.5 && r <= 3.5 ? css("--good") : r < 1 || r > 4.5 ? css("--bad") : css("--warn"); }
 function renderLog() {
   setTimeout(drawLogMap, 0);
+  trashButton();
   renderStats();
   $("log-head").innerHTML = "<tr>" + LOG_COLS[logTab].map(([k, l]) => `<th ${k ? `data-k="${k}"` : ""}>${l}</th>`).join("") + "</tr>";
   if (logTab === "flights") {
     // one list: flights (their takeoff and landing are inside them), plus any landing or takeoff that never became
     // part of a flight, so nothing goes missing
     const key = (r) => sortK === "id" ? r.created_at : r[sortK];
-    const fsort = [...logEntries].sort((a, b) => ((key(a) ?? -1e9) > (key(b) ?? -1e9) ? 1 : (key(a) ?? -1e9) < (key(b) ?? -1e9) ? -1 : 0) * sortDir);
+    const lq = parseLogQuery(logQ);
+    const shown = logEntries.filter((r) => logMatches(r, lq));
+    $("log-q-count").textContent = logQ.trim() ? `${shown.length} ${t("of")} ${logEntries.length}` : "";
+    const fsort = [...shown].sort((a, b) => ((key(a) ?? -1e9) > (key(b) ?? -1e9) ? 1 : (key(a) ?? -1e9) < (key(b) ?? -1e9) ? -1 : 0) * sortDir);
     const grade = (r) => `<b style="color:${scoreColor(r.score)}">${r.grade}</b> ${r.score}`;
     $("log").innerHTML = fsort.length ? fsort.map((r) => r.kind === "flight" ? `<tr data-flight="${r.id}" class="${r.id === selectedFlight ? "sel" : ""}">
-      <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight_no || "—")}</td><td>${esc(r.aircraft || "—")}</td>
+      <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight_no || "—")} ${tagChips(r.tags)}</td><td>${esc(r.aircraft || "—")}</td>
       <td>${esc(r.origin || "—")}</td><td>${esc(r.destination || "—")}</td><td>${hm(r.block_min)}</td><td>${hm(r.air_min)}</td>
       <td>${fmt(r.distance_nm)} nm</td><td>${r.fuel_lb ? fmtW(r.fuel_lb) : "—"}</td>
       <td>${grade(r)}</td>
-      <td><button class="del" title="Delete" data-delflight="${r.id}">✕</button></td></tr>`
+      <td><button class="del" title="${t("Move to trash")}" data-delflight="${r.id}">✕</button></td></tr>`
       : `<tr ${r.kind === "landing" ? `data-id="${r.id}"` : `data-dep="${r.id}"`} class="part">
       <td></td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight_no || "")} <span class="tag" title="${t("Flare saw this but not a whole flight around it (for example, it was started or restarted mid-flight)")}">${r.kind === "landing" ? t("Landing only") : t("Takeoff only")}</span></td>
       <td>${esc(r.aircraft || "—")}</td><td>${esc(r.origin || "—")}</td><td>${esc(r.destination || "—")}${r.kind === "landing" && r.runway ? " " + esc(r.runway) : ""}</td>
       <td>—</td><td>—</td><td>—</td><td>${r.kind === "landing" && r.vs_fpm !== null ? `<span style="color:${vsColor(r.vs_fpm)}">${fmt(r.vs_fpm)} fpm</span>` : "—"}</td>
       <td>${grade(r)}</td>
       <td><button class="del" title="Delete" ${r.kind === "landing" ? `data-del="${r.id}"` : `data-deldep="${r.id}"`}>✕</button></td></tr>`).join("")
-      : `<tr><td colspan="12" class="empty">No flights yet — a flight is logged from block-off to block-on (or from the air if you spawn on approach).</td></tr>`;
+      : `<tr><td colspan="12" class="empty">${logEntries.length ? t("No flights match your search.")
+        : "No flights yet — a flight is logged from block-off to block-on (or from the air if you spawn on approach)."}</td></tr>`;
+    return;
+  }
+  if (logTab === "trash") {
+    $("log-q-count").textContent = "";
+    const key = (r) => r[sortK];
+    const ts = [...trashItems].sort((a, b) => ((key(a) ?? -1e9) > (key(b) ?? -1e9) ? 1 : (key(a) ?? -1e9) < (key(b) ?? -1e9) ? -1 : 0) * sortDir);
+    const what = { flight: t("Flight"), landing: t("Landing"), departure: t("Takeoff") };
+    $("log").innerHTML = ts.length ? ts.map((r) => `<tr class="part">
+      <td>${new Date(r.deleted_at * 1000).toLocaleString()}</td><td>${esc((r.created_at || "").replace("T", " "))}</td>
+      <td>${what[r.kind] || esc(r.kind)} #${r.id}</td><td>${esc(r.flight_no || "—")}</td><td>${esc(r.aircraft || "—")}</td>
+      <td>${esc(r.origin || "—")}</td><td>${esc(r.destination || "—")}${r.kind === "landing" && r.runway ? " " + esc(r.runway) : ""}</td>
+      <td>${r.grade ? `<b style="color:${scoreColor(r.score)}">${esc(r.grade)}</b> ${r.score ?? ""}` : "—"}</td>
+      <td>${r.days_left} ${r.days_left === 1 ? t("day") : t("days")}</td>
+      <td class="trash-act"><button class="btn" data-restore="${r.kind}:${r.id}">↺ ${t("Restore")}</button><button class="del" title="${t("Delete for good")}" data-purge="${r.kind}:${r.id}">✕</button></td></tr>`).join("")
+      : `<tr><td colspan="10" class="empty">${t("The trash is empty.")}</td></tr>`;
     return;
   }
   if (logTab === "departures") {
-    const ds = [...deps].sort((a, b) => ((a[sortK] ?? -1e9) > (b[sortK] ?? -1e9) ? 1 : (a[sortK] ?? -1e9) < (b[sortK] ?? -1e9) ? -1 : 0) * sortDir);
+    const lq = parseLogQuery(logQ), dshow = deps.filter((r) => logMatches(r, lq));
+    $("log-q-count").textContent = logQ.trim() ? `${dshow.length} ${t("of")} ${deps.length}` : "";
+    const ds = [...dshow].sort((a, b) => ((a[sortK] ?? -1e9) > (b[sortK] ?? -1e9) ? 1 : (a[sortK] ?? -1e9) < (b[sortK] ?? -1e9) ? -1 : 0) * sortDir);
     $("log").innerHTML = ds.length ? ds.map((r) => `<tr data-dep="${r.id}" class="${r.id === selectedDep ? "sel" : ""}">
       <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight || "—")}</td><td>${esc(r.aircraft || "—")}</td>
       <td>${esc(r.airport || "—")}</td><td>${esc(r.runway || "—")}</td><td>${fmt(r.vr_kt)}</td>
@@ -93,7 +213,9 @@ function renderLog() {
       : `<tr><td colspan="11" class="empty">No departures yet — they're logged automatically when you take off.</td></tr>`;
     return;
   }
-  const s = [...rows].sort((a, b) => {
+  const lq = parseLogQuery(logQ), lshow = rows.filter((r) => logMatches(r, lq));
+  $("log-q-count").textContent = logQ.trim() ? `${lshow.length} ${t("of")} ${rows.length}` : "";
+  const s = [...lshow].sort((a, b) => {
     const x = sortK === "vs_fpm" ? Math.abs(a[sortK]) : a[sortK], y = sortK === "vs_fpm" ? Math.abs(b[sortK]) : b[sortK];
     return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
   });
@@ -111,10 +233,20 @@ $("log-head").addEventListener("click", (e) => {
   sortDir = sortK === k ? -sortDir : -1; sortK = k; renderLog();
 });
 $("log").addEventListener("click", async (e) => {
+  const tq = e.target.closest("[data-tagq]");
+  if (tq) { e.stopPropagation(); addLogFilter(tagToken(tq.dataset.tagq)); return; }
+  const rs = e.target.closest("[data-restore]"), pg = e.target.closest("[data-purge]");
+  if (rs || pg) {
+    const [kind, id] = (rs || pg).dataset[rs ? "restore" : "purge"].split(":");
+    if (pg && !confirm(t("Delete this for good? It can't be restored afterwards."))) return;
+    const r = await post(rs ? "/api/trash/restore" : "/api/trash/purge", { kind, id: +id });
+    if (r && r.error) alert(t(r.error));
+    loadLog(); return;
+  }
   const delflight = e.target.dataset.delflight;
   if (delflight) {
     e.stopPropagation();
-    if (!confirm(`Delete flight #${delflight}? (Its landing and departure stay in the logbook.)`)) return;
+    if (!confirm(`${t("Move flight")} #${delflight} ${t("to the trash? You can restore it for 30 days. (Its landing and departure stay in the logbook.)")}`)) return;
     await post(`/api/flights/${delflight}`, null, "DELETE"); loadLog(); return;
   }
   const ftr = e.target.closest("tr[data-flight]");
@@ -122,7 +254,7 @@ $("log").addEventListener("click", async (e) => {
   const deldep = e.target.dataset.deldep;
   if (deldep) {
     e.stopPropagation();
-    if (!confirm(`Delete departure #${deldep}?`)) return;
+    if (!confirm(`${t("Move takeoff")} #${deldep} ${t("to the trash? You can restore it for 30 days.")}`)) return;
     await post(`/api/departures/${deldep}`, null, "DELETE"); loadLog(); return;
   }
   const dtr = e.target.closest("tr[data-dep]");
@@ -130,7 +262,7 @@ $("log").addEventListener("click", async (e) => {
   const del = e.target.dataset.del;
   if (del) {
     e.stopPropagation();
-    if (!confirm(`Delete landing #${del}?`)) return;
+    if (!confirm(`${t("Move landing")} #${del} ${t("to the trash? You can restore it for 30 days.")}`)) return;
     await post(`/api/landings/${del}`, null, "DELETE"); loadLog(); return;
   }
   const tr = e.target.closest("tr[data-id]"); if (!tr) return;

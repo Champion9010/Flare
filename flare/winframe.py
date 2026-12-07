@@ -1,4 +1,4 @@
-"""Flare's own window frame on Windows, like Volanta: no Windows title bar, the window buttons in Flare's top bar.
+"""Flare's own window frame on Windows: no Windows title bar, the window buttons in Flare's top bar.
 
 The window is frameless (pywebview), so Flare does what the title bar did:
 * drag the top bar to move the window (drag it to the top of the screen to maximise, or away to restore);

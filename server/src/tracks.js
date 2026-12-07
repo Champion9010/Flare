@@ -1,4 +1,4 @@
-// Network traffic trails, recorded around the clock like Volanta does: the VATSIM and IVAO feeds
+// Network traffic trails, recorded around the clock: the VATSIM and IVAO feeds
 // only give each aircraft's current position, so this Durable Object polls them on an alarm and
 // remembers every flight's path (up to 6 hours) for the Flare app to draw. The paths live in memory
 // and are checkpointed to storage every few minutes (gzipped, a handful of rows), so an eviction or

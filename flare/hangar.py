@@ -14,7 +14,7 @@ import re
 import threading
 import time
 import urllib.request
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 log = logging.getLogger(__name__)
 
@@ -304,6 +304,64 @@ class Hangar:
                     self.lb._db.commit()
                 return self.get(r["id"])
         return None
+
+    def move_flights(self, src_id: int, dst_id: int, flight_ids: Optional[Sequence[int]] = None) -> dict:
+        """Move flights (all of them when flight_ids is None) from one aircraft to another: their hours, distance and
+        count go with them, the flights' reports name the new registration, and each aircraft is parked where its
+        newest flight ended."""
+        src, dst = self.get(int(src_id)), self.get(int(dst_id))
+        if not src or not dst:
+            return {"error": "Aircraft not found"}
+        if src["id"] == dst["id"]:
+            return {"error": "Pick a different aircraft"}
+        want = src["flight_ids"] if flight_ids is None else [int(i) for i in flight_ids if int(i) in src["flight_ids"]]
+        if not want:
+            return {"error": "No flights to move"}
+        moving = set(want)
+        mins = sum(self._flight_minutes(i) for i in want)
+        with self.lb._lock:
+            rows = self.lb._db.execute(
+                f"SELECT id, created_at, destination, distance_nm, report FROM flights WHERE id IN ({','.join('?' * len(want))})",
+                want).fetchall()
+            dist = sum(r["distance_nm"] or 0 for r in rows)
+            for r in rows:                              # the reports now name the aircraft they were flown in
+                try:
+                    rep = json.loads(r["report"] or "{}")
+                except ValueError:
+                    continue
+                plan = rep.get("flight") if isinstance(rep.get("flight"), dict) else {}
+                plan = {**plan, "registration": dst["registration"], "hangar_id": dst["id"]}
+                if dst.get("type"):
+                    plan["aircraft"] = plan.get("aircraft") or dst["type"]
+                rep["flight"], rep["hangar_id"] = plan, dst["id"]
+                self.lb._db.execute("UPDATE flights SET report=? WHERE id=?", (json.dumps(rep), r["id"]))
+                self.lb._put_summary("flight", r["id"], rep)
+            left = [i for i in src["flight_ids"] if i not in moving]
+            into = sorted(set(dst["flight_ids"]) | moving)[-KEEP_FLIGHTS:]
+
+            def newest(ids):
+                if not ids:
+                    return None
+                return self.lb._db.execute(
+                    f"SELECT created_at, destination FROM flights WHERE id IN ({','.join('?' * len(ids))})"
+                    " ORDER BY created_at DESC LIMIT 1", ids).fetchone()
+            last_src, last_dst = newest(left), newest(into)
+            moved_last = max((r["created_at"] or "" for r in rows), default="")
+            # an aircraft only moves if its newest flight changed: the source if its newest flight left it,
+            # the destination if a moved flight is newer than anything it flew
+            src_loc = (last_src["destination"] or None) if last_src and moved_last >= (src.get("last_flown") or "") else None
+            dst_new = moved_last > (dst.get("last_flown") or "")
+            self.lb._db.execute(
+                "UPDATE hangar SET minutes=MAX(0, minutes-?), distance_nm=MAX(0, distance_nm-?), flights=MAX(0, flights-?),"
+                " flight_ids=?, last_flown=?, location=COALESCE(?, location) WHERE id=?",
+                (mins, dist, len(want), json.dumps(left), last_src["created_at"] if last_src else None, src_loc, src["id"]))
+            self.lb._db.execute(
+                "UPDATE hangar SET minutes=minutes+?, distance_nm=distance_nm+?, flights=flights+?, flight_ids=?,"
+                " last_flown=?, location=COALESCE(?, location) WHERE id=?",
+                (mins, dist, len(want), json.dumps(into), moved_last if dst_new else dst.get("last_flown"),
+                 ((last_dst["destination"] or None) if last_dst else None) if dst_new else None, dst["id"]))
+            self.lb._db.commit()
+        return {"ok": True, "moved": len(want), "from": self.get(src["id"]), "to": self.get(dst["id"])}
 
     def credit(self, rep: dict) -> Optional[dict]:
         """Credit a logged flight to its aircraft: new location, hours, distance and flight count."""

@@ -256,7 +256,7 @@ def _nearest_airport(spy: "VatSpy", lat: float, lon: float, max_nm: float) -> Op
 
 
 def airport_traffic(pilots: list, prefiles: list, spy: "VatSpy") -> dict:
-    """Each airport's traffic, as on VATSIM Radar: {icao: {lat, lon, dep, local, prefile, arr, landed}}.
+    """Each airport's traffic: {icao: {lat, lon, dep, local, prefile, arr, landed}}.
 
     dep:     on the ground at their departure airport (or on the ground there without a flight plan)
     local:   departing and arriving at the same airport
