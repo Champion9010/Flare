@@ -276,3 +276,20 @@ def test_times_entered_by_hand_for_a_flight_flare_joined_late(tmp_path):
     # past midnight
     r2 = {"times": {}}
     assert edit_times(r2, {"off_blocks": "23:50", "on_blocks": "01:10"})["ok"] and r2["times"]["block_min"] == 80
+
+
+def test_route_points_carry_fix_details():
+    def fx(ident, lat, lon, t="", freq="", alt="", ss="0", via="DCT"):
+        return {"ident": ident, "pos_lat": str(lat), "pos_long": str(lon), "type": t, "frequency": freq, "altitude_feet": alt,
+                "is_sid_star": ss, "via_airway": via}
+    ofp = {"origin": {"icao_code": "EGKK", "pos_lat": "51.15", "pos_long": "-0.19"},
+           "destination": {"icao_code": "EGLL", "pos_lat": "51.47", "pos_long": "-0.46"},
+           "navlog": {"fix": [fx("KKW01", 51.1, -0.3, "wpt", "", "3000", "1", "LAM6M"), fx("MAY", 51.0, 0.1, "vor", "117.9", "6000"),
+                              fx("EPM", 51.3, -0.4, "ndb", "316", "5000"), fx("5130N", 51.5, -1, "ltlg"), fx("ODD", 51.6, -1.1)]}}
+    pts = parse_ofp(ofp)["route_points"]
+    assert pts[0] == ["EGKK", 51.15, -0.19] and pts[-1] == ["EGLL", 51.47, -0.46]
+    assert pts[1] == ["KKW01", 51.1, -0.3, {"t": "wpt", "a": 3000}]
+    assert pts[2][3] == {"t": "vor", "f": "117.90", "a": 6000} and pts[3][3] == {"t": "ndb", "f": "316", "a": 5000}
+    assert pts[4][3] == {"t": "ll"} and pts[5] == ["ODD", 51.6, -1.1]           # nothing known: no details
+    sid = parse_ofp(ofp)["procedures"][0]
+    assert sid["kind"] == "sid" and sid["points"][1] == ["KKW01", 51.1, -0.3, {"t": "wpt", "a": 3000}]

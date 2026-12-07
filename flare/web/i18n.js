@@ -1335,3 +1335,44 @@ Object.assign(I18N.es, {
   "Loading your hangar…": "Cargando el hangar…", "Select to move": "Seleccionar para mover", "Move all flights from": "¿Mover todos los vuelos de",
   "For flights logged against the wrong aircraft: their hours, distance and count move too. Tick flights below to move only those.": "Para vuelos registrados en el avión equivocado: sus horas, distancia y número también se mueven. Marca vuelos abajo para mover solo esos.",
 });
+
+/* route style and aircraft icons (batch 2) */
+Object.assign(I18N.de, {
+  "Route style": "Routenstil", "Simple": "Einfach", "Detailed": "Detailliert", "Custom": "Eigene", "Curved turns": "Kurven fliegen",
+  "Waypoint, VOR & NDB icons": "Symbole für Wegpunkte, VOR & NDB", "VOR & NDB frequencies": "VOR- & NDB-Frequenzen",
+  "Planned altitudes": "Geplante Höhen", "ILS feather": "ILS-Anflugpfeil", "✈ Map icons": "✈ Kartensymbole", "Map icon": "Kartensymbol",
+  "Not a type Flare knows: shown as a jet": "Typ unbekannt: wird als Jet gezeigt", "Aircraft icons on the map": "Flugzeugsymbole auf der Karte",
+  "ICAO code, e.g. B738": "ICAO-Code, z. B. B738",
+  "Flare picks each aircraft's icon from its ICAO type code (from your plan, the network's flight plan, or your simulator's aircraft name), and draws bigger aircraft bigger. Codes Flare doesn't know are shown as a jet.": "Flare wählt das Symbol jedes Flugzeugs nach seinem ICAO-Typcode (aus deinem Plan, dem Flugplan im Netzwerk oder dem Flugzeugnamen im Simulator) und zeichnet größere Flugzeuge größer. Unbekannte Codes werden als Jet gezeigt.",
+  "Narrow-body jet": "Schmalrumpfjet", "Wide-body twin jet": "Großraumjet (zweistrahlig)", "Four-engine jet": "Vierstrahliger Jet",
+  "Regional jet (rear engines)": "Regionaljet (Heckantrieb)", "Business jet": "Businessjet", "Twin turboprop": "Zweimotoriges Turboprop",
+  "Four-engine turboprop": "Viermotoriges Turboprop", "Light twin": "Leichte Zweimot", "Single-engine": "Einmot", "Glider": "Segelflugzeug",
+  "Fighter / military jet": "Kampf-/Militärjet", "Delta wing": "Deltaflügel", "Helicopter": "Hubschrauber", "Balloon": "Ballon",
+  "Airship": "Luftschiff", "Drone": "Drohne",
+});
+Object.assign(I18N.fr, {
+  "Route style": "Style de route", "Simple": "Simple", "Detailed": "Détaillé", "Custom": "Personnalisé", "Curved turns": "Virages arrondis",
+  "Waypoint, VOR & NDB icons": "Icônes points, VOR & NDB", "VOR & NDB frequencies": "Fréquences VOR & NDB",
+  "Planned altitudes": "Altitudes prévues", "ILS feather": "Flèche ILS", "✈ Map icons": "✈ Icônes de carte", "Map icon": "Icône sur la carte",
+  "Not a type Flare knows: shown as a jet": "Type inconnu : affiché comme un jet", "Aircraft icons on the map": "Icônes d'avions sur la carte",
+  "ICAO code, e.g. B738": "Code OACI, ex. B738",
+  "Flare picks each aircraft's icon from its ICAO type code (from your plan, the network's flight plan, or your simulator's aircraft name), and draws bigger aircraft bigger. Codes Flare doesn't know are shown as a jet.": "Flare choisit l'icône de chaque avion d'après son code de type OACI (de votre plan, du plan de vol du réseau ou du nom de l'avion dans le simulateur) et dessine les gros avions plus grands. Les codes inconnus sont affichés comme un jet.",
+  "Narrow-body jet": "Monocouloir", "Wide-body twin jet": "Gros-porteur biréacteur", "Four-engine jet": "Quadriréacteur",
+  "Regional jet (rear engines)": "Jet régional (réacteurs arrière)", "Business jet": "Jet d'affaires", "Twin turboprop": "Turbopropulseur bimoteur",
+  "Four-engine turboprop": "Turbopropulseur quadrimoteur", "Light twin": "Bimoteur léger", "Single-engine": "Monomoteur", "Glider": "Planeur",
+  "Fighter / military jet": "Chasseur / jet militaire", "Delta wing": "Aile delta", "Helicopter": "Hélicoptère", "Balloon": "Ballon",
+  "Airship": "Dirigeable", "Drone": "Drone",
+});
+Object.assign(I18N.es, {
+  "Route style": "Estilo de ruta", "Simple": "Simple", "Detailed": "Detallado", "Custom": "Personalizado", "Curved turns": "Virajes curvos",
+  "Waypoint, VOR & NDB icons": "Iconos de puntos, VOR y NDB", "VOR & NDB frequencies": "Frecuencias VOR y NDB",
+  "Planned altitudes": "Altitudes previstas", "ILS feather": "Flecha ILS", "✈ Map icons": "✈ Iconos del mapa", "Map icon": "Icono en el mapa",
+  "Not a type Flare knows: shown as a jet": "Tipo desconocido: se muestra como un reactor", "Aircraft icons on the map": "Iconos de aviones en el mapa",
+  "ICAO code, e.g. B738": "Código OACI, p. ej. B738",
+  "Flare picks each aircraft's icon from its ICAO type code (from your plan, the network's flight plan, or your simulator's aircraft name), and draws bigger aircraft bigger. Codes Flare doesn't know are shown as a jet.": "Flare elige el icono de cada avión según su código de tipo OACI (de tu plan, del plan de vuelo de la red o del nombre del avión en el simulador) y dibuja más grandes los aviones grandes. Los códigos desconocidos se muestran como un reactor.",
+  "Narrow-body jet": "Reactor de pasillo único", "Wide-body twin jet": "Reactor de fuselaje ancho", "Four-engine jet": "Cuatrirreactor",
+  "Regional jet (rear engines)": "Reactor regional (motores traseros)", "Business jet": "Reactor ejecutivo", "Twin turboprop": "Turbohélice bimotor",
+  "Four-engine turboprop": "Turbohélice cuatrimotor", "Light twin": "Bimotor ligero", "Single-engine": "Monomotor", "Glider": "Planeador",
+  "Fighter / military jet": "Caza / reactor militar", "Delta wing": "Ala delta", "Helicopter": "Helicóptero", "Balloon": "Globo",
+  "Airship": "Dirigible", "Drone": "Dron",
+});
