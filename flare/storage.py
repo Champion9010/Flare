@@ -318,7 +318,7 @@ class Logbook:
         with self._lock:
             rows = self._db.execute(
                 "SELECT id, created_at, origin, destination, flight_no, aircraft, block_min, air_min, distance_nm,"
-                " fuel_lb, score, grade FROM flights ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+                " fuel_lb, score, grade FROM flights ORDER BY created_at DESC, id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
     def logbook_entries(self, limit: int = 500) -> List[dict]:
@@ -329,9 +329,11 @@ class Logbook:
                 "SELECT 'flight' AS kind, f.id, created_at, origin, destination, flight_no, aircraft, block_min, air_min,"
                 " distance_nm, fuel_lb, score, grade, json_extract(s.summary, '$.departure_id') AS departure_id,"
                 " json_extract(s.summary, '$.landing_id') AS landing_id, json_extract(s.summary, '$.air_start') AS air_start,"
-                " json_extract(s.summary, '$.tags') AS tags, json_extract(s.summary, '$.flight.registration') AS registration"
+                " json_extract(s.summary, '$.tags') AS tags, json_extract(s.summary, '$.flight.registration') AS registration,"
+                " json_extract(s.summary, '$.flight.arrival_delay_min') AS arrival_delay_min,"
+                " json_extract(s.summary, '$.imported') AS imported"
                 " FROM flights f LEFT JOIN summaries s ON s.kind = 'flight' AND s.id = f.id"
-                " ORDER BY f.id DESC LIMIT ?", (limit,)).fetchall()]
+                " ORDER BY f.created_at DESC, f.id DESC LIMIT ?", (limit,)).fetchall()]
             for f in flights:
                 try:
                     f["tags"] = json.loads(f["tags"]) if f["tags"] else []
@@ -360,7 +362,7 @@ class Logbook:
     def flight_routes(self, limit: int = 1000, max_points: int = 150) -> List[dict]:
         """The routes of the latest flights, thinned for drawing many at once: [{id, origin, destination, pts}]."""
         with self._lock:
-            rows = self._db.execute("SELECT id, origin, destination, created_at, report FROM flights ORDER BY id DESC LIMIT ?",
+            rows = self._db.execute("SELECT id, origin, destination, created_at, report FROM flights ORDER BY created_at DESC, id DESC LIMIT ?",
                                     (limit,)).fetchall()
         out = []
         for r in rows:
@@ -390,7 +392,25 @@ class Logbook:
                 " AVG(score) avg_score, MAX(score) best_score, COUNT(DISTINCT destination) airports FROM flights").fetchone()
         out = {k: (round(r[k], 1) if isinstance(r[k], float) else r[k]) for k in r.keys()}
         out["top_aircraft"] = self.most_flown(3)
+        out["punctuality"] = self.punctuality()
         return out
+
+    def punctuality(self, late_after_min: int = 15) -> dict:
+        """On-time performance of the flights flown to a schedule: how many, how many on time (arrived no more than
+        15 minutes late), the average and worst arrival delay, and how many left late."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT json_extract(summary, '$.flight.arrival_delay_min') AS arr,"
+                " json_extract(summary, '$.flight.off_block_delay_min') AS dep FROM summaries"
+                " WHERE kind = 'flight' AND json_extract(summary, '$.flight.arrival_delay_min') IS NOT NULL").fetchall()
+        arr = [r["arr"] for r in rows if isinstance(r["arr"], (int, float))]
+        dep = [r["dep"] for r in rows if isinstance(r["dep"], (int, float))]
+        if not arr:
+            return {"n": 0}
+        on = sum(1 for d in arr if d <= late_after_min)
+        return {"n": len(arr), "on_time": on, "pct": round(100 * on / len(arr)), "avg_delay_min": round(sum(arr) / len(arr)),
+                "early": sum(1 for d in arr if d < 0), "worst_delay_min": max(arr),
+                "left_late": sum(1 for d in dep if d > 5), "departures": len(dep)}
 
     def most_flown(self, limit: int = 10) -> List[dict]:
         """Your aircraft by number of flights (then block time): flights, block and air minutes, distance, score, last flown."""

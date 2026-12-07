@@ -165,7 +165,7 @@ $("banner-btn").onclick = () => {
   if (u.can_install) installUpdate(); else window.open(u.notes_url, "_blank");
 };
 $("banner-later").onclick = () => { bannerHidden = appInfo.update.latest; $("banner").classList.remove("show"); };
-$("btn-settings").onclick = () => { $("modal").classList.add("show"); loadApp(); loadPremium(); };
+$("btn-settings").onclick = () => { $("modal").classList.add("show"); loadApp(); loadPremium(); loadScenery(); };
 $("btn-me").onclick = () => { $("btn-settings").onclick(); setTimeout(() => $("acct-section").scrollIntoView({ block: "start" }), 0); };
 $("set-close").onclick = () => $("modal").classList.remove("show");
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("saves-modal").classList.remove("show"); $("notes-modal").classList.remove("show"); } });
@@ -389,7 +389,7 @@ function renderHome() {
       <div class="flex"><div class="grow">
         <div class="route" style="font-size:26px">${esc(lf.origin || "—")}<span class="arrow">→</span>${esc(lf.destination || "—")}</div>
         <div class="sub">${esc(lf.flight_no || lf.aircraft || "")} · block ${hm(lf.block_min)} · ${fmt(lf.distance_nm)} nm · ${esc(lf.created_at.replace("T", " ").slice(0, 16))}</div></div>
-        <div style="text-align:center"><b style="font-size:26px;color:${scoreColor(lf.score)}">${esc(lf.grade)}</b><div class="sub">${lf.score}/100</div></div></div>
+        <div style="text-align:center"><b style="font-size:26px;color:${lf.grade ? scoreColor(lf.score) : "var(--muted)"}">${esc(lf.grade || "—")}</b><div class="sub">${lf.grade ? `${lf.score}/100` : t("Imported")}</div></div></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-openflight="${lf.id}">View flight</button>
         <button class="btn" data-flightmap="${lf.id}">🗺 Map</button></div></div>` : "";
   const ld = deps[0];
@@ -443,3 +443,34 @@ document.querySelector("header").addEventListener("dblclick", (e) => {
 document.querySelectorAll("[data-win]").forEach((b) => b.onclick = () => winAction(b.dataset.win));
 document.querySelectorAll("#win-edges [data-edge]").forEach((el) => el.addEventListener("mousedown", (e) => {
   if (e.button === 0) { e.preventDefault(); winAction("resize", { edge: el.dataset.edge }); } }));
+
+// ------------------------------------------------------------------ add-on scenery installed in the sims
+let SCENERY = { airports: {}, packages: [], status: "idle", n_airports: 0 };
+async function loadScenery() {
+  try { SCENERY = await (await fetch("/api/scenery")).json(); } catch (e) { return; }
+  renderScenery();
+  if (typeof sceneryLayerSync === "function") sceneryLayerSync();
+  if (typeof renderFlightCard === "function" && document.body.classList.contains("view-map")) renderFlightCard(true);
+}
+// the add-on packages for an airport, or null
+function sceneryFor(icao) { const s = icao && SCENERY.airports && SCENERY.airports[String(icao).toUpperCase()]; return s && s.length ? s : null; }
+function sceneryTitle(icao) {
+  const s = sceneryFor(icao); if (!s) return "";
+  return `${t("Add-on scenery")}: ` + s.map((p) => `${p.title}${p.creator ? ` (${p.creator})` : ""} · ${p.sim}`).join("; ");
+}
+function renderScenery() {
+  if (!$("sc-text")) return;
+  const s = SCENERY;
+  $("sc-text").textContent = s.status === "scanning" ? t("Looking for add-on scenery…")
+    : s.status === "off" ? t("Not available") : s.n_airports
+      ? `${s.n_airports} ${t(s.n_airports === 1 ? "airport" : "airports")} ${t("in")} ${s.packages.length} ${t(s.packages.length === 1 ? "package" : "packages")}`
+      : s.scanned_at ? t("No add-on airports found") : "—";
+  $("sc-rescan").disabled = s.status === "scanning" || s.status === "off";
+  const pk = [...(s.packages || [])].sort((a, b) => (a.airports[0] || "").localeCompare(b.airports[0] || ""));
+  $("sc-list").innerHTML = pk.length ? `<details><summary>${t("Show the list")}</summary><div class="sc-rows">${pk.map((p) =>
+    `<div class="sc-row"><b>${p.airports.slice(0, 6).map(esc).join(" ")}${p.airports.length > 6 ? ` +${p.airports.length - 6}` : ""}</b>
+      <span class="grow">${esc(p.title)}${p.creator ? ` <span class="sub">${esc(p.creator)}</span>` : ""}</span><span class="sub">${esc(p.sim)}</span></div>`).join("")}</div></details>` : "";
+}
+$("sc-rescan").onclick = async () => {
+  await post("/api/scenery/rescan"); SCENERY.status = "scanning"; renderScenery();
+};

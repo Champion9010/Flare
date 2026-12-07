@@ -87,6 +87,10 @@ def cmd_run(a: argparse.Namespace) -> int:
         engine.hangar.start_photos()          # photos of your aircraft from Planespotters.net
     from .networks import Networks
     engine.networks = Networks(HOME, runways=lambda: detector.runways)
+    from .scenery import Scenery, known_from
+    app.scenery = Scenery(HOME, communities=(lambda: []) if a.demo else app._communities,
+                          known=known_from(lambda: detector.runways, lambda: engine.networks.vatspy()),
+                          xplane=(lambda: []) if a.demo else None, publish=hub.publish)
     from .vatsim import OnlineWatch
     engine.online = OnlineWatch(settings, engine, flight=lambda: app.flight, diversion=lambda: app.diversion,
                                 publish=hub.publish)
@@ -144,6 +148,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     app.quit_hooks.append(resume.save)
     engine.start()
     engine.presence.start()
+    app.scenery.scan_async()                  # which airports you have add-on scenery for (quick after the first time)
     if not a.demo:
         engine.online.start()
     from .leaderboard import Leaderboard

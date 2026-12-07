@@ -347,7 +347,7 @@ def flight_context(flight: Optional[dict], rep: dict) -> Optional[dict]:
         return None
     ctx = {k: flight.get(k) for k in ("flight", "callsign", "origin", "destination", "alternate", "aircraft",
                                        "registration", "units", "id", "plan_burn", "block_min", "distance_nm",
-                                       "route_points", "procedures", "hangar_id")}
+                                       "route_points", "procedures", "hangar_id", "sched_out", "sched_in")}
     ctx["route_matches"] = (rep.get("origin") == flight.get("origin") or rep.get("origin") is None) and \
         rep.get("destination") == flight.get("destination")
     kg = (flight.get("units") or "kgs").lower().startswith("kg")
@@ -364,18 +364,32 @@ def flight_context(flight: Optional[dict], rep: dict) -> Optional[dict]:
 
 
 def on_time(flight: dict, rep: dict) -> dict:
-    """On-time performance against the SimBrief schedule (an arrival within 15 minutes counts as on time)."""
+    """On-time performance against the SimBrief schedule (an arrival within 15 minutes counts as on time).
+
+    Uses the real block-off and block-on times when Flare saw them; otherwise works them out from when the flight
+    was logged (at the take-off, or at the touchdown for a flight that started in the air) and its times."""
     from datetime import datetime
     out: dict = {}
+    tm = rep.get("times") or {}
     try:
-        started = datetime.strptime(rep.get("created_at") or "", "%Y-%m-%dT%H:%M:%S").timestamp()
+        logged = datetime.strptime(rep.get("created_at") or "", "%Y-%m-%dT%H:%M:%S").timestamp()
     except ValueError:
-        return out
-    block = (rep.get("times") or {}).get("block_min")
-    if flight.get("sched_out") and rep.get("departure_id"):
-        out["off_block_delay_min"] = round((started - flight["sched_out"]) / 60)
-    if flight.get("sched_in") and block is not None and rep.get("landing_id"):
-        delay = round((started + block * 60 - flight["sched_in"]) / 60)
+        logged = None
+    off = rep.get("block_off_at")
+    if not off and logged is not None and rep.get("departure_id"):
+        off = logged - (tm.get("taxi_out_min") or 0) * 60
+    on = rep.get("block_on_at")
+    if not on and logged is not None:
+        if rep.get("departure_id") and off and tm.get("block_min") is not None:
+            on = off + tm["block_min"] * 60
+        elif not rep.get("departure_id"):
+            on = logged + (tm.get("taxi_in_min") or 0) * 60
+    if flight.get("sched_out") and off and rep.get("departure_id"):
+        d = round((off - flight["sched_out"]) / 60)
+        if abs(d) < 24 * 60:
+            out["off_block_delay_min"] = d
+    if flight.get("sched_in") and on and rep.get("landing_id"):
+        delay = round((on - flight["sched_in"]) / 60)
         if abs(delay) < 24 * 60:                      # a plan from another day says nothing about punctuality
             out["arrival_delay_min"] = delay
             out["on_time"] = delay <= 15

@@ -18,7 +18,7 @@ from flare.updater import Updater
 
 READS = ["/api/ping", "/api/panel", "/api/startup", "/api/status", "/api/landings", "/api/achievements", "/api/app",
          "/api/changelog", "/api/departures", "/api/departures/stats", "/api/flights", "/api/flights/stats",
-         "/api/flights/routes", "/api/logbook", "/api/bests", "/api/trends", "/api/hangar", "/api/landings/1", "/api/friends", "/api/trash", "/api/tags"]
+         "/api/flights/routes", "/api/logbook", "/api/bests", "/api/trends", "/api/hangar", "/api/landings/1", "/api/friends", "/api/trash", "/api/tags", "/api/scenery"]
 PAGES = ["/", "/panel", "/overlay", "/splash", "/stream", "/i18n.js"]
 
 
@@ -218,3 +218,15 @@ def test_move_flights_endpoint(api):
     assert lb.get_flight(fid)["flight"]["registration"] == "G-EZBB"
     assert call(f"/api/hangar/{src['id']}/move", "POST", {"to": dst["id"]})[0] == 400          # nothing left to move
     assert call(f"/api/hangar/{src['id']}/move", "POST", {"to": "x"})[0] == 400
+
+
+def test_import_flights_endpoint(api):
+    call, _, lb = api
+    csv = "Date,From,To,Aircraft,Block time\n2026-11-01,EGLL,LFPG,A320,1:10\nbad,EGLL,LFPG,A320,1:00\n"
+    code, _, body = call("/api/import/flights", "POST", {"csv": csv})
+    r = json.loads(body)
+    assert code == 200 and r["ready"] == 1 and r["skipped_n"] == 1 and not lb.list_flights()
+    r = json.loads(call("/api/import/flights", "POST", {"csv": csv, "commit": True})[2])
+    assert r["imported"] == 1 and lb.list_flights()[0]["block_min"] == 70
+    assert call("/api/import/flights", "POST", {"csv": "a,b\n1,2\n"})[0] == 400
+    assert call("/api/import/flights", "POST", {"csv": csv}, flare=False)[0] == 403

@@ -44,7 +44,8 @@ function renderStats() {
       <div><b>${hm(fs.air_min)}</b><small>Air hours</small></div>
       <div><b>${fmt(fs.distance_nm)} nm</b><small>Distance flown</small></div>
       <div><b>${fs.airports}</b><small>Airports</small></div>
-      <div><b>${fmt(fs.avg_score)}</b><small>Average grade score</small></div>` : "";
+      <div><b>${fmt(fs.avg_score)}</b><small>Average grade score</small></div>
+      ${punctualityTile(fs.punctuality)}` : "";
     return;
   }
   $("stats").innerHTML = logTab === "landings" ? (st.n ? `
@@ -61,6 +62,22 @@ function renderStats() {
     <div><b>${fmt(d.avg_score)}</b><small>Average score</small></div>
     <div><b>${fmt(d.best_score)}</b><small>Best score</small></div>` : "");
 }
+// on-time performance of the flights flown to a schedule (SimBrief or typed in on the map)
+function punctualityTile(p) {
+  if (!p || !p.n) return "";
+  const avg = p.avg_delay_min, sign = avg > 0 ? "+" : "";
+  const tip = `${p.on_time} ${t("of")} ${p.n} ${t("flights flown to a schedule arrived no more than 15 minutes late")}`
+    + (p.early ? ` · ${p.early} ${t("early")}` : "") + ` · ${t("worst")} +${p.worst_delay_min} min`
+    + (p.departures ? ` · ${t("left late")}: ${p.left_late} ${t("of")} ${p.departures}` : "");
+  return `<div class="punct" title="${esc(tip)}" data-punct="1"><b style="color:${p.pct >= 80 ? css("--good") : p.pct >= 60 ? css("--warn") : css("--bad")}">${p.pct}%</b>
+    <small>${t("On time")} · ${t("avg")} ${sign}${avg} min</small></div>`;
+}
+function delayBadge(r) {
+  const d = r.arrival_delay_min;
+  if (d === null || d === undefined) return "";
+  const late = d > 15, txt = d === 0 ? t("on time") : `${d > 0 ? "+" : "−"}${Math.abs(d)}′`;
+  return `<span class="dly ${late ? "late" : d < 0 ? "early" : "ok"}" title="${t(late ? "Arrived late" : "On time")}: ${d > 0 ? "+" : ""}${d} min ${t("against the schedule")}">${txt}</span>`;
+}
 document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
   logTab = b.dataset.tab; sortK = "id"; sortDir = -1;
   document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("sel", x === b));
@@ -74,7 +91,7 @@ document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
 const LOG_FILTERS = {
   route: "route", from: "from", origin: "from", to: "to", dest: "to", destination: "to", airport: "airport",
   aircraft: "aircraft", type: "aircraft", reg: "reg", registration: "reg", flight: "flight", callsign: "flight",
-  tag: "tag", before: "before", after: "after", on: "on",
+  tag: "tag", before: "before", after: "after", on: "on", ontime: "ontime", punctual: "ontime", imported: "imported",
 };
 function parseLogQuery(q) {
   const out = { terms: [], filters: [] };
@@ -99,7 +116,8 @@ function logFields(r) {
   const dest = (r.destination || (logTab === "landings" ? r.airport : "") || "").toLowerCase();
   return { origin, dest, aircraft: (r.aircraft || "").toLowerCase(), reg: (r.registration || "").toLowerCase(),
     flight: (r.flight_no || r.flight || "").toLowerCase(), tags: (r.tags || []).map((x) => String(x).toLowerCase()),
-    date: (r.created_at || "").slice(0, 10), runway: (r.runway || "").toLowerCase() };
+    date: (r.created_at || "").slice(0, 10), runway: (r.runway || "").toLowerCase(),
+    delay: r.arrival_delay_min ?? null, imported: !!r.imported };
 }
 function logMatches(r, q) {
   if (!q.terms.length && !q.filters.length) return true;
@@ -121,6 +139,11 @@ function logMatches(r, q) {
       if (k === "before") return !!f.date && f.date < v;
       if (k === "after") return !!f.date && f.date > v;
       if (k === "on") return f.date.startsWith(v);
+      if (k === "ontime") {
+        if (f.delay === null) return false;
+        return /^(no|late|n|false|0)$/.test(v) ? f.delay > 15 : /^early$/.test(v) ? f.delay < 0 : f.delay <= 15;
+      }
+      if (k === "imported") return /^(no|n|false|0)$/.test(v) ? !f.imported : f.imported;
       return true;
     });
     if (!ok) return false;
@@ -144,7 +167,9 @@ $("log-q-help").onclick = () => {
   box.innerHTML = [ex("route:EGLL-KJFK", t("flights between two airports, either way")), ex("from:EGLL", t("departed from")),
     ex("to:KJFK", t("arrived at")), ex("airport:EGJJ", t("from or to")), ex("aircraft:A320,B738", t("type (several with commas)")),
     ex("reg:G-EZAB", t("registration")), ex("flight:BAW", t("flight number")), ex("tag:cargo", t("tag (quotes for spaces: tag:\"world tour\")")),
-    ex("after:2026-01-01", t("and")) + " " + ex("before:2026-07-01", t("dates")), t("Anything else is searched everywhere.")].join("<br>");
+    ex("after:2026-01-01", t("and")) + " " + ex("before:2026-07-01", t("dates")),
+    ex("ontime:yes", t("arrived on time")) + " " + ex("ontime:late", t("or late, against the schedule")),
+    ex("imported:yes", t("flights imported from a CSV file")), t("Anything else is searched everywhere.")].join("<br>");
   box.querySelectorAll("[data-ex]").forEach((c) => c.onclick = () => addLogFilter(c.dataset.ex));
 };
 
@@ -167,9 +192,9 @@ function renderLog() {
     const shown = logEntries.filter((r) => logMatches(r, lq));
     $("log-q-count").textContent = logQ.trim() ? `${shown.length} ${t("of")} ${logEntries.length}` : "";
     const fsort = [...shown].sort((a, b) => ((key(a) ?? -1e9) > (key(b) ?? -1e9) ? 1 : (key(a) ?? -1e9) < (key(b) ?? -1e9) ? -1 : 0) * sortDir);
-    const grade = (r) => `<b style="color:${scoreColor(r.score)}">${r.grade}</b> ${r.score}`;
+    const grade = (r) => r.grade ? `<b style="color:${scoreColor(r.score)}">${r.grade}</b> ${r.score}` : `<span class="sub">—</span>`;
     $("log").innerHTML = fsort.length ? fsort.map((r) => r.kind === "flight" ? `<tr data-flight="${r.id}" class="${r.id === selectedFlight ? "sel" : ""}">
-      <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight_no || "—")} ${tagChips(r.tags)}</td><td>${esc(r.aircraft || "—")}</td>
+      <td>${r.id}</td><td>${esc(r.created_at.replace("T", " "))}</td><td>${esc(r.flight_no || "—")} ${delayBadge(r)}${r.imported ? `<span class="tag" title="${t("Imported from a CSV file")}">${t("Imported")}</span>` : ""} ${tagChips(r.tags)}</td><td>${esc(r.aircraft || "—")}</td>
       <td>${esc(r.origin || "—")}</td><td>${esc(r.destination || "—")}</td><td>${hm(r.block_min)}</td><td>${hm(r.air_min)}</td>
       <td>${fmt(r.distance_nm)} nm</td><td>${r.fuel_lb ? fmtW(r.fuel_lb) : "—"}</td>
       <td>${grade(r)}</td>
@@ -228,6 +253,7 @@ function renderLog() {
     <td><button class="del" title="Delete" data-del="${r.id}">✕</button></td></tr>`).join("")
     : `<tr><td colspan="11" class="empty">Your logbook is empty.</td></tr>`;
 }
+$("stats").addEventListener("click", (e) => { if (e.target.closest("[data-punct]")) addLogFilter("ontime:late"); });
 $("log-head").addEventListener("click", (e) => {
   const k = e.target.dataset.k; if (!k) return;
   sortDir = sortK === k ? -sortDir : -1; sortK = k; renderLog();
@@ -279,3 +305,74 @@ function toast(r) {
   $("toast").classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => $("toast").classList.remove("show"), 10000);
 }
+
+// ------------------------------------------------------------------ import flights from a CSV file
+const IMP = { text: "", name: "", opts: { dayfirst: "auto", fuel_unit: "auto" } };
+const IMP_FIELDS = { date: "Date", origin: "From", destination: "To", aircraft: "Aircraft", registration: "Registration",
+  flight_no: "Flight", block: "Block time", air: "Air time", distance: "Distance", fuel: "Fuel", landing_rate: "Landing rate",
+  off_blocks: "Off blocks", on_blocks: "On blocks", notes: "Notes", tags: "Tags" };
+$("log-import-btn").onclick = () => { $("log-import-file").value = ""; $("log-import-file").click(); };
+$("log-import-file").onchange = async () => {
+  const file = $("log-import-file").files[0]; if (!file) return;
+  if (file.size > 20e6) { alert(t("That file is too big (20 MB at most)")); return; }
+  IMP.text = await file.text(); IMP.name = file.name; IMP.opts = { dayfirst: "auto", fuel_unit: "auto" };
+  if (logTab !== "flights") showLogTab("flights");
+  importPreview();
+};
+async function importPreview() {
+  const box = $("log-import");
+  box.style.display = ""; box.innerHTML = `<div class="sub">${t("Reading")} ${esc(IMP.name)}…</div>`;
+  const r = await post("/api/import/flights", { csv: IMP.text, options: importOpts() });
+  renderImport(r);
+}
+function importOpts() {
+  const o = IMP.opts, b = (v) => v === "auto" ? "auto" : v === "true";
+  return { dayfirst: b(o.dayfirst), fuel_unit: o.fuel_unit };
+}
+function renderImport(r) {
+  const box = $("log-import");
+  const close = `<button class="hbtn imp-x" id="imp-close" title="${t("Close")}">✕</button>`;
+  if (!r || r.error) {
+    box.innerHTML = `${close}<b>⇪ ${t("Import flights")}</b> · ${esc(IMP.name)}<div class="msg" style="color:var(--bad);margin-top:6px">${esc(t((r && r.error) || "That file couldn't be read"))}</div>
+      ${r && r.unmapped && r.unmapped.length ? `<div class="sub">${t("Columns in the file")}: ${r.unmapped.map(esc).join(", ")}</div>` : ""}
+      <div class="sub">${t("Flare needs at least a date, a departure airport and an arrival airport column (ICAO codes).")}</div>`;
+    $("imp-close").onclick = closeImport; return;
+  }
+  const cols = Object.entries(r.columns || {}).map(([f, h]) => `<span class="imp-col"><b>${t(IMP_FIELDS[f] || f)}</b> ← ${esc(h)}</span>`).join("");
+  const sel = (id, val, opts) => `<select class="wiz-input" id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${String(val) === v ? "selected" : ""}>${t(l)}</option>`).join("")}</select>`;
+  const rows = (r.sample || []).map((s) => `<tr><td>${esc(s.date)}</td><td>${esc(s.flight_no || "—")}</td><td>${esc(s.origin)} → ${esc(s.destination)}</td>
+    <td>${esc(s.aircraft || "—")}${s.registration ? ` · ${esc(s.registration)}` : ""}</td><td>${hm(s.block_min)}</td>
+    <td>${s.distance_nm != null ? fmt(s.distance_nm) + " nm" : "—"}</td><td>${s.fuel_lb ? fmtW(s.fuel_lb) : "—"}</td>
+    <td>${s.vs_fpm != null ? fmt(s.vs_fpm) + " fpm" : "—"}</td></tr>`).join("");
+  box.innerHTML = `${close}<b>⇪ ${t("Import flights")}</b> · ${esc(IMP.name)}
+    <div class="imp-sum"><b>${r.ready}</b> ${t(r.ready === 1 ? "flight ready to import" : "flights ready to import")}
+      ${r.duplicates ? ` · ${r.duplicates} ${t("already in your logbook")}` : ""}
+      ${r.skipped_n ? ` · <span style="color:var(--warn)">${r.skipped_n} ${t(r.skipped_n === 1 ? "row skipped" : "rows skipped")}</span>` : ""}</div>
+    <div class="imp-cols">${cols}</div>
+    ${r.unmapped && r.unmapped.length ? `<div class="sub">${t("Not used")}: ${r.unmapped.map(esc).join(", ")}</div>` : ""}
+    <div class="imp-opts"><label>${t("Dates")} ${sel("imp-df", IMP.opts.dayfirst === "auto" ? String(r.dayfirst) : IMP.opts.dayfirst,
+      [["true", "day/month/year"], ["false", "month/day/year"]])}</label>
+      ${r.columns && r.columns.fuel ? `<label>${t("Fuel in")} ${sel("imp-fu", IMP.opts.fuel_unit === "auto" ? r.fuel_unit : IMP.opts.fuel_unit, [["lb", "lb"], ["kg", "kg"]])}</label>` : ""}</div>
+    ${rows ? `<div class="tbl imp-tbl"><table><thead><tr><th>${t("Date")}</th><th>${t("Flight")}</th><th>${t("Route")}</th><th>${t("Aircraft")}</th>
+      <th>${t("Block")}</th><th>${t("Distance")}</th><th>${t("Fuel")}</th><th>${t("Landing")}</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${r.ready > (r.sample || []).length ? `<div class="sub">${t("and")} ${r.ready - r.sample.length} ${t("more")}</div>` : ""}` : ""}
+    ${r.skipped_n ? `<details class="sub"><summary>${t("Skipped rows")}</summary>${r.skipped.map((s) => `${t("line")} ${s.line}: ${esc(t(s.why))}`).join("<br>")}${r.skipped_n > r.skipped.length ? "<br>…" : ""}</details>` : ""}
+    <div class="sub" style="margin-top:6px">${t("Imported flights have their route, times and figures but no track or grade. Aircraft with a registration are added to your hangar.")}</div>
+    <div style="margin-top:8px"><button class="btn primary" id="imp-go" ${r.ready ? "" : "disabled"}>${t("Import")} ${r.ready} ${t(r.ready === 1 ? "flight" : "flights")}</button>
+      <button class="btn" id="imp-cancel">${t("Cancel")}</button></div>`;
+  $("imp-close").onclick = $("imp-cancel").onclick = closeImport;
+  if ($("imp-df")) $("imp-df").onchange = () => { IMP.opts.dayfirst = $("imp-df").value; importPreview(); };
+  if ($("imp-fu")) $("imp-fu").onchange = () => { IMP.opts.fuel_unit = $("imp-fu").value; importPreview(); };
+  $("imp-go").onclick = async () => {
+    $("imp-go").disabled = true; $("imp-go").textContent = t("Importing…");
+    const res = await post("/api/import/flights", { csv: IMP.text, options: importOpts(), commit: true });
+    if (!res || res.error) { alert(t((res && res.error) || "The import failed")); renderImport(res); return; }
+    box.innerHTML = `${close}<b>✓ ${res.imported} ${t(res.imported === 1 ? "flight imported" : "flights imported")}</b>
+      <span class="sub">· <a href="#" id="imp-show">${t("Show them")}</a></span>`;
+    $("imp-close").onclick = closeImport;
+    $("imp-show").onclick = (e) => { e.preventDefault(); closeImport(); setLogQuery("imported:yes"); };
+    IMP.text = "";
+    loadLog();
+  };
+}
+function closeImport() { $("log-import").style.display = "none"; $("log-import").innerHTML = ""; IMP.text = ""; }

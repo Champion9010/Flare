@@ -243,6 +243,8 @@ async function openMap() {
     radarLayer();
     MAP.routes = L.layerGroup().addTo(MAP.map);
     MAP.busy = L.layerGroup().addTo(MAP.map);
+    MAP.scenery = L.layerGroup().addTo(MAP.map);
+    $("ml-scenery").onchange = () => { saveMapOptions(); sceneryLayerSync(); };
     for (const id of ["ml-routes", "ml-busy"]) {
       $(id).onchange = () => { saveMapOptions(); id === "ml-routes" ? drawMyRoutes() : pollNetworks(); };
     }
@@ -285,7 +287,7 @@ function saveLayers() {
   post("/api/settings", { map_layers: on.join(",") });
 }
 // the Layers boxes, kept in Flare's settings so they come back after a restart ("Follow my aircraft" always starts on)
-const MAP_OPTS = ["ml-plan", "ml-procs", "ml-ground", "ml-trails", "ml-radar", "ml-routes", "ml-busy"];
+const MAP_OPTS = ["ml-plan", "ml-procs", "ml-ground", "ml-trails", "ml-radar", "ml-routes", "ml-busy", "ml-scenery"];
 const MAP_OPTS_OLD = { "ml-procs": "flare.procs", "ml-ground": "flare.ground", "ml-trails": "flare.trails", "ml-radar": "flare.radar",
   "ml-routes": "flare.ml-routes", "ml-busy": "flare.ml-busy" };        // where older versions kept them (browser storage)
 function saveMapOptions() {
@@ -306,7 +308,7 @@ function restoreLayers() {
   routeStyleSync();
   MAP.traffic.trails = $("ml-trails").checked; MAP.traffic._redraw();
   radarLayer(); drawMyRoutes(); drawGround(); pollNetworks(true);
-  redrawPlan();
+  redrawPlan(); sceneryLayerSync();
 }
 // ---- live
 function liveMode() {
@@ -490,6 +492,21 @@ function nmBetween(a, b) {
 const fcAlt = (s) => s ? (s.on_ground ? "GND" : Math.round(s.alt_ft).toLocaleString() + " ft") : "—";
 const fcGs = (s) => s ? Math.round(s.gs_kt) + " kt" : "—";
 const fcVs = (s) => s ? Math.round(s.vs_fpm) + " fpm" : "—";
+// a small "add-on scenery installed" mark next to an airport
+function scBadge(icao) { return sceneryFor(icao) ? `<span class="sc-badge" title="${esc(sceneryTitle(icao))}">${t("SCN")}</span>` : ""; }
+// airports you have add-on scenery for, on the map
+function sceneryLayerSync() {
+  if (!MAP.map || !MAP.scenery) return;
+  MAP.scenery.clearLayers();
+  if (!$("ml-scenery").checked) return;
+  for (const [icao, pk] of Object.entries(SCENERY.airports || {})) {
+    const p = pk.find((x) => x.lat != null && x.lon != null);
+    if (!p) continue;
+    L.circleMarker([p.lat, p.lon], { radius: 4.5, color: "#16a34a", weight: 2, fillColor: "#4ade80", fillOpacity: .85, pane: "markerPane" })
+      .bindTooltip(`<b>${esc(icao)}</b> · ${esc(pk.map((x) => x.title).join(", "))}<br><span class="sub">${esc([...new Set(pk.map((x) => x.sim))].join(", "))}</span>`,
+        { direction: "top", offset: [0, -4] }).addTo(MAP.scenery);
+  }
+}
 function renderFlightCard(force) {
   if (typeof ratcShow === "function" && $("ratc")) ratcShow();
   const card = $("flight-card");
@@ -595,9 +612,9 @@ function renderFlightCard(force) {
     ? `<div class="fc-photo" style="${hgImage(acPh)}">${photoCredit(acPh)}</div>` : "";
   card.innerHTML = photo + head(title, sub) + `<div class="fc-body">
     ${MAP.paused ? `<div class="fc-paused">⏸ ${t("Tracking is paused — nothing is being logged. Resume it from the ⋯ menu.")}</div>` : ""}
-    ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
+    ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}${scBadge(f.origin)}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
-      <div class="ap" style="text-align:right">${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
+      <div class="ap" style="text-align:right">${scBadge(destId)}${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
     ${f ? fcTimes(f, toGo, s) : ""}
     ${f && f.origin ? `<div class="fc-procs">${fcProcChips(f, procs)}
       ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}

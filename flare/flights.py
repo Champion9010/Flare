@@ -258,7 +258,13 @@ def summarise(f: dict) -> dict:
                  "remaining_lb": round((f.get("block_on") or f.get("touchdown") or {}).get("fuel_lb") or 0) or None},
         "track": f["track"],
         "score": {"total": total, "grade": _grade(total)},
+        # real (unix) times of block-off and block-on, for punctuality against a schedule
+        "block_off_at": _wall(f.get("block_off_wall")), "block_on_at": _wall(f.get("block_on_wall")),
     }
+
+
+def _wall(v) -> Optional[float]:
+    return round(v, 1) if isinstance(v, (int, float)) and v > 0 else None
 
 
 # ------------------------------------------------------------------ fixing a flight's times by hand
@@ -295,6 +301,30 @@ def clock_times(rep: dict, touchdown_at: Optional[str] = None) -> dict:
     if tm.get("taxi_in_min") is not None:
         out["on_blocks"] = _fmt_hhmm(td + tm["taxi_in_min"])
     return out
+
+
+def _clock_epochs(rep: dict, abs_: dict) -> None:
+    """Real block-off / block-on times from typed clock times (local), on the day closest to when the flight was
+    logged, and the punctuality against its schedule worked out again."""
+    from datetime import datetime, timedelta
+    try:
+        logged = datetime.strptime(rep.get("created_at") or "", "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return
+    day = logged.replace(hour=0, minute=0, second=0)
+    first = min(abs_.values())
+
+    def at(minute):
+        t0 = min((day + timedelta(days=d, minutes=first) for d in (-1, 0, 1)), key=lambda c: abs((c - logged).total_seconds()))
+        return round((t0 + timedelta(minutes=minute - first)).timestamp(), 1)
+    rep["block_off_at"] = at(abs_["off_blocks"]) if "off_blocks" in abs_ else None
+    rep["block_on_at"] = at(abs_["on_blocks"]) if "on_blocks" in abs_ else None
+    plan = rep.get("flight")
+    if isinstance(plan, dict) and (plan.get("sched_out") or plan.get("sched_in")):
+        from .simbrief import on_time
+        for k in ("off_block_delay_min", "arrival_delay_min", "on_time"):
+            plan.pop(k, None)
+        plan.update(on_time(plan, rep))
 
 
 def edit_times(rep: dict, data: dict) -> dict:
@@ -338,6 +368,7 @@ def edit_times(rep: dict, data: dict) -> dict:
     tm["block_min"] = float(abs_[seq[-1]] - abs_[seq[0]])
     rep["times"] = tm
     rep["clock"] = {k: _fmt_hhmm(abs_[k]) if k in abs_ else "" for k in CLOCK_KEYS}
+    _clock_epochs(rep, abs_)
     fuel = data.get("fuel_used_lb")
     if fuel not in (None, ""):
         try:

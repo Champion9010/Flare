@@ -236,7 +236,7 @@ class Hangar:
             with self.lb._lock:
                 rows = self.lb._db.execute(
                     f"SELECT id, created_at, origin, destination, flight_no, block_min, distance_nm, score, grade"
-                    f" FROM flights WHERE id IN ({','.join('?' * len(ids))}) ORDER BY id DESC", ids).fetchall()
+                    f" FROM flights WHERE id IN ({','.join('?' * len(ids))}) ORDER BY created_at DESC, id DESC", ids).fetchall()
             flights = [dict(r) for r in rows]
         a["recent"] = flights
         return a
@@ -386,14 +386,16 @@ class Hangar:
             mins = self._flight_minutes(int(rep["id"]))
         mins = max(0.0, float(mins or 0))
         dist = (rep.get("distance") or {}).get("flown_nm") or 0
-        where = rep.get("destination") or a.get("location") or ""
+        # an older flight (an imported one, say) adds its hours but doesn't move the aircraft
+        newer = (rep.get("created_at") or "9") >= (a.get("last_flown") or "")
+        where = (rep.get("destination") or a.get("location") or "") if newer else (a.get("location") or "")
+        flown = (rep.get("created_at") or time.strftime("%Y-%m-%dT%H:%M:%S")) if newer else a.get("last_flown")
         ids = (a["flight_ids"] + ([rep["id"]] if rep.get("id") else []))[-KEEP_FLIGHTS:]
         with self.lb._lock:
             self.lb._db.execute(
                 "UPDATE hangar SET minutes=minutes+?, flights=flights+1, distance_nm=distance_nm+?, location=?,"
                 " last_flown=?, flight_ids=? WHERE id=?",
-                (float(mins), float(dist), where, rep.get("created_at") or time.strftime("%Y-%m-%dT%H:%M:%S"),
-                 json.dumps(ids), a["id"]))
+                (float(mins), float(dist), where, flown, json.dumps(ids), a["id"]))
             self.lb._db.commit()
         rep["hangar_id"] = a["id"]
         return self.get(a["id"])
