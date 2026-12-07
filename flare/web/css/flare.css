@@ -971,3 +971,26 @@ body.friend-report section.log { display: none; }
 .ic-fam b { display: block; font-size: 13px; }
 .ic-codes { font: 11px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); word-break: break-word; max-height: 66px; overflow: auto; }
 .hg-type-ic { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); margin-top: 4px; }
+/* punctuality: delay badge in the logbook, on-time tile */
+.dly { display: inline-block; font-size: 10.5px; line-height: 1.4; padding: 0 6px; border-radius: 99px; margin: 0 2px; font-weight: 600;
+  background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
+.dly.early { background: color-mix(in srgb, #0ea5e9 18%, transparent); color: #0284c7; }
+.dly.late { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+#stats .punct { cursor: pointer; }
+#stats .punct:hover small { text-decoration: underline; }
+/* importing flights from a CSV file */
+.log-import { position: relative; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.log-import .imp-x { position: absolute; top: 8px; right: 8px; }
+.log-import .imp-sum { margin: 8px 0 6px; }
+.log-import .imp-cols { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 4px; }
+.log-import .imp-col { font-size: 11px; padding: 1px 8px; border-radius: 99px; background: var(--panel2); }
+.log-import .imp-opts { display: flex; gap: 14px; margin: 8px 0; flex-wrap: wrap; }
+.log-import .imp-opts select { width: auto; margin-left: 6px; padding: 3px 6px; }
+.log-import .imp-tbl { max-height: 260px; overflow: auto; margin: 6px 0; }
+.log-import details { margin-top: 6px; }
+/* add-on scenery */
+.sc-rows { max-height: 260px; overflow: auto; margin-top: 6px; }
+.sc-row { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.sc-row b { min-width: 90px; font-variant-numeric: tabular-nums; }
+.sc-badge { display: inline-block; font-size: 10px; line-height: 1.35; padding: 0 5px; margin-left: 4px; border-radius: 99px; vertical-align: middle;
+  background: color-mix(in srgb, var(--good) 22%, transparent); color: var(--good); font-weight: 700; cursor: help; }

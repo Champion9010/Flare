@@ -107,6 +107,7 @@ class AppContext:
         (home / "simbrief.json").unlink(missing_ok=True)   # each session starts without a plan until you pick one
         self.discord: Any = None                  # DiscordPresence, set by the app (its status shows in Settings)
         self.hangar: Any = None                   # Hangar, set by the app (manual flights pick an aircraft from it)
+        self.scenery: Any = None                  # Scenery: add-on airports installed in the sims (scenery.py)
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
         self.set_titlebar: Optional[Callable[[bool, str], None]] = None   # colours the window's title bar (desktop window)
         self.window: Any = None                   # WinFrame: Flare's own window buttons, move and resize (winframe.py)

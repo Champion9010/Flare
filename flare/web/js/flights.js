@@ -13,13 +13,13 @@ function onlineTag(r) {
 function renderFlight(r) {
   current = r;
   const tm = r.times, d = r.distance, fu = r.fuel, sc = r.score, f = r.flight;
-  const circ = 2 * Math.PI * 40, off = circ * (1 - sc.total / 100);
+  const circ = 2 * Math.PI * 40, off = circ * (1 - (sc.total || 0) / 100);
   $("r-title").textContent = `Flight #${r.id ?? ""} · ${r.created_at.replace("T", " ")}`;
   $("btn-share").style.display = "none"; $("btn-replay").style.display = "none";
-  $("btn-flightmap").style.display = "";
+  $("btn-flightmap").style.display = r.imported ? "none" : "";
   // each part at least as wide as its label, so a 1-minute taxi still reads "Taxi 1m"
   const seg = (label, min, color) => min ? `<div style="flex:${Math.max(min, 0.5)} 1 0;min-width:max-content;background:${color};padding:4px 6px;color:#fff;font-size:11px;white-space:nowrap">${label} ${hm(min)}</div>` : "";
-  const plan = f ? `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> planned ${esc(f.origin)} → ${esc(f.destination)}
+  const plan = f && !r.imported ? `<div class="plancheck"><b>${esc(f.flight || f.callsign || "Flight")}</b> planned ${esc(f.origin)} → ${esc(f.destination)}
       ${f.route_matches ? `<b style="color:var(--good)">✓ flown as planned</b>` : `<b style="color:var(--warn)">✗ route differs</b>`}
       ${f.actual_burn ? `<div style="margin-top:4px">Trip burn ${fmtW(f.actual_burn, planUnit(f.units))}${f.burn_vs_plan !== undefined ? ` (${fmtW(f.burn_vs_plan, planUnit(f.units), true)} vs plan)` : ""}` +
         `${f.block_vs_plan_min !== undefined ? ` · block ${f.block_vs_plan_min >= 0 ? "+" : ""}${f.block_vs_plan_min} min vs plan` : ""}</div>` : ""}
@@ -33,9 +33,11 @@ function renderFlight(r) {
     <div class="ring"><svg width="92" height="92"><circle cx="46" cy="46" r="40" fill="none" stroke="${css("--panel2")}" stroke-width="8"/>
       <circle cx="46" cy="46" r="40" fill="none" stroke="${scoreColor(sc.total)}" stroke-width="8" stroke-linecap="round"
         stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
-      <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div></div>
+      <div class="g"><div><b>${sc.grade || "—"}</b><small>${sc.total != null ? sc.total + "/100" : t("no grade")}</small></div></div></div></div>
   ${plan}
-  ${!r._friend && (!tm.block_min || r.air_start) && !r.times_edited ? `<div class="ft-missing"><span>⏱</span><div class="grow"><b>${t("Flare didn't see all of this flight")}</b>
+  ${r.imported ? `<div class="ft-missing"><span>⇪</span><div class="grow"><b>${t("Imported from a CSV file")}</b>
+    <div class="sub">${t("Its route, times and figures came from the file, so there's no track, departure or landing analysis, or grade.")}</div></div></div>` : ""}
+  ${!r._friend && !r.imported && (!tm.block_min || r.air_start) && !r.times_edited ? `<div class="ft-missing"><span>⏱</span><div class="grow"><b>${t("Flare didn't see all of this flight")}</b>
     <div class="sub">${t("If it was started late, add your off-blocks and take-off times and fuel so your hours and hangar are right.")}</div></div>
     <button class="btn" data-ftedit="1">${t("Add times")}</button></div>` : ""}
   <div style="display:flex;border-radius:8px;overflow:hidden;margin-top:14px">${seg("Taxi", tm.taxi_out_min, "#52525b")}${seg("Air", tm.air_min, css("--accent"))}${seg("Taxi", tm.taxi_in_min, "#52525b")}</div>
@@ -52,13 +54,14 @@ function renderFlight(r) {
   </div>
   ${r._friend ? "" : `<button class="ft-edit" data-ftedit="1">✎ ${t("Edit times & fuel")}</button>`}${r.times_edited
     ? ` <span class="ft-edited">${r._friend ? "⏱ " : "· "}${t("times entered by hand")}${r.clock && r.clock.off_blocks ? ` (${t("off blocks")} ${esc(r.clock.off_blocks)})` : ""}</span>` : ""}
-  <div class="section"><h3>Departure &amp; landing</h3><div class="gates">
+  ${r.imported ? "" : `<div class="section"><h3>Departure &amp; landing</h3><div class="gates">
     ${r.departure_id ? `<div class="gate" style="cursor:pointer" data-fdep="${r.departure_id}"><span class="dot" style="background:${scoreColor(r.departure_score)}"></span>
       <div class="grow"><b>Departure</b> ${esc([r.origin, r.origin_rwy].filter(Boolean).join(" "))} — score ${r.departure_score}</div><span class="sub">View →</span></div>`
       : `<div class="gate"><span class="dot" style="background:var(--muted)"></span><div>No departure — this flight started in the air</div></div>`}
     ${r.landing_id ? `<div class="gate" style="cursor:pointer" data-fland="${r.landing_id}"><span class="dot" style="background:${scoreColor(r.landing_score)}"></span>
       <div class="grow"><b>Landing</b> ${esc([r.destination, r.destination_rwy].filter(Boolean).join(" "))} — ${fmt(r.landing_vs_fpm)} fpm, score ${r.landing_score}</div><span class="sub">View →</span></div>` : ""}
-  </div><div class="msg" style="margin-top:6px">Flight grade = 40% departure + 60% landing.</div></div>
+  </div><div class="msg" style="margin-top:6px">Flight grade = 40% departure + 60% landing.</div></div>`}
+  ${r.imported && r.landing_vs_fpm != null ? `<div class="section"><h3>${t("Landing")}</h3><div><b style="color:${vsColor(r.landing_vs_fpm)}">${fmt(r.landing_vs_fpm)} fpm</b> ${t("at")} ${esc(r.destination || "")}</div></div>` : ""}
   ${r.stand_out || r.stand_in ? `<div class="section"><h3>Stands</h3><div>${r.stand_out ? `${t("Departed from stand")} <b>${esc(r.stand_out)}</b>` : ""}
     ${r.stand_out && r.stand_in ? " · " : ""}${r.stand_in ? `${t("arrived at stand")} <b>${esc(r.stand_in)}</b>` : ""}</div></div>` : ""}
   ${r._friend ? ((r.tags || []).length ? `<div class="section"><h3>🏷 ${t("Tags")}</h3><div class="tag-edit">${(r.tags || []).map((x) => `<span class="ftag">${esc(x)}</span>`).join("")}</div></div>` : "")

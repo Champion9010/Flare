@@ -164,6 +164,7 @@
           <label class="mrow"><input type="checkbox" id="ml-trails"> All traffic trails</label>
           <label class="mrow"><input type="checkbox" id="ml-radar"> Weather radar</label>
           <label class="mrow"><input type="checkbox" id="ml-routes"> My routes</label>
+          <label class="mrow"><input type="checkbox" id="ml-scenery" checked> My add-on scenery <i class="ndot" style="background:#4ade80;margin-left:auto"></i></label>
           <label class="mrow"><input type="checkbox" id="ml-busy" checked> Busy airports</label>
           <div class="map-h">Online networks</div>
           <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"><i class="ndot" data-dot="flare"></i> <span>Flare pilots</span><b class="cnt" data-cnt="flare:pilots"></b></label>
@@ -253,13 +254,14 @@
   <section class="card log">
     <div class="flex"><h2 style="margin:0">Logbook</h2>
       <div class="tabs grow"><button class="tab sel" data-tab="flights">Flights</button><button class="tab" data-tab="landings">Landings</button><button class="tab" data-tab="departures">Departures</button><button class="tab" data-tab="trash">Trash</button></div>
-      <button class="btn" id="log-trash-btn" style="margin-right:8px">🗑 Trash</button><a class="btn" href="/api/flights.csv" id="export-link">Export CSV</a></div>
+      <button class="btn" id="log-import-btn" style="margin-right:8px" title="Import flights from another logbook's CSV file">⇪ Import CSV</button><input type="file" id="log-import-file" accept=".csv,.txt,.tsv,text/csv" style="display:none"><button class="btn" id="log-trash-btn" style="margin-right:8px">🗑 Trash</button><a class="btn" href="/api/flights.csv" id="export-link">Export CSV</a></div>
     <div class="stats" id="stats" style="margin-top:12px"></div>
     <div class="log-search" id="log-search"><input class="wiz-input" id="log-q" type="search" autocomplete="off" spellcheck="false"
       placeholder="Search — e.g. route:EGLL-KJFK tag:cargo aircraft:A320">
       <button class="hbtn" id="log-q-help" type="button" title="Search help">?</button>
       <span class="sub" id="log-q-count"></span></div>
     <div class="log-help" id="log-help" style="display:none"></div>
+    <div class="log-import" id="log-import" style="display:none"></div>
     <div class="log-map" id="log-map" style="display:none"></div>
     <div class="tbl"><table>
       <thead id="log-head"></thead>
@@ -475,6 +477,13 @@
       <label class="btn" style="cursor:pointer">Restore from backup…<input type="file" id="bk-file" accept=".zip" style="display:none"></label>
       <button class="btn primary" id="bk-restart" style="display:none">Restart now</button></div>
     <div class="msg" id="bk-msg">Backs up your whole logbook (flights, landings, departures, badges) and settings to Documents\Flare Backups.</div>
+  </section>
+  <section id="sc-section">
+    <h3>Add-on scenery</h3>
+    <div class="row"><span class="grow" id="sc-text">—</span><button class="btn" id="sc-rescan">Scan again</button></div>
+    <div class="msg">Flare looks through your MSFS Community folder (and add-ons from the Marketplace) and X-Plane's Custom Scenery for
+      add-on airports, and marks them on the map and on your flight card. Nothing is changed or uploaded.</div>
+    <div class="sc-list" id="sc-list"></div>
   </section>
   <section id="rw-section">
     <h3>Runway database</h3>

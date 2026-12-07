@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.8] - 2026-12-07
+## [1.8.1] - 2026-12-07
 
 ### Added
 - **Search your logbook.** A search box above the logbook finds flights as you type. Type anything (an airport, aircraft, registration, flight number or tag), or use filters: `route:EGLL-KJFK` (flights between two airports, either way), `from:`, `to:`, `airport:`, `aircraft:A320,B738`, `reg:`, `flight:`, `tag:`, `after:2026-01-01` and `before:`. Combine as many as you like. Click **?** next to the box for the list; click an example to add it. The count shows how many flights match.
@@ -12,9 +12,15 @@ All notable changes to Flare. Newest first.
 - **Routes drawn the way they're flown.** SIDs and STARs on the map now curve through their turns instead of joining fixes with straight lines: the turn starts before a fly-by fix so the aircraft rolls out on the next leg, and a fly-over fix is crossed before the turn. A departure starts down its runway and turns towards the first fix; an arrival ends on a final approach lined up with the runway, with a base leg when it comes in from the side.
 - **Route style.** Under the map's layers, pick **Simple** (a plain line), **Detailed** (curved procedures with symbols for VORs, NDBs and waypoints, their frequencies, planned altitudes and an ILS feather off the landing runway) or **Custom** to choose which of those to show.
 - **Aircraft icons by type.** Your aircraft and the traffic on the map are drawn with a silhouette that matches their type (airliners, wide-bodies, four-engined jets, regional and business jets, turboprops, light aircraft, helicopters, gliders, military jets, balloons and more) and sized to match, so an A380 looks bigger than a Cessna. **✈ Map icons** in the 🛩 Hangar shows every icon and which types use it, and each aircraft in your hangar shows its icon.
+- **Import flights from a CSV file.** **⇪ Import CSV** above the logbook brings in flights from another logbook or a spreadsheet. Flare recognises the usual column names (date, from and to airports, aircraft, registration, flight number, block and air time, distance, fuel, landing rate, off and on blocks, notes and tags), works out the units (kg or lb, km or nm, "1:35", "95" or "1.6" hours) and whether dates are day/month or month/day, then shows what it found before anything is saved. You can change the date order and fuel unit, see which rows it skipped and why, and flights already in your logbook (same day and route) are left out. Imported flights show **Imported** in the logbook (search `imported:yes`), keep their route, times and figures, and count towards your totals and your aircraft's hours in the 🛩 Hangar, without moving an aircraft that has flown since.
+- **Punctuality.** Flights flown to a schedule (from SimBrief or typed in on the map) now show how early or late they arrived next to the flight number in the logbook: green when on time, orange when more than 15 minutes late. A new **On time** figure above the logbook gives the share of flights that arrived on time and the average delay; hover it for the worst delay and how often you left late, or click it to list the late ones. Search `ontime:yes`, `ontime:late` or `ontime:early`.
+- **Your add-on scenery.** Flare finds the add-on airports you've installed: in the MSFS 2020 and 2024 Community folder, add-ons bought in the Marketplace, and X-Plane's Custom Scenery. Airports you have scenery for get a green **SCN** mark on your flight card and on airport labels on the map (hover it for the package), and a new **My add-on scenery** layer shows them all. ⚙ Settings → *Add-on scenery* lists what was found, with **Scan again** after you install something. Flare only reads the files; nothing is changed or uploaded.
 
 ### Changed
 - **Hold to end a flight.** The End flight button on the flight card now has to be held for 1.5 seconds; it fills as you hold. A quick click only explains what will happen, so a stray click can't end a flight. Ending a flight from the ⋯ menu still asks first.
+
+### Fixed
+- **On-time arrivals measured from the real block times.** Punctuality against the schedule was worked out from when Flare logged the take-off, so the off-blocks delay was out by the taxi time and the arrival by the same amount. It now uses the actual off-blocks and on-blocks times, and is worked out again when you edit a flight's times by hand.
 
 ## [1.7] - 2026-12-06
 

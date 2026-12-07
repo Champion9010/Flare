@@ -872,7 +872,7 @@ function drawAirports() {
     const counts = APT_KINDS.filter(([k]) => a.lists[k].length).map(([k, , sym, c]) =>
       `<span data-apt="${esc(a.icao)}" data-k="${k}" style="color:${aptKindColor(c)}"><i>${sym}</i>${a.lists[k].length}</span>`).join("");
     L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "apt-marker", iconSize: [0, 0],
-      html: `<div class="apt" data-icao="${esc(a.icao)}"><div class="apt-l"><b>${esc(a.icao)}</b>${kinds.length ? `<div class="atc-icon" data-apt="${esc(a.icao)}" data-k="atc">${kinds.map((k) =>
+      html: `<div class="apt" data-icao="${esc(a.icao)}"><div class="apt-l"><b>${esc(a.icao)}</b>${scBadge(a.icao)}${kinds.length ? `<div class="atc-icon" data-apt="${esc(a.icao)}" data-k="atc">${kinds.map((k) =>
         `<i style="background:${ATC_COLORS[k] || "#71717a"};color:${k === "ATIS" ? "#1c1917" : "#fff"}">${ATC_LETTER[k]}</i>`).join("")}</div>` : ""}</div>
         ${counts ? `<div class="apt-n">${counts}</div>` : ""}</div>` }), keyboard: false, pane: "apts" })
       .addTo(MAP.apts);

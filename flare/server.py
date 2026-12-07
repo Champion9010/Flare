@@ -482,6 +482,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 return self._json(engine.achievements.summary())
             if path == "/api/app":
                 return self._json(app.info() if app else {"version": __version__, "update": None})
+            if path == "/api/scenery":
+                sc = getattr(app, "scenery", None) if app else None
+                return self._json(sc.info() if sc is not None else {"status": "off", "packages": [], "airports": {},
+                                                                     "n_airports": 0, "scanned_at": None})
             if path == "/api/changelog":
                 from . import changelog
                 q = urllib.parse.parse_qs(self.path.partition("?")[2])
@@ -906,6 +910,33 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     return self._json(r, 400)
                 log.info("Moved %d flights from aircraft #%s to #%s", r["moved"], m[1], to)
                 return self._json(r)
+            if path == "/api/import/flights":
+                # a CSV file of flights from another logbook: previewed first, then imported with commit
+                try:
+                    data = json.loads(body or b"{}")
+                    text = str(data.get("csv") or "")
+                except (ValueError, AttributeError):
+                    return self._json({"error": "bad json"}, 400)
+                from . import importer
+                if len(text.encode("utf-8", "ignore")) > importer.MAX_BYTES:
+                    return self._json({"error": "That file is too big (20 MB at most)"}, 413)
+                opts = data.get("options") if isinstance(data.get("options"), dict) else {}
+                spy = engine.networks.vatspy() if engine.networks is not None else None
+                index: dict = {}
+                for e in getattr(engine.detector.runways, "ends", []) or []:
+                    index.setdefault(e.airport, []).append((e.lat, e.lon))
+
+                def position(icao):
+                    pts = index.get(icao)
+                    if pts:
+                        return sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+                    a = (getattr(spy, "airports", None) or {}).get(icao) if spy is not None else None
+                    return (a[0], a[1]) if a else None
+                r = importer.run(logbook, text, opts, commit=bool(data.get("commit")), hangar=engine.hangar,
+                                 position=position)
+                if r.get("imported"):
+                    log.info("Imported %d flights from a CSV file", r["imported"])
+                return self._json(r, 400 if r.get("error") else 200)
             if path in ("/api/trash/restore", "/api/trash/purge"):
                 try:
                     data = json.loads(body or b"{}")
@@ -1067,6 +1098,11 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
             if path == "/api/runways/update":
                 app.update_runways()
                 return self._json(app.info())
+            if path == "/api/scenery/rescan":
+                if getattr(app, "scenery", None) is None:
+                    return self._json({"error": "not available"}, 404)
+                app.scenery.scan_async()
+                return self._json({"ok": True, "status": "scanning"})
             if path in ("/api/msfs-panel/install", "/api/msfs-panel/uninstall"):
                 try:
                     data = json.loads(body or b"{}")

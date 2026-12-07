@@ -1,0 +1,103 @@
+"""Finding add-on airport scenery: MSFS BGL files and package names, X-Plane apt.dat."""
+import json
+import struct
+
+from flare import scenery
+
+KNOWN = {"EGLL": (51.4706, -0.4619), "EGJJ": (49.2079, -2.1955), "LFPG": (49.0097, 2.5479)}
+
+
+def _pack(icao: str) -> int:
+    v = 0
+    for ch in icao:
+        v = v * 38 + (0 if ch == " " else ord(ch) - 48 + 2 if ch.isdigit() else ord(ch) - 65 + 12)
+    return v
+
+
+def make_bgl(path, airports, shifted=False, entry=16):
+    """A minimal BGL file with one airport section holding the given airports [(icao, lat, lon)]."""
+    recs = b""
+    for icao, lat, lon in airports:
+        rec = bytearray(0x38)
+        struct.pack_into("<HI", rec, 0, 0x56, len(rec))
+        struct.pack_into("<2I", rec, 0x0C, round((lon + 180) * 3 * 0x10000000 / 360), round((90 - lat) * 2 * 0x10000000 / 180))
+        struct.pack_into("<I", rec, 0x28, _pack(icao) << 5 if shifted else _pack(icao))
+        recs += bytes(rec)
+    head = bytearray(0x38)
+    struct.pack_into("<I", head, 0, 0x19920201)
+    struct.pack_into("<I", head, 0x14, 2)
+    sec_off = 0x38
+    sub_off = sec_off + 40
+    data_off = sub_off + entry
+    sections = struct.pack("<5I", 0x65, 0, 0, 0, 0)          # some other section first
+    sections += struct.pack("<5I", 0x3, 0x10000 if entry == 20 else 0, 1, sub_off, entry)
+    sub = struct.pack("<4I", 0, len(airports), data_off, len(recs)) if entry == 16 else \
+        struct.pack("<5I", 0, len(airports), 0, data_off, len(recs))
+    path.write_bytes(bytes(head) + sections + sub + recs)
+
+
+def test_ident_decoding():
+    assert scenery._ident(_pack("EGLL")) == "EGLL" and scenery._ident(_pack("K1G4")) == "K1G4"
+
+
+def test_bgl_airports(tmp_path):
+    f = tmp_path / "a.bgl"
+    make_bgl(f, [("EGLL", 51.4706, -0.4619), ("EGJJ", 49.2079, -2.1955)])
+    got = scenery.bgl_airports(f, KNOWN.get)
+    assert [a[0] for a in got] == ["EGLL", "EGJJ"] and abs(got[0][1] - 51.4706) < 1e-3 and abs(got[0][2] + 0.4619) < 1e-3
+    make_bgl(f, [("LFPG", 49.0097, 2.5479)], shifted=True, entry=20)   # the other packing, 20-byte subsections
+    assert [a[0] for a in scenery.bgl_airports(f, KNOWN.get)] == ["LFPG"]
+    f.write_bytes(b"not a bgl at all" * 10)
+    assert scenery.bgl_airports(f) == []
+
+
+def _pkg(root, name, ctype="SCENERY", title=None):
+    p = root / name
+    (p / "scenery" / "global").mkdir(parents=True)
+    (p / "manifest.json").write_text(json.dumps({"content_type": ctype, "title": title or name, "creator": "Studio"}))
+    return p
+
+
+def test_scan_msfs_packages(tmp_path):
+    com = tmp_path / "Packages" / "Community"
+    p = _pkg(com, "studio-airport-egll-heathrow")
+    make_bgl(p / "scenery" / "global" / "egll.bgl", [("EGLL", 51.4706, -0.4619)])
+    enc = _pkg(com, "studio-airport-lfpg", title="LFPG Paris Charles de Gaulle")
+    (enc / "scenery" / "global" / "x.bgl").write_bytes(b"\x00" * 200)          # encrypted: matched by its name
+    _pkg(com, "some-livery", ctype="LIVERY")
+    off = tmp_path / "Packages" / "Official" / "OneStore"
+    _pkg(off, "asobo-airport-egjj-jersey")                                     # the sim's own: left out
+    sc = scenery.Scenery(tmp_path, communities=lambda: [{"sim": "MSFS 2020", "path": str(com)}],
+                         known=lambda: KNOWN.get, xplane=lambda: [])
+    info = sc.scan()
+    assert sorted(info["airports"]) == ["EGLL", "LFPG"] and info["n_airports"] == 2
+    how = {p["name"]: p["how"] for p in info["packages"]}
+    assert how == {"studio-airport-egll-heathrow": "files", "studio-airport-lfpg": "name"}
+    assert info["airports"]["EGLL"][0]["title"] == "studio-airport-egll-heathrow" and info["airports"]["EGLL"][0]["sim"] == "MSFS 2020"
+    # cached: a second scan finds the same without reading the files again, and it survives a restart
+    again = scenery.Scenery(tmp_path, communities=lambda: [], known=lambda: KNOWN.get, xplane=lambda: [])
+    assert sorted(again.airports()) == ["EGLL", "LFPG"]
+
+
+def test_scan_xplane(tmp_path):
+    pack = tmp_path / "X-Plane 12" / "Custom Scenery" / "EGJJ Jersey"
+    (pack / "Earth nav data").mkdir(parents=True)
+    (pack / "Earth nav data" / "apt.dat").write_text("I\n1100 Version\n\n1 277 0 0 EGJJ Jersey\n1302 datum_lat 49.2079\n"
+                                                    "1302 datum_lon -2.1955\n100 45 1 0 0.25 1 3 0 08 49.20 -2.21 0 0 1 0 0 0 26 49.21 -2.18\n"
+                                                    "17 0 0 0 XHEL Heliport\n99\n")
+    sc = scenery.Scenery(tmp_path, communities=lambda: [], xplane=lambda: [tmp_path / "X-Plane 12"])
+    info = sc.scan()
+    assert sorted(info["airports"]) == ["EGJJ", "XHEL"] and info["airports"]["EGJJ"][0]["sim"] == "X-Plane 12"
+    assert info["airports"]["EGJJ"][0]["lat"] == 49.2079
+
+
+def test_known_from_runways():
+    class E:
+        def __init__(self, a, lat, lon):
+            self.airport, self.lat, self.lon = a, lat, lon
+
+    class DB:
+        ends = [E("EGLL", 51.0, -0.5), E("EGLL", 51.2, -0.3)]
+    k = scenery.known_from(lambda: DB())()
+    assert k("EGLL") == (51.1, -0.4) and k("XXXX") is None
+    assert scenery.known_from(lambda: None)() is None
