@@ -975,7 +975,17 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 part = path.split("/")[3]
                 if not part.isdigit():
                     return self._json({"error": "not found"}, 404)
-                a = engine.hangar.fill_photo(int(part), force=True)       # "Look again"
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                if isinstance(data.get("reply"), dict):
+                    # Planespotters' answer as Flare's window got it (it turns Flare's own requests away)
+                    a = engine.hangar.photo_from_reply(int(part), data["reply"])
+                elif data.get("browser_error"):
+                    a = engine.hangar.photo_failed(int(part), str(data["browser_error"]))
+                else:
+                    a = engine.hangar.fill_photo(int(part), force=True)       # "Look again"
                 return self._json({"ok": True, "aircraft": a} if a else {"error": "not found"}, 200 if a else 404)
             if path == "/api/hangar":
                 try:

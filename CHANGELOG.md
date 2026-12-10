@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.9.2] - 2026-12-10
+## [1.9.3] - 2026-12-10
 
 ### Added
 - **Your SimBrief OFP on the map.** When your plan comes from SimBrief, **📄 SimBrief OFP** at the top right of the map slides the full flight plan in from the side, so you can read it without leaving the map. Along the top are the ZFW, payload, fuel, take-off weight, flight time, cruise altitude, cost index and distance, then the route (click it to copy). Tabs show the **OFP** text as SimBrief prints it, **Times** (scheduled against estimated out, off, on and in), **Weights** (load, planned against maximum weights with the margin, and the fuel plan), the **Flight Log** (each fix with its airway, altitude, distance, time, ETA, fuel remaining, wind and ground speed; in flight, the fixes you've passed are dimmed and the next one is highlighted), **Winds** (at each fix and at the levels around your cruise), the **ICAO FPL** (with Copy), **Weather** (METAR and TAF for the departure, arrival and alternate) and **NOTAMs** (with a filter). **PDF** opens SimBrief's PDF of the plan. Press Esc or ✕ to close it. Weights follow your unit setting.
@@ -10,6 +10,7 @@ All notable changes to Flare. Newest first.
 ### Fixed
 - **Add-on scenery finds more of your airports.** Flare now reads every airport in a scenery file (some files were read as having none), finds packages you keep in folders of their own inside the Community folder ("Community/Airports/…"), packages linked in by add-on managers, Marketplace add-ons in MSFS 2024's Official folder, and Marketplace airports whose package name doesn't include the ICAO code (it's read from the scenery file names instead). Big packages with photo scenery are searched airport files first. In X-Plane, scenery kept outside Custom Scenery (listed in scenery_packs.ini) is found too, and the default Global Airports pack is no longer counted as an add-on. Everything is scanned again once after updating.
 - **Aircraft photos: see why there isn't one, and try again.** An aircraft's page in the hangar now says what happened when Flare looked for its photo: found (with the photographer), "Planespotters.net has no photo of OY-KBH", or that Planespotters.net couldn't be reached and why. **Look again** asks straight away. Flare also accepts more of the replies Planespotters.net sends, and problems are written to flare.log.
+- **Aircraft photos when Planespotters.net turns Flare away.** Planespotters.net refuses Flare's own photo lookups ("HTTP Error 403: Forbidden") but answers a normal browser, so when that happens Flare's window now asks instead, and Flare checks the answer and keeps the photo (only pictures on Planespotters' own servers, always with the photographer's credit). The hangar does this by itself for aircraft still without a photo, and **Look again** on an aircraft's page does it straight away.
 
 ## [1.8.3] - 2026-12-07
 
