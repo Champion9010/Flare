@@ -296,10 +296,10 @@ def _notams(ofp: dict) -> list:
             seen.add(key)
             out.append({"icao": icao or _s(n, "icao_id") or _s(n, "location_icao"), "id": nid, "text": text})
     for k in ("origin", "destination", "alternate"):
-        a = ofp.get(k) if isinstance(ofp.get(k), dict) else {}
+        a = v if isinstance(v := ofp.get(k), dict) else {}
         for n in _list(a.get("notam")):
             add(_s(a, "icao_code"), n)
-    nt = ofp.get("notams") if isinstance(ofp.get("notams"), dict) else {}
+    nt = v if isinstance(v := ofp.get("notams"), dict) else {}
     for n in _list(nt.get("notamdrec")):
         add(_s(n, "icao_id"), n)
     return out[:300]
@@ -315,7 +315,7 @@ def ofp_view(ofp: dict) -> Optional[dict]:
     ow, dw = g("origin", "plan_rwy"), g("destination", "plan_rwy")
     route = " ".join(x for x in (o + ("/" + ow if ow else ""), g("general", "route"), d + ("/" + dw if dw else "")) if x)
     pdf = ""
-    files = ofp.get("files") if isinstance(ofp.get("files"), dict) else {}
+    files = v if isinstance(v := ofp.get("files"), dict) else {}
     if _s(files, "directory") and _s(files, "pdf", "link"):
         pdf = _s(files, "directory") + _s(files, "pdf", "link")
     times = {k: _when(g("times", k)) for k in ("sched_out", "sched_off", "sched_on", "sched_in", "est_out", "est_off", "est_on", "est_in")}
@@ -325,7 +325,7 @@ def ofp_view(ofp: dict) -> Optional[dict]:
     fuel = {k: n("fuel", k) for k in ("taxi", "enroute_burn", "contingency", "alternate_burn", "reserve", "etops", "extra",
                                       "min_takeoff", "plan_takeoff", "plan_ramp", "plan_landing")}
     log_rows, winds = [], []
-    navlog = ofp.get("navlog") if isinstance(ofp.get("navlog"), dict) else {}
+    navlog = v if isinstance(v := ofp.get("navlog"), dict) else {}
     for f in _list(navlog.get("fix")):
         row = {"ident": _s(f, "ident"), "name": _s(f, "name"), "type": _s(f, "type"), "via": _s(f, "via_airway"),
                "alt": _num(_s(f, "altitude_feet")), "dist": _num(_s(f, "distance")), "track": _s(f, "track_mag"),
