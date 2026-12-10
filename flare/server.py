@@ -971,6 +971,12 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if kind == "flight" and engine.friends is not None:      # friends see it again
                     threading.Thread(target=engine.friends.reshare, args=(rid,), daemon=True).start()
                 return self._json({"ok": True, "kind": kind, "id": rid})
+            if path.startswith("/api/hangar/") and path.endswith("/photo"):
+                part = path.split("/")[3]
+                if not part.isdigit():
+                    return self._json({"error": "not found"}, 404)
+                a = engine.hangar.fill_photo(int(part), force=True)       # "Look again"
+                return self._json({"ok": True, "aircraft": a} if a else {"error": "not found"}, 200 if a else 404)
             if path == "/api/hangar":
                 try:
                     data = json.loads(body or b"{}")

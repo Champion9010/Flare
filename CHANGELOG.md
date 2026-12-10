@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.9.2] - 2026-12-10
+
+### Fixed
+- **Aircraft photos: see why there isn't one, and try again.** An aircraft's page in the hangar now says what happened when Flare looked for its photo: found (with the photographer), "Planespotters.net has no photo of OY-KBH", or that Planespotters.net couldn't be reached and why. **Look again** asks straight away. Flare also accepts more of the replies Planespotters.net sends, and problems are written to flare.log.
+
 ## [1.9.1] - 2026-12-10
 
 ### Added

@@ -895,6 +895,12 @@ function photoCredit(a, cls = "ph-credit") {
   const by = a && a.photo_by;
   return by ? `<span class="${cls}" data-photo-link="${esc(by.link)}" title="${t("Photo from Planespotters.net")}">📷 ${esc(by.name || t("Photographer"))} · Planespotters.net</span>` : "";
 }
+// what happened when Flare looked for this aircraft's photo (shown on its page, with "Look again")
+function photoNote(a) {
+  if (a.photo_by) return `${t("Automatic photo by")} ${a.photo_by.name || t("a photographer")} ${t("from Planespotters.net")}`;
+  if (a.photo_note && a.photo_note !== "found") return t(a.photo_note);
+  return a.photo_checked ? t("No automatic photo yet.") : t("Flare will look for a photo of this aircraft on Planespotters.net.");
+}
 document.addEventListener("click", (e) => {
   const c = e.target.closest && e.target.closest("[data-photo-link]");
   if (c && c.dataset.photoLink) { e.preventDefault(); e.stopPropagation(); openUrl(c.dataset.photoLink); }
@@ -973,6 +979,8 @@ async function openAircraft(id, onSaved) {
         <label>${t("Home base")}<input class="wiz-input" id="hg-home" maxlength="4" value="${v("home_base")}" placeholder="EGJJ"></label>
         <label>${t("Current location")}<input class="wiz-input" id="hg-loc" maxlength="4" value="${v("location")}" placeholder="${t("Updated after every flight")}"></label>
         <label class="full">${t("Photo (https:// image link)")}<input class="wiz-input" id="hg-img" value="${v("image")}" placeholder="${a.photo_by ? t("Leave empty to keep the automatic photo") : "https://…"}"></label>
+        ${id && !a.image ? `<div class="full hg-phnote"><span id="hg-ph-note">${esc(photoNote(a))}</span>
+          <button class="btn" id="hg-ph-again" type="button">${t("Look again")}</button></div>` : ""}
         <label class="full">${t("Notes")}<textarea class="wiz-input" id="hg-notes" rows="2" maxlength="500">${v("notes")}</textarea></label></div>
       <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap">
         <button class="btn primary" id="hg-save">${id ? t("Save changes") : t("Add to hangar")}</button>
@@ -1009,6 +1017,16 @@ async function openAircraft(id, onSaved) {
     close(); HG.list = null;
     if (onSaved) onSaved(r.aircraft);
     if (document.body.classList.contains("view-hangar")) renderHangar();
+  };
+  if ($("hg-ph-again")) $("hg-ph-again").onclick = async () => {
+    $("hg-ph-note").textContent = t("Looking on Planespotters.net…"); $("hg-ph-again").disabled = true;
+    let r;
+    try { r = await post(`/api/hangar/${id}/photo`, {}); } catch (e) { r = { error: t("Couldn't reach Flare — is it still running?") }; }
+    $("hg-ph-again").disabled = false;
+    if (!r || r.error) { $("hg-ph-note").textContent = t((r && r.error) || "Something went wrong"); return; }
+    HG.list = null;
+    if (r.aircraft.photo) { openAircraft(id, onSaved); if (document.body.classList.contains("view-hangar")) renderHangar(); }
+    else $("hg-ph-note").textContent = photoNote(r.aircraft);
   };
   if ($("hg-fly")) $("hg-fly").onclick = () => {
     close(); FC.mode = "plan"; FC.acId = a.id;
