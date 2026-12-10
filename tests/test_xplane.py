@@ -101,6 +101,9 @@ def test_xplane_landing_end_to_end():
         if any(e == "landing" for e, _ in events) or time.time() > deadline:
             break
     src.close()
+    stop = time.time() + 2                                    # let the fake read the "stop streaming" requests
+    while not fake.unsubscribed and time.time() < stop:       # before it shuts down (a busy machine can be slow)
+        time.sleep(0.02)
     fake.close()
     assert src.status == "Connected to X-Plane"
     first = got[0]
