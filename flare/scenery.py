@@ -24,7 +24,9 @@ from .geo import haversine_ft
 log = logging.getLogger(__name__)
 
 AIRPORT_SECTION = 0x3
-MAX_BGL_FILES = 4000                     # per package (photo-scenery packages can have tens of thousands)
+MAX_BGL_FILES = 6000                     # read per package (photo-scenery packages can have tens of thousands)
+MAX_BGL_LIST = 200000                    # listed per package; the likeliest airport files are read first
+SCAN_VERSION = 2                         # bump to rescan every package when the way packages are read changes
 MAX_BGL_BYTES = 256 * 1024 * 1024
 DEFAULT_PREFIXES = ("asobo-", "microsoft-", "fs-base", "fs-devmode", "fs20-", "fs24-", "fs2024-", "aeroplaneheaven-")
 Known = Callable[[str], Optional[tuple]]     # icao -> (lat, lon) or None
@@ -69,14 +71,15 @@ def bgl_airports(path: Path, known: Optional[Known] = None) -> list[tuple[str, f
                 subs = f.read(entry * n_sub)
                 for j in range(len(subs) // entry):
                     e = subs[j * entry:(j + 1) * entry]
-                    n_rec = struct.unpack_from("<I", e, 4)[0]
                     off, dsize = struct.unpack_from("<2I", e, entry - 8)
-                    if off + dsize > size or n_rec > 10000:
+                    if off + dsize > size or dsize > 64 * 1024 * 1024:
                         continue
                     f.seek(off)
                     data = f.read(dsize)
                     pos = 0
-                    for _ in range(n_rec):
+                    # every record in the subsection, by walking the record sizes (the record count sits at a
+                    # different place in 16- and 20-byte subsection entries, so it isn't relied on)
+                    for _ in range(100000):
                         if pos + 0x30 > len(data):
                             break
                         rsize = struct.unpack_from("<I", data, pos + 2)[0]
@@ -130,6 +133,40 @@ def _name_icaos(text: str, known: Optional[Known]) -> list[str]:
     return out
 
 
+def _walk(top: Path):
+    """os.walk that follows linked folders (add-on linkers link scenery in) without going round in circles."""
+    seen: set = set()
+    for root, dirs, files in os.walk(top, followlinks=True):
+        try:
+            real = os.path.realpath(root)
+        except OSError:
+            real = root
+        if real in seen:
+            dirs[:] = []
+            continue
+        seen.add(real)
+        yield root, dirs, files
+
+
+_AIRPORTISH = re.compile(r"airport|apt|cvx", re.I)
+
+
+def _bgl_files(pkg: Path) -> list[Path]:
+    """The package's BGL files, the ones likeliest to hold the airport first."""
+    out: list[Path] = []
+    for root, _dirs, files in _walk(pkg):
+        for fn in files:
+            if fn.lower().endswith(".bgl"):
+                out.append(Path(root) / fn)
+                if len(out) >= MAX_BGL_LIST:
+                    break
+        if len(out) >= MAX_BGL_LIST:
+            break
+    if len(out) > MAX_BGL_FILES:
+        out.sort(key=lambda p: (not _AIRPORTISH.search(str(p.relative_to(pkg))), len(p.parts), str(p)))
+    return out
+
+
 def scan_msfs_package(pkg: Path, known: Optional[Known] = None) -> Optional[dict]:
     """{name, title, creator, airports: [{icao, lat, lon}], how} for a scenery package, or None for other packages."""
     m = _manifest(pkg)
@@ -138,24 +175,22 @@ def scan_msfs_package(pkg: Path, known: Optional[Known] = None) -> Optional[dict
         return None
     title, creator = str(m.get("title") or pkg.name)[:120], str(m.get("creator") or "")[:80]
     found: dict = {}
-    n = 0
-    for root, _dirs, files in os.walk(pkg):
-        for fn in files:
-            if not fn.lower().endswith(".bgl"):
-                continue
-            n += 1
-            if n > MAX_BGL_FILES:
-                break
-            for icao, lat, lon in bgl_airports(Path(root) / fn, known):
-                found.setdefault(icao, {"icao": icao, "lat": lat, "lon": lon})
-        if n > MAX_BGL_FILES:
-            break
+    bgls = _bgl_files(pkg)
+    for f in bgls[:MAX_BGL_FILES]:
+        for icao, lat, lon in bgl_airports(f, known):
+            found.setdefault(icao, {"icao": icao, "lat": lat, "lon": lon})
     how = "files"
     if not found:
-        if n == 0 and not ctype:
+        if not bgls and not ctype:
             return None
+        # the files can't be read (Marketplace packages are encrypted): the ICAO codes in the package's name or
+        # title, else in the names of its BGL files and their folders ("LOWI_airport.bgl", "scenery/lowi/...")
         how = "name"
-        for icao in _name_icaos(f"{pkg.name} {title}", known):
+        icaos = _name_icaos(f"{pkg.name} {title}", known)
+        if not icaos:
+            names = " ".join({str(f.relative_to(pkg).with_suffix("")) for f in bgls[:MAX_BGL_FILES]})
+            icaos = _name_icaos(names, known)[:10]
+        for icao in icaos:
             p = known(icao) if known else None
             found[icao] = {"icao": icao, "lat": p[0] if p else None, "lon": p[1] if p else None}
     if not found:
@@ -199,9 +234,31 @@ def apt_dat_airports(path: Path) -> list[dict]:
     return out
 
 
+def _child(folder: Path, name: str) -> Optional[Path]:
+    """folder/name, whatever the case of its letters ("Earth Nav Data" on a case-sensitive disk)."""
+    p = folder / name
+    if p.exists():
+        return p
+    try:
+        for c in folder.iterdir():
+            if c.name.lower() == name.lower():
+                return c
+    except OSError:
+        pass
+    return None
+
+
+def _apt_dat(pack: Path) -> Optional[Path]:
+    end = _child(pack, "Earth nav data")
+    apt = _child(end, "apt.dat") if end else None
+    return apt if apt and apt.is_file() else None
+
+
 def scan_xplane_pack(pack: Path) -> Optional[dict]:
-    apt = pack / "Earth nav data" / "apt.dat"
-    if not apt.is_file():
+    if pack.name.lower() == "global airports":       # X-Plane's own airports, not an add-on
+        return None
+    apt = _apt_dat(pack)
+    if apt is None:
         return None
     airports = [a for a in apt_dat_airports(apt) if _good(a["icao"])]
     if not airports:
@@ -211,15 +268,71 @@ def scan_xplane_pack(pack: Path) -> Optional[dict]:
 
 # ------------------------------------------------------------------ where the simulators keep scenery
 def msfs_folders(communities: Iterable[dict]) -> list[tuple[str, Path, bool]]:
-    """(sim, folder holding packages, is the Official folder) for each MSFS install."""
-    out = []
+    """(sim, folder holding packages, is the Official folder) for each MSFS install: the Community folder, and the
+    Official folder (Official, Official2024, ...) with its OneStore and Steam folders."""
+    out: list[tuple[str, Path, bool]] = []
     for c in communities:
         com = Path(c["path"])
         out.append((c["sim"], com, False))
-        off = com.parent / "Official"
-        for sub in ("OneStore", "Steam"):
-            if (off / sub).is_dir():
-                out.append((c["sim"], off / sub, True))
+        try:
+            offs = sorted(p for p in com.parent.iterdir() if p.is_dir() and p.name.lower().startswith("official"))
+        except OSError:
+            offs = []
+        for off in offs:
+            subs = [off / s for s in ("OneStore", "Steam") if (off / s).is_dir()]
+            for f in subs or [off]:
+                if (c["sim"], f, True) not in out:
+                    out.append((c["sim"], f, True))
+    return out
+
+
+def msfs_packages(folder: Path, depth: int = 2) -> list[Path]:
+    """The packages in a Community or Official folder, including those kept in folders of their own
+    ("Community/Airports/flytampa-egll") as long as the folder isn't a package itself."""
+    out: list[Path] = []
+    try:
+        kids = sorted(p for p in folder.iterdir() if p.is_dir())
+    except OSError:
+        return out
+    for p in kids:
+        if (p / "manifest.json").is_file() or depth <= 1:
+            out.append(p)
+            continue
+        inner = [q for q in msfs_packages(p, depth - 1) if (q / "manifest.json").is_file()]
+        out += inner or [p]
+    return out
+
+
+def xplane_packs(root: Path) -> list[Path]:
+    """X-Plane's scenery packs: each folder in Custom Scenery, and each pack scenery_packs.ini lists elsewhere
+    (scenery kept on another disk)."""
+    cs = root / "Custom Scenery"
+    out: list[Path] = []
+    try:
+        out = sorted(p for p in cs.iterdir() if p.is_dir())
+    except OSError:
+        pass
+    try:
+        lines = (cs / "scenery_packs.ini").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        lines = []
+    seen = {os.path.normcase(str(p)) for p in out}
+    for ln in lines:
+        m = re.match(r"\s*SCENERY_PACK\s+(.+?)\s*$", ln)
+        if not m:
+            continue
+        raw = m.group(1).rstrip("/\\")
+        if raw.startswith("*"):                  # *GLOBAL_AIRPORTS*: X-Plane's own
+            continue
+        if re.match(r"^/[A-Za-z]:", raw):        # "/D:/X-Plane Scenery/...": a drive letter after a slash
+            raw = raw[1:]
+        p = Path(raw)
+        if not p.is_absolute():
+            p = root / p
+        key = os.path.normcase(str(p))
+        if key not in seen and p.is_dir():
+            seen.add(key)
+            out.append(p)
     return out
 
 
@@ -246,7 +359,7 @@ def xplane_roots() -> list[Path]:
 
 
 def _stamp(pkg: Path, xplane: bool) -> float:
-    files = [pkg / "Earth nav data" / "apt.dat"] if xplane else [pkg / "manifest.json", pkg / "layout.json"]
+    files = [_apt_dat(pkg) or pkg] if xplane else [pkg / "manifest.json", pkg / "layout.json"]
     st = 0.0
     for f in files + [pkg]:
         try:
@@ -310,12 +423,12 @@ class Scenery:
             except Exception:
                 log.exception("Couldn't find the MSFS Community folder")
             try:
-                places += [(f"X-Plane {self._xp_version(r)}".strip(), r / "Custom Scenery", False, True) for r in self.xplane()]
+                places += [(f"X-Plane {self._xp_version(r)}".strip(), r, False, True) for r in self.xplane()]
             except Exception:
                 log.exception("Couldn't find X-Plane")
             for sim, folder, official, xp in places:
                 try:
-                    pkgs = sorted(p for p in folder.iterdir() if p.is_dir())
+                    pkgs = xplane_packs(folder) if xp else msfs_packages(folder)
                 except OSError:
                     continue
                 for pkg in pkgs:
@@ -323,7 +436,7 @@ class Scenery:
                         continue                          # the sim's own airports, not add-ons
                     key, st = str(pkg), _stamp(pkg, xp)
                     hit = cache.get(key)
-                    if hit and hit.get("stamp") == st and hit.get("known") == bool(known):
+                    if hit and hit.get("stamp") == st and hit.get("known") == bool(known) and hit.get("v") == SCAN_VERSION:
                         res = hit.get("result")
                     else:
                         try:
@@ -331,7 +444,7 @@ class Scenery:
                         except Exception:
                             log.exception("Couldn't read scenery package %s", pkg)
                             res = None
-                    new_cache[key] = {"stamp": st, "known": bool(known), "result": res}
+                    new_cache[key] = {"stamp": st, "known": bool(known), "v": SCAN_VERSION, "result": res}
                     if res:
                         packages.append({**res, "sim": sim})
             with self._lock:

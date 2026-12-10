@@ -32,7 +32,7 @@ def make_bgl(path, airports, shifted=False, entry=16):
     sections = struct.pack("<5I", 0x65, 0, 0, 0, 0)          # some other section first
     sections += struct.pack("<5I", 0x3, 0x10000 if entry == 20 else 0, 1, sub_off, entry)
     sub = struct.pack("<4I", 0, len(airports), data_off, len(recs)) if entry == 16 else \
-        struct.pack("<5I", 0, len(airports), 0, data_off, len(recs))
+        struct.pack("<5I", 0, 0, len(airports), data_off, len(recs))
     path.write_bytes(bytes(head) + sections + sub + recs)
 
 
@@ -101,3 +101,47 @@ def test_known_from_runways():
     k = scenery.known_from(lambda: DB())()
     assert k("EGLL") == (51.1, -0.4) and k("XXXX") is None
     assert scenery.known_from(lambda: None)() is None
+
+
+def test_bgl_ignores_record_count_position(tmp_path):
+    f = tmp_path / "a.bgl"
+    make_bgl(f, [("EGLL", 51.4706, -0.4619), ("EGJJ", 49.2079, -2.1955)], entry=20)
+    assert [a[0] for a in scenery.bgl_airports(f, KNOWN.get)] == ["EGLL", "EGJJ"]
+
+
+def test_finds_scenery_kept_in_folders_official2024_and_encrypted_file_names(tmp_path):
+    com = tmp_path / "Packages" / "Community"
+    p = _pkg(com / "Airports", "studio-heathrow")                             # in a folder of its own
+    make_bgl(p / "scenery" / "global" / "a.bgl", [("EGLL", 51.4706, -0.4619)])
+    enc = _pkg(tmp_path / "Packages" / "Official2024" / "OneStore", "studio-paris", title="Paris CDG")
+    (enc / "scenery" / "lfpg").mkdir()
+    (enc / "scenery" / "lfpg" / "LFPG_airport.bgl").write_bytes(b"\x00" * 200)  # encrypted, ICAO only in the file name
+    sc = scenery.Scenery(tmp_path, communities=lambda: [{"sim": "MSFS 2024", "path": str(com)}],
+                         known=lambda: KNOWN.get, xplane=lambda: [])
+    info = sc.scan()
+    assert sorted(info["airports"]) == ["EGLL", "LFPG"]
+
+
+def test_old_cache_is_rescanned(tmp_path):
+    com = tmp_path / "Packages" / "Community"
+    p = _pkg(com, "studio-heathrow")
+    make_bgl(p / "scenery" / "global" / "a.bgl", [("EGLL", 51.4706, -0.4619)])
+    stamp = scenery._stamp(p, False)
+    (tmp_path / "scenery.json").write_text(json.dumps({"packages": [], "cache": {
+        str(p): {"stamp": stamp, "known": True, "result": None}}}))           # missed by an older scanner
+    sc = scenery.Scenery(tmp_path, communities=lambda: [{"sim": "MSFS 2020", "path": str(com)}],
+                         known=lambda: KNOWN.get, xplane=lambda: [])
+    assert sorted(sc.scan()["airports"]) == ["EGLL"]
+
+
+def test_xplane_packs_elsewhere_and_lower_case(tmp_path):
+    root = tmp_path / "X-Plane 12"
+    (root / "Custom Scenery" / "Global Airports" / "Earth nav data").mkdir(parents=True)
+    (root / "Custom Scenery" / "Global Airports" / "Earth nav data" / "apt.dat").write_text("I\n1 0 0 0 EGLL Heathrow\n99\n")
+    far = tmp_path / "D" / "XP Scenery" / "LFPG Paris"
+    (far / "Earth Nav Data").mkdir(parents=True)
+    (far / "Earth Nav Data" / "apt.dat").write_text("I\n1 0 0 0 LFPG Paris\n99\n")
+    (root / "Custom Scenery" / "scenery_packs.ini").write_text(
+        f"I\n1000 Version\nSCENERY\n\nSCENERY_PACK *GLOBAL_AIRPORTS*\nSCENERY_PACK {far.as_posix()}/\n")
+    sc = scenery.Scenery(tmp_path, communities=lambda: [], xplane=lambda: [root])
+    assert sorted(sc.scan()["airports"]) == ["LFPG"]
