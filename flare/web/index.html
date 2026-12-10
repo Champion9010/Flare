@@ -162,6 +162,8 @@
     <div id="atc-card" class="atc-card"></div>
     <div class="flight-card" id="flight-card"></div>
     <div class="map-right">          <!-- Layers, and under it ATC on your route -->
+      <button class="mf-btn ofp-btn" id="ofp-btn" style="display:none" title="Your SimBrief OFP: the full plan, times, weights, nav log, winds, weather and NOTAMs">
+        <span class="mf-ic">📄</span><span class="mf-label">SimBrief OFP</span><b class="ofp-btn-id" id="ofp-btn-id"></b></button>
       <div class="map-friends" id="map-friends" style="display:none">
         <button class="mf-btn" id="mf-btn"><span class="mf-ic">👥</span><span class="mf-label" id="mf-label">Friends flying</span>
           <b class="mf-n" id="mf-n">0</b><span class="mf-caret">▾</span></button>
@@ -222,6 +224,8 @@
         </div>
       </div>
     </div>
+    <!-- the SimBrief OFP slides in from the right-hand side -->
+    <aside class="ofp-drawer" id="ofp-drawer" aria-label="SimBrief OFP" aria-hidden="true"></aside>
     <!-- the taxi route bar sits at the bottom centre of the map -->
     <div class="taxi-bar" id="taxi-bar" style="display:none">
       <b>Taxi route</b>
@@ -540,6 +544,7 @@
 <script src="/js/networks.js"></script>
 <script src="/js/premium.js"></script>
 <script src="/js/efb.js"></script>
+<script src="/js/ofp.js"></script>
 <script src="/js/friends.js"></script>
 <script src="/js/teams.js"></script>
 <script src="/js/start.js"></script>

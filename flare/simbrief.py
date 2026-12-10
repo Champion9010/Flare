@@ -264,6 +264,113 @@ def _procedures(ofp: dict) -> list:
     return out
 
 
+def _plain(html_text: str) -> str:
+    """SimBrief's OFP HTML as plain text: line breaks kept, tags and comments dropped, entities decoded."""
+    import html
+    import re
+    t = re.sub(r"<!--.*?-->", "", html_text or "", flags=re.S)
+    t = re.sub(r"(?i)<br\s*/?>|</(?:p|div|h\d|tr)>", "\n", t)
+    t = re.sub(r"<[^>]*>", "", t)
+    t = html.unescape(t).replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ")
+    return re.sub(r"\n{4,}", "\n\n\n", t).strip("\n")
+
+
+def _list(v: Any) -> list:
+    """SimBrief sends one item as a dict and several as a list (and nothing as [] or "")."""
+    if isinstance(v, list):
+        return [x for x in v if isinstance(x, dict)]
+    return [v] if isinstance(v, dict) else []
+
+
+def _notams(ofp: dict) -> list:
+    """[{icao, id, text}, ...] from the airports' notam lists (and the older top-level notams section)."""
+    out, seen = [], set()
+
+    def add(icao, n):
+        text = _s(n, "notam_text") or _s(n, "notam_raw") or _s(n, "text") or _s(n, "notam")
+        if not text:
+            return
+        nid = _s(n, "notam_id") or _s(n, "id")
+        key = (icao, nid, text[:80])
+        if key not in seen:
+            seen.add(key)
+            out.append({"icao": icao or _s(n, "icao_id") or _s(n, "location_icao"), "id": nid, "text": text})
+    for k in ("origin", "destination", "alternate"):
+        a = ofp.get(k) if isinstance(ofp.get(k), dict) else {}
+        for n in _list(a.get("notam")):
+            add(_s(a, "icao_code"), n)
+    nt = ofp.get("notams") if isinstance(ofp.get("notams"), dict) else {}
+    for n in _list(nt.get("notamdrec")):
+        add(_s(n, "icao_id"), n)
+    return out[:300]
+
+
+def ofp_view(ofp: dict) -> Optional[dict]:
+    """What the map's OFP drawer shows, from SimBrief's raw OFP JSON: the plan text and its sections."""
+    if not isinstance(ofp, dict) or not ofp.get("general"):
+        return None
+    g = lambda *p: _s(ofp, *p)                       # noqa: E731
+    n = lambda *p: _num(_s(ofp, *p))                  # noqa: E731
+    o, d = g("origin", "icao_code"), g("destination", "icao_code")
+    ow, dw = g("origin", "plan_rwy"), g("destination", "plan_rwy")
+    route = " ".join(x for x in (o + ("/" + ow if ow else ""), g("general", "route"), d + ("/" + dw if dw else "")) if x)
+    pdf = ""
+    files = ofp.get("files") if isinstance(ofp.get("files"), dict) else {}
+    if _s(files, "directory") and _s(files, "pdf", "link"):
+        pdf = _s(files, "directory") + _s(files, "pdf", "link")
+    times = {k: _when(g("times", k)) for k in ("sched_out", "sched_off", "sched_on", "sched_in", "est_out", "est_off", "est_on", "est_in")}
+    times.update({k: _secs(g("times", k)) for k in ("sched_block", "est_block", "est_time_enroute", "sched_time_enroute", "taxi_out", "taxi_in")})
+    weights = {k: n("weights", k) for k in ("oew", "pax_count", "bag_count", "pax_weight", "bag_weight", "cargo", "payload",
+                                           "est_zfw", "max_zfw", "est_tow", "max_tow", "est_ldw", "max_ldw", "est_ramp")}
+    fuel = {k: n("fuel", k) for k in ("taxi", "enroute_burn", "contingency", "alternate_burn", "reserve", "etops", "extra",
+                                      "min_takeoff", "plan_takeoff", "plan_ramp", "plan_landing")}
+    log_rows, winds = [], []
+    navlog = ofp.get("navlog") if isinstance(ofp.get("navlog"), dict) else {}
+    for f in _list(navlog.get("fix")):
+        row = {"ident": _s(f, "ident"), "name": _s(f, "name"), "type": _s(f, "type"), "via": _s(f, "via_airway"),
+               "alt": _num(_s(f, "altitude_feet")), "dist": _num(_s(f, "distance")), "track": _s(f, "track_mag"),
+               "time_leg": _secs(_s(f, "time_leg")), "time_total": _secs(_s(f, "time_total")),
+               "fuel_rem": _num(_s(f, "fuel_plan_onboard")), "fuel_used": _num(_s(f, "fuel_totalused")),
+               "gs": _num(_s(f, "groundspeed")), "mach": _s(f, "mach"),
+               "wind_dir": _num(_s(f, "wind_dir")), "wind_spd": _num(_s(f, "wind_spd")),
+               "oat": _num(_s(f, "oat")), "isa": _num(_s(f, "oat_isa_dev")),
+               "lat": _num(_s(f, "pos_lat")), "lon": _num(_s(f, "pos_long"))}
+        log_rows.append(row)
+        wd = f.get("wind_data") if isinstance(f.get("wind_data"), dict) else {}
+        levels = [{"alt": _num(_s(lv, "altitude")), "dir": _num(_s(lv, "wind_dir")), "spd": _num(_s(lv, "wind_spd")),
+                   "oat": _num(_s(lv, "oat"))} for lv in _list(wd.get("level"))]
+        if row["ident"] and (levels or row["wind_spd"] is not None):
+            winds.append({"ident": row["ident"], "alt": row["alt"], "dir": row["wind_dir"], "spd": row["wind_spd"],
+                          "oat": row["oat"], "isa": row["isa"], "levels": levels})
+    wx = ofp.get("weather") if isinstance(ofp.get("weather"), dict) else {}
+    weather = []
+    for key, pre in (("origin", "orig"), ("destination", "dest"), ("alternate", "altn")):
+        icao = g(key, "icao_code")
+        metar, taf = _s(wx, pre + "_metar") or g(key, "metar"), _s(wx, pre + "_taf") or g(key, "taf")
+        if icao or metar or taf:
+            weather.append({"role": key, "icao": icao, "name": g(key, "name"), "metar": metar, "taf": taf})
+    return {
+        "id": g("params", "request_id"),
+        "flight": g("general", "icao_airline") + g("general", "flight_number"),
+        "callsign": g("atc", "callsign"),
+        "origin": o, "destination": d, "alternate": g("alternate", "icao_code"),
+        "origin_name": g("origin", "name"), "destination_name": g("destination", "name"),
+        "aircraft": g("aircraft", "icaocode"), "registration": g("aircraft", "reg"),
+        "units": "lb" if g("params", "units").lower().startswith("lb") else "kg",
+        "summary": {"zfw": n("weights", "est_zfw"), "payload": n("weights", "payload"), "fuel": n("fuel", "plan_ramp"),
+                    "tow": n("weights", "est_tow"), "ete": times["est_time_enroute"] or times["est_block"],
+                    "cruise_alt": n("general", "initial_altitude"), "cost_index": g("general", "costindex"),
+                    "distance": n("general", "route_distance") or n("general", "air_distance")},
+        "route": route,
+        "text": _plain(_s(ofp, "text", "plan_html")),
+        "times": times, "weights": weights, "fuel": fuel,
+        "navlog": log_rows, "winds": winds,
+        "icao_fpl": _s(ofp, "atc", "flightplan_text"),
+        "weather": weather, "notams": _notams(ofp),
+        "pdf": pdf,
+    }
+
+
 def fetch_latest(username: str, timeout: float = 20, raw_path=None) -> dict:
     """Fetch the latest OFP for a SimBrief username (or numeric pilot ID)."""
     username = (username or "").strip()

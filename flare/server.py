@@ -525,6 +525,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 from .efb import hangar
                 return self._json({"flight": app.flight if app else None, "diversion": app.diversion if app else None,
                                    "hangar": hangar(logbook), "sim": engine.sim_name})
+            if path == "/api/simbrief/ofp":
+                return self._json({"ofp": app.ofp() if app else None})
             if path == "/api/efb/metar":
                 q = urllib.parse.parse_qs(self.path.partition("?")[2])
                 if engine.metars is None:

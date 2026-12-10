@@ -428,6 +428,26 @@ class AppContext:
             self.diversion = None
             self.clear_flight()
 
+    def ofp(self) -> Optional[dict]:
+        """The current SimBrief plan's full OFP for the map's drawer, or None when the plan didn't come from SimBrief."""
+        from .simbrief import ofp_view
+        fid = str((self.flight or {}).get("id") or "")
+        raw = self.home / "simbrief_raw.json"
+        if not fid or not raw.exists():
+            return None
+        try:
+            key = (fid, raw.stat().st_mtime_ns)
+            cached = getattr(self, "_ofp_cache", None)
+            if cached and cached[0] == key:
+                return cached[1]
+            view = ofp_view(json.loads(raw.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            return None
+        if not view or view.get("id") != fid:
+            return None
+        self._ofp_cache = (key, view)
+        return view
+
     def clear_flight(self) -> None:
         self.flight = None
         (self.home / "simbrief.json").unlink(missing_ok=True)

@@ -51,6 +51,7 @@ function renderApp(info) {
   if ($("frame-opt")) { $("frame-opt").style.display = info.window_frame === "custom" || (info.settings || {}).window_frame === "windows" ? "" : "none";
     $("frame-custom").checked = (info.settings || {}).window_frame !== "windows"; }
   if (typeof MAP !== "undefined" && MAP.map) setTimeout(renderFlightCard, 0);
+  if (typeof ofpSync === "function") ofpSync();
   if (typeof MAP !== "undefined" && MAP.map && !MAP.layersRestored) restoreLayers();
   if (typeof MAP !== "undefined" && MAP.map && RATC.flightId !== (info.flight && info.flight.id) + "|" + ((info.settings || {}).network || "")) {
     RATC.flightId = (info.flight && info.flight.id) + "|" + ((info.settings || {}).network || ""); pollRouteAtc(); }
