@@ -1101,3 +1101,39 @@ table.compact td { padding: 0; }
 .tm-chat-msg:empty { display: none; }
 .tm-chat-msg { padding: 0 14px 10px; color: var(--bad); }
 .tm-unread { margin-left: auto; font-size: 16px; }
+/* map: the SimBrief OFP drawer (opened from "SimBrief OFP" at the top of the right-hand column) */
+.ofp-btn .ofp-btn-id { font-size: 12px; color: var(--muted); font-weight: 600; }
+.ofp-btn.on { border-color: var(--brand); }
+.ofp-drawer { position: absolute; top: 0; right: 0; bottom: 0; z-index: 650; width: min(600px, 100%); display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--panel) 96%, transparent); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0,0,0,.35);
+  transform: translateX(105%); transition: transform .22s ease; visibility: hidden; backdrop-filter: blur(6px); }
+.ofp-drawer.open { transform: none; visibility: visible; }
+.ofp-head { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px 8px; }
+.ofp-head h3 { margin: 0; font-size: 16px; } .ofp-head .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.ofp-head .grow { flex: 1; min-width: 0; }
+.ofp-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 14px 10px; }
+.ofp-tabs button { background: var(--panel2); border: 1px solid var(--line); color: var(--muted); border-radius: 7px; padding: 5px 8px;
+  font: 600 12px system-ui; cursor: pointer; }
+.ofp-tabs button:hover { color: var(--text); } .ofp-tabs button.on { color: var(--text); border-color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, var(--panel2)); }
+.ofp-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; padding: 4px 14px 10px; text-align: center; }
+.ofp-sum b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; } .ofp-sum span { font-size: 11px; color: var(--muted); }
+.ofp-route { margin: 0 14px 10px; padding: 9px 11px; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px;
+  font: 12px/1.45 ui-monospace, Consolas, monospace; text-align: center; cursor: copy; word-break: break-word; }
+.ofp-body { flex: 1; overflow: auto; padding: 4px 14px 16px; border-top: 1px solid var(--line); font-size: 13px; }
+.ofp-pre { font: 12px/1.4 ui-monospace, Consolas, "Courier New", monospace; white-space: pre; margin: 10px 0; overflow-x: auto; }
+.ofp-pre.wrap { white-space: pre-wrap; word-break: break-word; }
+.ofp-body table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 8px 0; }
+.ofp-body th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600;
+  padding: 6px 6px; border-bottom: 1px solid var(--line); position: sticky; top: -4px; background: var(--panel); }
+.ofp-body td { padding: 5px 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); white-space: nowrap; }
+.ofp-body td.r, .ofp-body th.r { text-align: right; }
+.ofp-body tr.passed td { opacity: .45; } .ofp-body tr.next td { background: color-mix(in srgb, var(--brand) 16%, transparent); }
+.ofp-body tr.next td:first-child { box-shadow: inset 3px 0 var(--brand); }
+.ofp-body .fix small { color: var(--muted); display: block; font-size: 10px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+.ofp-h { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 14px 0 4px; }
+.ofp-wx { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; margin: 10px 0; background: var(--panel2); }
+.ofp-wx .ofp-pre { margin: 4px 0; }
+.ofp-ok { color: var(--good); } .ofp-bad { color: var(--bad); }
+.ofp-notam { border-bottom: 1px solid var(--line); padding: 6px 0; } .ofp-notam b { font-size: 11px; color: var(--muted); }
+.ofp-empty { color: var(--muted); padding: 24px 4px; text-align: center; }
+@media (max-width: 700px) { .ofp-sum { grid-template-columns: repeat(2, 1fr); } }

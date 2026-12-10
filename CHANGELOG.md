@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.9] - 2026-12-10
+
+### Added
+- **Your SimBrief OFP on the map.** When your plan comes from SimBrief, **📄 SimBrief OFP** at the top right of the map slides the full flight plan in from the side, so you can read it without leaving the map. Along the top are the ZFW, payload, fuel, take-off weight, flight time, cruise altitude, cost index and distance, then the route (click it to copy). Tabs show the **OFP** text as SimBrief prints it, **Times** (scheduled against estimated out, off, on and in), **Weights** (load, planned against maximum weights with the margin, and the fuel plan), the **Flight Log** (each fix with its airway, altitude, distance, time, ETA, fuel remaining, wind and ground speed; in flight, the fixes you've passed are dimmed and the next one is highlighted), **Winds** (at each fix and at the levels around your cruise), the **ICAO FPL** (with Copy), **Weather** (METAR and TAF for the departure, arrival and alternate) and **NOTAMs** (with a filter). **PDF** opens SimBrief's PDF of the plan. Press Esc or ✕ to close it. Weights follow your unit setting.
+
 ## [1.8.3] - 2026-12-07
 
 ### Added
