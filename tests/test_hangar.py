@@ -310,3 +310,21 @@ def test_photo_lookup_says_what_happened():
                      force=True)
     assert a["photo"] == "https://t.plnspttrs.net/9.jpg" and a["photo_note"] == "found"
     assert a["photo_by"]["link"] == "https://www.planespotters.net/photos/reg/OY-KBH"
+
+
+def test_photo_from_the_window_when_planespotters_turns_flare_away():
+    h = Hangar(Logbook(":memory:"))
+    a = h.save({"registration": "OY-KBH", "type": "A321"})["aircraft"]
+
+    def forbidden(u):
+        raise OSError("HTTP Error 403: Forbidden")
+    assert h.fill_photo(a["id"], forbidden)["photo_note"].startswith("Couldn't reach Planespotters.net")
+    # the window's copy of Planespotters' reply: only pictures on Planespotters' own servers are taken
+    bad = {"photos": [{"thumbnail_large": {"src": "https://evil.example/x.jpg"}, "link": "https://www.planespotters.net/photo/1"}]}
+    assert h.photo_from_reply(a["id"], bad)["photo"] == ""
+    good = {"photos": [{"thumbnail_large": {"src": "https://t.plnspttrs.net/123_280.jpg"}, "photographer": "C. Spotter",
+                        "link": "https://www.planespotters.net/photo/123/oy-kbh"}]}
+    a = h.photo_from_reply(a["id"], good)
+    assert a["photo"] == "https://t.plnspttrs.net/123_280.jpg" and a["photo_by"]["name"] == "C. Spotter"
+    b = h.save({"registration": "G-ABCD"})["aircraft"]
+    assert h.photo_failed(b["id"], "TypeError: Failed to fetch")["photo_note"] == "Couldn't reach Planespotters.net (TypeError: Failed to fetch)"

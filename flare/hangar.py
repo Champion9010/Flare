@@ -34,6 +34,13 @@ def _get_json(url: str, timeout: float = 15) -> dict:
         return json.load(r)
 
 
+def _planespotters_image(ph: dict) -> bool:
+    """Every picture in this entry is an https image on Planespotters' own servers (plnspttrs.net / planespotters.net)."""
+    raw = [(v.get("src") if isinstance(v, dict) else v) for k, v in ph.items() if k.startswith("thumbnail")]
+    srcs: list[str] = [str(x) for x in raw if x]
+    return bool(srcs) and all(re.match(r"https://([a-z0-9-]+\.)*(plnspttrs|planespotters)\.net/", x) for x in srcs)
+
+
 def fetch_photo(registration: str, get: Callable[[str], dict] = _get_json) -> Optional[dict]:
     """A photo of this airframe from Planespotters.net's public API, with the photographer's credit, or None."""
     reg = _reg(registration)
@@ -207,6 +214,19 @@ class Hangar:
             log.info("Photo of %s from Planespotters.net (%s)", a["registration"], ph.get("photo_credit") or "unknown photographer")
         else:
             log.info("Planespotters.net has no photo of %s", a["registration"])
+        return self.get(aid)
+
+    def photo_from_reply(self, aid: int, reply: dict) -> Optional[dict]:
+        """A Planespotters.net reply fetched by Flare's window (Planespotters turns Flare's own requests away with
+        403). Only photos hosted by Planespotters itself are taken."""
+        photos = [p for p in (reply.get("photos") or []) if isinstance(p, dict) and _planespotters_image(p)]
+        return self.fill_photo(aid, get=lambda url: {"photos": photos}, force=True)
+
+    def photo_failed(self, aid: int, error: str) -> Optional[dict]:
+        a = self.get(aid)
+        if a:
+            log.warning("Couldn't look up a photo of %s from Flare's window either: %s", a["registration"], error)
+            self._note(aid, f"Couldn't reach Planespotters.net ({error[:120]})")
         return self.get(aid)
 
     def _note(self, aid: int, note: str) -> None:

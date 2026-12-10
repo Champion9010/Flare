@@ -895,6 +895,27 @@ function photoCredit(a, cls = "ph-credit") {
   const by = a && a.photo_by;
   return by ? `<span class="${cls}" data-photo-link="${esc(by.link)}" title="${t("Photo from Planespotters.net")}">📷 ${esc(by.name || t("Photographer"))} · Planespotters.net</span>` : "";
 }
+// Planespotters.net turns Flare's own requests away (HTTP 403) but answers a normal browser, which Flare's window
+// is: so when Flare couldn't get through, the window asks and hands Flare the answer to check and keep
+const PS_TRIED = new Set();
+const psBlocked = (a) => /^Couldn't reach Planespotters/.test(a.photo_note || "");
+async function photoFromWindow(a) {
+  PS_TRIED.add(a.id);
+  let body;
+  try {
+    const r = await fetch(`https://api.planespotters.net/pub/photos/reg/${encodeURIComponent(a.registration)}`, { credentials: "omit" });
+    body = r.ok ? { reply: await r.json() } : { browser_error: `HTTP ${r.status}` };
+  } catch (e) { body = { browser_error: String(e.message || e) }; }
+  try { const r = await post(`/api/hangar/${a.id}/photo`, body); return r.aircraft || a; } catch (e) { return a; }
+}
+async function fillPhotosFromWindow() {           // hangar page: aircraft Flare couldn't find a photo for, one at a time
+  let changed = false;
+  for (const a of (HG.list || []).filter((x) => !x.photo && !x.image && psBlocked(x) && !PS_TRIED.has(x.id))) {
+    const b = await photoFromWindow(a);
+    changed = changed || !!b.photo;
+  }
+  if (changed && document.body.classList.contains("view-hangar")) { HG.list = null; renderHangar(); }
+}
 // what happened when Flare looked for this aircraft's photo (shown on its page, with "Look again")
 function photoNote(a) {
   if (a.photo_by) return `${t("Automatic photo by")} ${a.photo_by.name || t("a photographer")} ${t("from Planespotters.net")}`;
@@ -909,6 +930,7 @@ function isFlying(a) { const d = HG.active || {}; return (d.active_id && d.activ
 async function renderHangar() {
   await loadHangar(true);
   const all = HG.list || [];
+  setTimeout(fillPhotosFromWindow, 0);
   $("hg-count").textContent = all.length ? `${t("You have")} ${all.length} ${all.length === 1 ? t("aircraft") : t("aircraft")} ${t("in your hangar.")} · ${fmtHours(all.reduce((s, a) => s + (a.minutes || 0), 0))} ${t("in total")}`
     : t("Your aircraft, where you left them and their hours.");
   $("hg-sort").value = HG.sort;
@@ -1022,6 +1044,7 @@ async function openAircraft(id, onSaved) {
     $("hg-ph-note").textContent = t("Looking on Planespotters.net…"); $("hg-ph-again").disabled = true;
     let r;
     try { r = await post(`/api/hangar/${id}/photo`, {}); } catch (e) { r = { error: t("Couldn't reach Flare — is it still running?") }; }
+    if (r && r.aircraft && !r.aircraft.photo && psBlocked(r.aircraft)) r = { ok: true, aircraft: await photoFromWindow(r.aircraft) };
     $("hg-ph-again").disabled = false;
     if (!r || r.error) { $("hg-ph-note").textContent = t((r && r.error) || "Something went wrong"); return; }
     HG.list = null;
