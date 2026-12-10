@@ -136,7 +136,8 @@ def test_automatic_photo_and_your_own_wins():
     assert fetch_photo("g-euyy", get)["photo_auto"] == "https://t.plnspttrs.net/1_280.jpg"
     assert asked == ["https://api.planespotters.net/pub/photos/reg/G-EUYY"]
     assert fetch_photo("G-EUYY", lambda u: {"photos": []}) is None
-    assert fetch_photo("G-EUYY", lambda u: {"photos": [{**PS["photos"][0], "link": "https://evil.example/x"}]}) is None
+    odd = fetch_photo("G-EUYY", lambda u: {"photos": [{**PS["photos"][0], "link": "https://evil.example/x"}]})
+    assert odd["photo_link"] == "https://www.planespotters.net/photos/reg/G-EUYY"          # credit still leads to Planespotters
 
     h = Hangar(Logbook(":memory:"))
     a = h.save({"registration": "G-EUYY", "type": "A320"})["aircraft"]
@@ -293,3 +294,19 @@ def test_route_points_carry_fix_details():
     assert pts[4][3] == {"t": "ll"} and pts[5] == ["ODD", 51.6, -1.1]           # nothing known: no details
     sid = parse_ofp(ofp)["procedures"][0]
     assert sid["kind"] == "sid" and sid["points"][1] == ["KKW01", 51.1, -0.3, {"t": "wpt", "a": 3000}]
+
+
+
+def test_photo_lookup_says_what_happened():
+    h = Hangar(Logbook(":memory:"))
+    a = h.save({"registration": "OY-KBH", "type": "A321"})["aircraft"]
+
+    def offline(u):
+        raise OSError("timed out")
+    assert h.fill_photo(a["id"], offline)["photo_note"] == "Couldn't reach Planespotters.net (timed out)"
+    assert h.fill_photo(a["id"], lambda u: {"photos": []})["photo_note"] == "Planespotters.net has no photo of OY-KBH"
+    # "Look again" asks even though it looked a moment ago; a thumbnail-only reply is enough
+    a = h.fill_photo(a["id"], lambda u: {"photos": [{"thumbnail": {"src": "https://t.plnspttrs.net/9.jpg"}, "photographer": "B"}]},
+                     force=True)
+    assert a["photo"] == "https://t.plnspttrs.net/9.jpg" and a["photo_note"] == "found"
+    assert a["photo_by"]["link"] == "https://www.planespotters.net/photos/reg/OY-KBH"

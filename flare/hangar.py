@@ -23,7 +23,8 @@ KEEP_FLIGHTS = 200
 PHOTO_API = "https://api.planespotters.net/pub/photos/reg/"
 PHOTO_RETRY_S = 86400              # no photo found: look again a day later
 PHOTO_RECHECK_S = 6 * 3600         # while Flare runs, look again for aircraft still without a photo
-PHOTO_COLS = (("photo_auto", "TEXT"), ("photo_credit", "TEXT"), ("photo_link", "TEXT"), ("photo_checked", "REAL DEFAULT 0"))
+PHOTO_COLS = (("photo_auto", "TEXT"), ("photo_credit", "TEXT"), ("photo_link", "TEXT"), ("photo_checked", "REAL DEFAULT 0"),
+              ("photo_note", "TEXT"))
 
 
 def _get_json(url: str, timeout: float = 15) -> dict:
@@ -38,6 +39,22 @@ def fetch_photo(registration: str, get: Callable[[str], dict] = _get_json) -> Op
     reg = _reg(registration)
     if not reg:
         return None
+    d = get(PHOTO_API + reg)
+    for ph in (d or {}).get("photos") or []:
+        if not isinstance(ph, dict):
+            continue
+        src = ""
+        for k in ("thumbnail_large", "thumbnail"):          # the bigger picture when there is one
+            v = ph.get(k)
+            src = str((v.get("src") if isinstance(v, dict) else v) or "")
+            if src.startswith("https://"):
+                break
+        link = str(ph.get("link") or "")
+        if not re.match(r"https://([a-z0-9-]+\.)*planespotters\.net/", link):
+            link = f"https://www.planespotters.net/photos/reg/{reg}"   # the credit must still lead to Planespotters
+        if src.startswith("https://"):
+            return {"photo_auto": src[:1000], "photo_credit": str(ph.get("photographer") or "")[:80], "photo_link": link[:1000]}
+    return None
     d = get(PHOTO_API + reg)
     for ph in (d or {}).get("photos") or []:
         src = ((ph.get("thumbnail_large") or {}).get("src") or (ph.get("thumbnail") or {}).get("src") or "")
@@ -164,26 +181,38 @@ class Hangar:
         if q is not None:
             q.put(aid)
 
-    def fill_photo(self, aid: int, get: Optional[Callable[[str], dict]] = None, now: Optional[float] = None) -> Optional[dict]:
-        """Fetch an automatic photo if the aircraft has no photo of its own and hasn't been looked up lately."""
+    def fill_photo(self, aid: int, get: Optional[Callable[[str], dict]] = None, now: Optional[float] = None,
+                   force: bool = False) -> Optional[dict]:
+        """Fetch an automatic photo if the aircraft has no photo of its own and hasn't been looked up lately
+        (force: look now, for "Look again"). The outcome is kept in photo_note so the app can show it."""
         a = self.get(aid)
         now = time.time() if now is None else now
         checked = a.get("photo_checked") if a else 0
-        if not a or a.get("image") or a.get("photo_auto") or (checked and now - checked < PHOTO_RETRY_S):
+        if not a or a.get("image") or (a.get("photo_auto") and not force) or \
+                (not force and checked and now - checked < PHOTO_RETRY_S):
             return a
         try:
-            ph = fetch_photo(a["registration"], get or self._photo_get) or {}
-        except Exception as e:                       # offline or the service is down: try again next start
-            log.debug("No photo for %s: %s", a["registration"], e)
-            return a
+            ph = fetch_photo(a["registration"], get or getattr(self, "_photo_get", None) or _get_json) or {}
+        except Exception as e:                       # offline or the service is down: tried again later
+            log.warning("Couldn't look up a photo of %s on Planespotters.net: %s", a["registration"], e)
+            self._note(aid, f"Couldn't reach Planespotters.net ({e})")
+            return self.get(aid)
         vals = {"photo_auto": ph.get("photo_auto", ""), "photo_credit": ph.get("photo_credit", ""),
-                "photo_link": ph.get("photo_link", ""), "photo_checked": now}
+                "photo_link": ph.get("photo_link", ""), "photo_checked": now,
+                "photo_note": "found" if ph else f"Planespotters.net has no photo of {a['registration']}"}
         with self.lb._lock:
             self.lb._db.execute(f"UPDATE hangar SET {', '.join(k + '=?' for k in vals)} WHERE id=?", (*vals.values(), aid))
             self.lb._db.commit()
         if ph:
             log.info("Photo of %s from Planespotters.net (%s)", a["registration"], ph.get("photo_credit") or "unknown photographer")
+        else:
+            log.info("Planespotters.net has no photo of %s", a["registration"])
         return self.get(aid)
+
+    def _note(self, aid: int, note: str) -> None:
+        with self.lb._lock:
+            self.lb._db.execute("UPDATE hangar SET photo_note=? WHERE id=?", (note[:300], aid))
+            self.lb._db.commit()
 
     def _photo_worker(self) -> None:
         while True:
@@ -259,7 +288,7 @@ class Hangar:
                 return {"error": f"{vals['registration']} is already in your hangar"}
             if vals.get("registration") and vals["registration"] != cur["registration"]:
                 # another airframe: its old automatic photo no longer fits
-                vals.update({"photo_auto": "", "photo_credit": "", "photo_link": "", "photo_checked": 0})
+                vals.update({"photo_auto": "", "photo_credit": "", "photo_link": "", "photo_checked": 0, "photo_note": ""})
             if vals:
                 with self.lb._lock:
                     self.lb._db.execute(f"UPDATE hangar SET {', '.join(k + '=?' for k in vals)} WHERE id=?",
