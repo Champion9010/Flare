@@ -15,6 +15,7 @@ All notable changes to Flare. Newest first.
 
 ### Changed
 - **ATC on your route skips approach areas you'll fly over.** An approach area along the way is only listed if your plan has you below FL195 where you cross it: going by SimBrief's planned altitudes, or by a typical climb and descent for plans without them. In flight, you're only shown as with an approach controller while you're below that height. Departure and arrival approach are always listed.
+- **Controllers by the levels they cover.** Many areas say in their name which levels they cover: *London TMA East (Up to FL245)*, *Adria Radar (Upper FL335+)*, *Stavanger Offshore (Below FL85)*. Flare now uses that. **ATC on your route** lists such an area only if your plan has you within its levels where you cross it, and only shows you as *Now* with it while you are. In flight, any area whose levels you're outside is drawn faintly on the map (approach areas that don't say still count as ending at FL195).
 - **Approach areas fade on the map while you're above them.** Above FL195, approach areas are drawn faintly so the ones under you don't look like your airspace. They're back to normal once you descend below FL195.
 - **ATC on your route drops your departure's controllers once you've left**, instead of keeping them listed as *Passed*.
 - **The controller card shows the controller's rating** (S1, C1…) next to their name on VATSIM.

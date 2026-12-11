@@ -384,6 +384,20 @@ def _radio_word(name: Optional[str]) -> Optional[str]:
     return w[-1] if len(w) > 1 and w[-1].lower() in RADIO_WORDS else None
 
 
+# The levels an area covers, where its name says ("London TMA (Up to FL195)", "Adria Radar (Upper FL335+)")
+_CEILING = re.compile(r"(?:\bup to|\bbelow|\bsfc\s*-|\(\s*-)\s*FL\s?(\d{2,3})\b", re.I)
+_FLOOR = re.compile(r"(?:\b(?:above|from)\s*FL\s?(\d{2,3})\b|\bFL\s?(\d{2,3})\s*\+)", re.I)
+
+
+def levels_from_name(name: Optional[str]) -> tuple[Optional[int], Optional[int]]:
+    """(floor ft, ceiling ft) from an area's name; None where it doesn't say. "(FL305-)" is read as neither."""
+    n = str(name or "")
+    c, f = _CEILING.search(n), _FLOOR.search(n)
+    floor = int(f.group(1) or f.group(2)) * 100 if f else None
+    ceil = int(c.group(1)) * 100 if c else None
+    return floor, ceil
+
+
 def _place(cs: str, kind: str, freq, controller, spy: VatSpy) -> dict:
     """controller: the person's name where the network gives it; name: the facility (FIR, area or airport);
     facility: the position's radio name ("Radar", "Director") when its approach area gives one."""
@@ -409,6 +423,12 @@ def _place(cs: str, kind: str, freq, controller, spy: VatSpy) -> dict:
             a["lat"], a["lon"], a["name"] = ap[0], ap[1], a["name"] or ap[2]
         if a["fir"]:
             a["name"] = a["name"] or spy.fir_name.get(a["fir"])
+    if a["fir"]:
+        floor, ceil = levels_from_name(spy.fir_name.get(a["fir"]))
+        if floor is not None:
+            a["floor_ft"] = floor
+        if ceil is not None:
+            a["ceil_ft"] = ceil
     return a
 
 

@@ -92,3 +92,28 @@ def test_booked_positions_are_listed_but_never_now_or_next():
     b = next(x for x in at_gate["items"] if x["callsign"] == "LFMN_APP")
     assert b["booked"] and b["state"] not in ("now", "next") and b["start"] == "2026-12-11T17:45:00Z"
     assert states(at_gate)["LFFF_CTR"] == "next"
+
+
+def test_area_levels_from_the_name():
+    from flare.networks import levels_from_name
+    assert levels_from_name("London TMA (Up to FL195) - London") == (None, 19500)
+    assert levels_from_name("Adria Radar (Upper FL335+)") == (33500, None)
+    assert levels_from_name("Stavanger Offshore ACC (Below FL85) - Polaris") == (None, 8500)
+    assert levels_from_name("Lowveld Military Airspace Sector (SFC-FL195)") == (None, 19500)
+    assert levels_from_name("Madrid (Covers Above FL245 Zamora Sector)") == (24500, None)
+    assert levels_from_name("Barcelona (FL305-) - Barcelona") == (None, None)      # ambiguous: left alone
+    assert levels_from_name("Langen Radar (Giessen) - Langen") == (None, None)
+
+
+def test_centres_by_their_levels():
+    # a TMA up to FL195 and an upper sector from FL335, both halfway along a route flown at FL350
+    online = {"sectors": {"TMA": square(47, 48, 2.5, 3.5), "UPPER": square(47, 48, 2.5, 3.5)},
+              "atc": [{"callsign": "TMA_CTR", "kind": "CTR", "fir": "TMA", "ceil_ft": 19500},
+                      {"callsign": "UPP_CTR", "kind": "CTR", "fir": "UPPER", "floor_ft": 33500}]}
+    route = [ROUTE[0], ["MID", 47.5, 3.0, {"a": 35000}], ROUTE[2]]
+    plan = plan_atc(online, route, "LFMN", "EGLL")
+    assert names(where_now(plan, None)) == ["UPP_CTR"]
+    low = plan_atc(online, [ROUTE[0], ["MID", 47.5, 3.0, {"a": 15000}], ROUTE[2]], "LFMN", "EGLL")
+    assert names(where_now(low, None)) == ["TMA_CTR"]
+    assert states(where_now(plan, [47.5, 3.0], alt_ft=35000))["UPP_CTR"] == "now"
+    assert states(where_now(plan, [47.5, 3.0], alt_ft=20000))["UPP_CTR"] != "now"
