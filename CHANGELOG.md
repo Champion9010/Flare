@@ -2,14 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.10.7] - 2026-12-11
+## [1.10.8] - 2026-12-11
 
 ### Added
 - **Milestone badges with levels.** Nine badges now grow with you: **Landings**, **Departures**, **Airports**, **Countries**, **Continents**, **Aircraft types**, **Daily streak** (days in a row with a landing), **Smooth landings** (150 fpm or softer) and **Days flown**. Each has 5 to 7 levels, from bronze to platinum. The 🏆 Badges page shows the level you're on, your progress to the next one and a pip for each level (hover it for when you earned it, click it to open that landing). Countries and continents are worked out from the airports' ICAO codes. Your logbook is counted again when you update, so you get the levels you've already flown for, and the old one-off milestone badges (Wheels Down, Centurion, Globetrotter…) are now levels of these.
 - **Your daily streak.** The Badges page shows how many days in a row you've landed and your best run.
 - **Christmas Delivery Run.** A Christmas event until New Year: land at 12 different airports in at least 4 countries between 1 and 31 December to earn an exclusive 🎅 badge. It unlocks the moment you land the last one, and it's yours to keep after the event ends. The Badges page shows how far you are and the airports you've delivered to; while you fly, the flight card shows your progress and whether your destination would count.
 - **Booked ATC on the map (VATSIM).** Positions booked on VATSIM now show from 2 hours before they're due on until they log on (as VATSIM Radar shows them well ahead): their sectors in grey with a dashed edge, and their airport letters in grey. Hover or click one for "Booked from 17:45 to 20:00z". They're also listed, greyed out, in **ATC on your route** with their booked times, and never marked *Now* or *Next*.
-- **Hovering a controlled area, or its name, shows a card** with the area's name, then each position: its frequency and controller, or for a booked one its times (e.g. *Budapest Approach · LHBP_APP · Booked from 17:45 to 20:00z*). Clicking the name opens the controller details, like clicking the area. An approach area's name now sits along the top of the area, clear of its airport's label (which covered it, so hovering it did nothing), and aircraft under a name no longer show their tooltip over the card.
+- **Hovering a controlled area, or its name, shows a card** with the area's name, then each position: its frequency and controller, or for a booked one its times (e.g. *Budapest Approach · LHBP_APP · Booked from 17:45 to 20:00z*). Clicking the name opens the controller details, like clicking the area. Area names have a layer of their own above the other map markers, and Flare shows their card itself, the way it does for the airports' letters (on some maps the names didn't react at all). An approach area's name now sits along the top of the area, clear of its airport's label (which covered it, so hovering it did nothing), and aircraft under a name no longer show their tooltip over the card.
 - **Hover the A to read the ATIS.** Hovering an airport's yellow **A** on the map opens its ATIS: the callsign, frequency, controller and rating, the information letter and the full text, with any web address as a link.
 - **Map icons for more types:** the Embraer C-390 (E390), GippsAero Airvan (GA8), Flight Design CT (FDCT) and Falco F8L.
 

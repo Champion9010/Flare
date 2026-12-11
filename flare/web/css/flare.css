@@ -637,7 +637,7 @@ body.view-map { overflow: hidden; }
 .sector-label { background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--text) !important;
   font-size: 11px !important; font-weight: 700; text-shadow: 0 0 3px var(--bg); }
 .sector-label::before { display: none !important; }
-.sector-name span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; cursor: pointer; padding: 2px 4px; }
+.sector-name span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; cursor: pointer; padding: 2px 4px; pointer-events: auto; }
 .sector-name.top span { transform: translate(-50%, 3px); }
 .atc-icon { display: flex; gap: 1px; }
 .atc-icon i { font-style: normal; font-size: 9px; font-weight: 800; color: #fff; width: 12px; height: 12px; display: grid; place-items: center; border-radius: 2px; }
@@ -696,6 +696,7 @@ body.view-map { overflow: hidden; }
 .leaflet-tooltip.atc-tip { background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0,0,0,.45); padding: 10px 14px; white-space: nowrap; font: 500 12.5px/1.4 system-ui; }
 .leaflet-tooltip.atc-tip::before { display: none; }
+.sec-pop { z-index: 1000; opacity: 1; }
 .atc-tip .bt-t { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
 .atc-tip .bt-one { display: grid; gap: 2px; }
 .atc-tip .bt-one + .bt-one { margin-top: 8px; }
