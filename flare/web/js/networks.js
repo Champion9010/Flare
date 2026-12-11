@@ -448,10 +448,20 @@ const BOOKED_COLOR = "#9ca3af";
 const APP_CEILING_FT = 19500;            // as routeatc.py: above this you're over approach areas, not in them
 function zHM(iso) { return String(iso || "").slice(11, 16); }
 function bookedText(a) { return t("Booked from {0} to {1}").replace("{0}", zHM(a.start)).replace("{1}", zHM(a.end) + "z"); }
-function bookedTip(owners) {           // hovering a booked area: its name, then each position and when it's booked
+// hovering an area or its name: the area's name, then each position (frequency and controller, or when it's booked)
+const ATC_TIP = { sticky: true, className: "atc-tip", direction: "top", offset: [0, -8] };
+function atcTip(owners) {
   const name = owners[0].name || owners[0].callsign;
-  return `<div class="bt-t">${esc(name)}</div>` + owners.map((a) =>
-    `<div class="bt-one"><b>${esc(a.callsign)}</b><span>${esc(bookedText(a))}</span></div>`).join("");
+  return `<div class="bt-t">${esc(name)}</div>` + owners.map((a) => `<div class="bt-one"><b>${esc(a.callsign)}</b><span>${a.booked
+    ? esc(bookedText(a)) : esc(a.freq || "—") + (a.controller ? " · " + esc(a.controller) + (a.rating ? ` (${esc(a.rating)})` : "") : "")}</span></div>`).join("");
+}
+// an area's name in the middle of it: hover it for the area's card, click it for the controller details
+function sectorName(group, layer, text, cls, tip, onClick) {
+  L.marker(layer.getBounds().getCenter(), { keyboard: false, icon: L.divIcon({ className: "sector-name", iconSize: [0, 0],
+    html: `<span class="sector-label ${cls}">${esc(text)}</span>` }) })
+    .bindTooltip(tip, { ...ATC_TIP, sticky: false, offset: [0, -14] })
+    .on("click", (ev) => { L.DomEvent.stopPropagation(ev); onClick(); })
+    .addTo(group);
 }
 function linkify(txt) {                // ATIS lines: web addresses open in the browser
   return esc(txt).replace(/\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<]*)/gi,
@@ -818,13 +828,11 @@ async function pollNetworks() {
           : { color: "#ff8a1f", weight: 1.2, fillColor: fill, fillOpacity: .06 };
         const selKey = net + "|" + fid;
         const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: base })
-          .bindTooltip(owners.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}${a.name ? "<br>" + esc(a.name) : ""}`).join("<br>"), { sticky: true })
+          .bindTooltip(atcTip(owners), ATC_TIP)
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
           .addTo(g.atc);
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
-        const c = layer.getBounds().getCenter();
-        L.marker(c, { icon: L.divIcon({ className: "", html: "" }), interactive: false })
-          .bindTooltip(esc(owners[0].callsign), { permanent: true, direction: "center", className: "sector-label" + (tracon && overApp ? " faded" : "") }).addTo(g.atc);
+        sectorName(g.atc, layer, owners[0].callsign, tracon && overApp ? "faded" : "", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net));
       }
       // booked positions due on soon: their sectors greyed out (online ones are drawn above)
       d.booked = d.booked || [];
@@ -834,13 +842,12 @@ async function pollNetworks() {
         const base = { color: BOOKED_COLOR, weight: 1.2, dashArray: "5 4", fillColor: BOOKED_COLOR, fillOpacity: .1 };
         const selKey = net + "|booked:" + fid;
         const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: base })
-          .bindTooltip(bookedTip(owners), { sticky: true, className: "booked-tip", direction: "top", offset: [0, -8] })
+          .bindTooltip(atcTip(owners), ATC_TIP)
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
           .addTo(g.atc);
         layer.bringToBack();
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
-        L.marker(layer.getBounds().getCenter(), { icon: L.divIcon({ className: "", html: "" }), interactive: false })
-          .bindTooltip(esc(owners[0].callsign), { permanent: true, direction: "center", className: "sector-label booked" }).addTo(g.atc);
+        sectorName(g.atc, layer, owners[0].callsign, "booked", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net));
       }
       // tower areas: Flare draws them from each airport's runways (the networks don't publish any)
       for (const [icao, poly] of Object.entries(d.zones || {})) {
