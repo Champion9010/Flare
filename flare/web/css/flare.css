@@ -637,6 +637,7 @@ body.view-map { overflow: hidden; }
 .sector-label { background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--text) !important;
   font-size: 11px !important; font-weight: 700; text-shadow: 0 0 3px var(--bg); }
 .sector-label::before { display: none !important; }
+.sector-name span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; cursor: pointer; padding: 2px 4px; }
 .atc-icon { display: flex; gap: 1px; }
 .atc-icon i { font-style: normal; font-size: 9px; font-weight: 800; color: #fff; width: 12px; height: 12px; display: grid; place-items: center; border-radius: 2px; }
 /* every map keeps Leaflet's own layers (z-index up to 1000) inside itself, so windows like Settings stay on top */
@@ -691,13 +692,13 @@ body.view-map { overflow: hidden; }
 .sector-label.booked { color: #9ca3af !important; }
 .sector-label.faded { opacity: .4; }
 /* the card shown over a booked area */
-.leaflet-tooltip.booked-tip { background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 10px;
+.leaflet-tooltip.atc-tip { background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0,0,0,.45); padding: 10px 14px; white-space: nowrap; font: 500 12.5px/1.4 system-ui; }
-.leaflet-tooltip.booked-tip::before { display: none; }
-.booked-tip .bt-t { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
-.booked-tip .bt-one { display: grid; gap: 2px; }
-.booked-tip .bt-one + .bt-one { margin-top: 8px; }
-.booked-tip .bt-one b { font-weight: 600; } .booked-tip .bt-one span { color: #d4d4d8; }
+.leaflet-tooltip.atc-tip::before { display: none; }
+.atc-tip .bt-t { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+.atc-tip .bt-one { display: grid; gap: 2px; }
+.atc-tip .bt-one + .bt-one { margin-top: 8px; }
+.atc-tip .bt-one b { font-weight: 600; } .atc-tip .bt-one span { color: #d4d4d8; }
 /* the ATIS card that opens over an airport's A */
 .apt-pop.atis { width: min(440px, 80%); }
 .apt-pop.atis .apt-t { color: var(--text) !important; }
