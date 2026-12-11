@@ -690,6 +690,14 @@ body.view-map { overflow: hidden; }
 .atc-one.booked .atc-cs { color: #9ca3af; }
 .sector-label.booked { color: #9ca3af !important; }
 .sector-label.faded { opacity: .4; }
+/* the card shown over a booked area */
+.leaflet-tooltip.booked-tip { background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45); padding: 10px 14px; white-space: nowrap; font: 500 12.5px/1.4 system-ui; }
+.leaflet-tooltip.booked-tip::before { display: none; }
+.booked-tip .bt-t { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+.booked-tip .bt-one { display: grid; gap: 2px; }
+.booked-tip .bt-one + .bt-one { margin-top: 8px; }
+.booked-tip .bt-one b { font-weight: 600; } .booked-tip .bt-one span { color: #d4d4d8; }
 /* the ATIS card that opens over an airport's A */
 .apt-pop.atis { width: min(440px, 80%); }
 .apt-pop.atis .apt-t { color: var(--text) !important; }

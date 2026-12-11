@@ -448,6 +448,11 @@ const BOOKED_COLOR = "#9ca3af";
 const APP_CEILING_FT = 19500;            // as routeatc.py: above this you're over approach areas, not in them
 function zHM(iso) { return String(iso || "").slice(11, 16); }
 function bookedText(a) { return t("Booked from {0} to {1}").replace("{0}", zHM(a.start)).replace("{1}", zHM(a.end) + "z"); }
+function bookedTip(owners) {           // hovering a booked area: its name, then each position and when it's booked
+  const name = owners[0].name || owners[0].callsign;
+  return `<div class="bt-t">${esc(name)}</div>` + owners.map((a) =>
+    `<div class="bt-one"><b>${esc(a.callsign)}</b><span>${esc(bookedText(a))}</span></div>`).join("");
+}
 function linkify(txt) {                // ATIS lines: web addresses open in the browser
   return esc(txt).replace(/\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<]*)/gi,
     (m) => `<a href="#" data-url="${m.startsWith("http") ? m : "https://" + m}">${m}</a>`);
@@ -829,7 +834,7 @@ async function pollNetworks() {
         const base = { color: BOOKED_COLOR, weight: 1.2, dashArray: "5 4", fillColor: BOOKED_COLOR, fillOpacity: .1 };
         const selKey = net + "|booked:" + fid;
         const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: base })
-          .bindTooltip(owners.map((a) => `<b>${esc(a.callsign)}</b>${a.name ? " " + esc(a.name) : ""}<br>${esc(bookedText(a))}`).join("<br>"), { sticky: true })
+          .bindTooltip(bookedTip(owners), { sticky: true, className: "booked-tip", direction: "top", offset: [0, -8] })
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
           .addTo(g.atc);
         layer.bringToBack();
