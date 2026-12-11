@@ -1916,3 +1916,6 @@ Object.assign(I18N.es, {
   "departure": "salida", "bronze": "bronce", "silver": "plata", "gold": "oro", "platinum": "platino",
   "Hold the End flight button to end a flight (turn off to end it with one click)": "Mantener pulsado Terminar vuelo para terminar un vuelo (desactivado: basta un clic)",
 });
+Object.assign(I18N.de, { "Booked from {0} to {1}": "Gebucht von {0} bis {1}", "Booked": "Gebucht", "booked": "gebucht", "Info": "Info", "No ATIS text": "Kein ATIS-Text" });
+Object.assign(I18N.fr, { "Booked from {0} to {1}": "Réservé de {0} à {1}", "Booked": "Réservé", "booked": "réservés", "Info": "Info", "No ATIS text": "Pas de texte ATIS" });
+Object.assign(I18N.es, { "Booked from {0} to {1}": "Reservado de {0} a {1}", "Booked": "Reservado", "booked": "reservados", "Info": "Info", "No ATIS text": "Sin texto ATIS" });

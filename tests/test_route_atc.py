@@ -69,3 +69,25 @@ def test_no_route_no_atc():
     no_route = plan_atc(ONLINE, [], "LFMN", "EGLL")                      # only the airports' own controllers
     assert {x["phase"] for x in no_route["items"]} == {"dep", "arr"}
     assert where_now(plan_atc({"atc": []}, ROUTE, "LFMN", "EGLL"), [45, 5])["items"] == []
+
+
+def test_approach_area_only_when_you_are_low_enough():
+    # an approach area halfway along: at cruise you're over it, so it isn't on your route
+    online = {"sectors": {"T:MID": square(47, 48, 2.5, 3.5)},
+              "atc": [{"callsign": "MID_APP", "kind": "APP", "fir": "T:MID", "freq": "120.000"}]}
+    assert names(where_now(plan_atc(online, ROUTE, "LFMN", "EGLL", 35000), None)) == []
+    low = [ROUTE[0], ["MID", 47.5, 3.0, {"a": 9000}], ROUTE[2]]
+    plan = plan_atc(online, low, "LFMN", "EGLL")
+    assert names(where_now(plan, None)) == ["MID_APP"]
+    assert states(where_now(plan, [47.5, 3.0], alt_ft=9000))["MID_APP"] == "now"
+    assert states(where_now(plan, [47.5, 3.0], alt_ft=30000))["MID_APP"] != "now"
+
+
+def test_booked_positions_are_listed_but_never_now_or_next():
+    online = {**ONLINE, "booked": [{"callsign": "LFMN_APP", "kind": "APP", "booked": True,
+                                    "start": "2026-12-11T17:45:00Z", "end": "2026-12-11T20:00:00Z"}]}
+    plan = plan_atc(online, ROUTE, "LFMN", "EGLL")
+    at_gate = where_now(plan, [43.66, 7.21], on_ground=True)
+    b = next(x for x in at_gate["items"] if x["callsign"] == "LFMN_APP")
+    assert b["booked"] and b["state"] not in ("now", "next") and b["start"] == "2026-12-11T17:45:00Z"
+    assert states(at_gate)["LFFF_CTR"] == "next"

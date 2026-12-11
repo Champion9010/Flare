@@ -4,6 +4,10 @@ Departure: the origin's ATIS, delivery, ground, tower and approach. En route: ev
 area) whose sector the planned route passes through, ordered by where the route enters it. Arrival: the
 destination's ATIS, approach, tower and ground. With your position, each one is marked passed, now (you're
 inside its sector, or at its airport), next, or ahead with the distance to it.
+
+Approach areas along the way only count where you'll be inside them: below their ceiling (APP_CEILING_FT) at the
+point the route crosses them, going by the plan's altitudes (SimBrief) or a typical climb and descent. Booked
+positions (not online yet) are listed too, marked booked; they're never "now" or "next".
 """
 from __future__ import annotations
 
@@ -14,6 +18,10 @@ STEP_NM = 10.0              # route sampled this often to find the sectors it cr
 AIRPORT_NM = 25.0           # within this of an airport you're with its ground/tower
 DEP_ORDER = {"ATIS": 0, "DEL": 1, "GND": 2, "TWR": 3, "APP": 4}
 ARR_ORDER = {"ATIS": 0, "APP": 1, "TWR": 2, "GND": 3, "DEL": 4}
+APP_CEILING_FT = 19500      # above this you're over an approach area, not in it
+CLIMB_FT_PER_NM = 250       # a typical airliner climb (FL350 about 140 nm out)
+DESCENT_FT_PER_NM = 320     # and descent (roughly 3 nm per 1,000 ft)
+DEFAULT_CRUISE_FT = 35000
 
 
 def _nm(a, b) -> float:
@@ -49,6 +57,39 @@ def densify(points: list, step_nm: float = STEP_NM) -> list[tuple[list[float], f
             out.append((_gc(a, b, i / n), along + d * i / n))
         along += d
     return out
+
+
+def profile(points: list, route: list, cruise_ft: Optional[float] = None) -> list[float]:
+    """The planned altitude (ft) at each densified route point. From the plan's own altitudes where it has them
+    (SimBrief's meta "a"), interpolated by distance with the airports at 0, else a typical climb and descent."""
+    if not route:
+        return []
+    known: list[tuple[float, float]] = []
+    pts = [p for p in points if len(p) >= 3 and p[1] is not None and p[2] is not None]
+    along, prev = 0.0, None
+    for i, p in enumerate(pts):
+        here = [float(p[1]), float(p[2])]
+        if prev is not None:
+            along += _nm(prev, here)
+        prev = here
+        meta = p[3] if len(p) > 3 and isinstance(p[3], dict) else {}
+        if meta.get("a"):
+            known.append((along, float(meta["a"])))
+        elif i in (0, len(pts) - 1):
+            known.append((along, 0.0))
+    total = route[-1][1]
+    if len(known) > 2:
+        out = []
+        for _, d in route:
+            lo = max((k for k in known if k[0] <= d), key=lambda k: k[0], default=known[0])
+            hi = min((k for k in known if k[0] >= d), key=lambda k: k[0], default=known[-1])
+            f = 0.0 if hi[0] == lo[0] else (d - lo[0]) / (hi[0] - lo[0])
+            out.append(lo[1] + (hi[1] - lo[1]) * f)
+        return out
+    cruise = float(cruise_ft or DEFAULT_CRUISE_FT)
+    if cruise < 1000:                                  # "350": a flight level
+        cruise *= 100
+    return [min(cruise, d * CLIMB_FT_PER_NM, (total - d) * DESCENT_FT_PER_NM) for _, d in route]
 
 
 def _rings(geom: Optional[dict]) -> list[list]:
@@ -88,18 +129,25 @@ def _icao(callsign: str) -> str:
     return (callsign or "").upper().split("_")[0]
 
 
-def plan_atc(online: dict, points: list, origin: str, dest: str) -> dict:
+def _approach_area(fir: Optional[str]) -> bool:
+    return str(fir or "").startswith("T:")          # approach/terminal areas (the SimAware TRACON data)
+
+
+def plan_atc(online: dict, points: list, origin: str, dest: str, cruise_ft: Optional[float] = None) -> dict:
     """The part that doesn't depend on where you are (worked out once per feed update)."""
     origin, dest = (origin or "").upper(), (dest or "").upper()
     route = densify(points)
+    alts = profile(points, route, cruise_ft)
     total = route[-1][1] if route else 0.0
-    sectors = online.get("sectors") or {}
+    sectors = {**(online.get("booked_sectors") or {}), **(online.get("sectors") or {})}
     shapes: dict[str, Sector] = {}
     items = []
-    for a in online.get("atc") or []:
+    for a in list(online.get("atc") or []) + list(online.get("booked") or []):
         kind, cs = a.get("kind"), a.get("callsign") or ""
         ap = _icao(cs)
-        base = {k: a.get(k) for k in ("callsign", "kind", "freq", "name", "controller", "since", "info", "fir", "lat", "lon")}
+        base = {k: a.get(k) for k in ("callsign", "kind", "freq", "name", "facility", "controller", "rating", "since",
+                                      "info", "code", "fir", "lat", "lon", "booked", "start", "end") if a.get(k) is not None}
+        base.setdefault("fir", None)
         if ap in (origin, dest) and kind in DEP_ORDER:
             phase = "dep" if ap == origin else "arr"
             if origin == dest:
@@ -110,7 +158,8 @@ def plan_atc(online: dict, points: list, origin: str, dest: str) -> dict:
         if kind not in ("CTR", "FSS", "APP") or not a.get("fir"):
             continue
         sh = shapes.get(a["fir"]) or shapes.setdefault(a["fir"], Sector(sectors.get(a["fir"])))
-        inside = [d for p, d in route if sh.contains(p)]
+        low = _approach_area(a["fir"])
+        inside = [d for (p, d), alt in zip(route, alts) if (not low or alt <= APP_CEILING_FT) and sh.contains(p)]
         if inside:
             items.append({**base, "phase": "enroute", "in_nm": round(min(inside), 1), "out_nm": round(max(inside), 1)})
     items.sort(key=lambda x: ({"dep": 0, "enroute": 1, "arr": 2}[x["phase"]], x["in_nm"],
@@ -118,8 +167,8 @@ def plan_atc(online: dict, points: list, origin: str, dest: str) -> dict:
     return {"items": items, "total_nm": round(total, 1), "route": route, "shapes": shapes}
 
 
-def where_now(plan: dict, pos: Optional[list], on_ground: bool = False) -> dict:
-    """Mark each controller passed / now / next / ahead for an aircraft at pos [lat, lon]."""
+def where_now(plan: dict, pos: Optional[list], on_ground: bool = False, alt_ft: Optional[float] = None) -> dict:
+    """Mark each controller passed / now / next / ahead for an aircraft at pos [lat, lon] and alt_ft."""
     route, items = plan["route"], [dict(x) for x in plan["items"]]
     along = None
     if pos is not None and route:
@@ -140,19 +189,24 @@ def where_now(plan: dict, pos: Optional[list], on_ground: bool = False) -> dict:
                 it["dist_nm"] = round(total - along)
             continue
         sh = plan["shapes"].get(it.get("fir"))
-        if sh is not None and pos is not None and sh.contains(pos):
+        above = _approach_area(it.get("fir")) and alt_ft is not None and alt_ft > APP_CEILING_FT
+        if sh is not None and pos is not None and not above and sh.contains(pos):
             it["state"] = "now"
         elif it["out_nm"] < along:
             it["state"] = "passed"
         else:
             it["dist_nm"] = round(max(0.0, it["in_nm"] - along))
+    for it in items:                    # a booked position isn't on yet: you can't be with it
+        if it.get("booked") and it["state"] == "now":
+            it["state"] = "ahead"
     # the first one you're not yet with is next (the airport's controllers count as one stop)
     for it in items:
-        if it["state"] == "ahead":
+        if it["state"] == "ahead" and not it.get("booked"):
             it["state"] = "next"
             first = it
             for other in items:
-                if other is not first and other["state"] == "ahead" and other["phase"] == first["phase"] \
+                if other is not first and other["state"] == "ahead" and not other.get("booked") \
+                        and other["phase"] == first["phase"] \
                         and other["in_nm"] == first["in_nm"] and other["phase"] != "enroute":
                     other["state"] = "next"
             break
