@@ -9,6 +9,7 @@ All notable changes to Flare. Newest first.
 - **Your daily streak.** The Badges page shows how many days in a row you've landed and your best run.
 - **Christmas Delivery Run.** A Christmas event until New Year: land at 12 different airports in at least 4 countries between 1 and 31 December to earn an exclusive 🎅 badge. It unlocks the moment you land the last one, and it's yours to keep after the event ends. The Badges page shows how far you are and the airports you've delivered to; while you fly, the flight card shows your progress and whether your destination would count.
 - **Booked ATC on the map (VATSIM).** Positions booked on VATSIM now show from 30 minutes before they're due on until they log on: their sectors in grey with a dashed edge, and their airport letters in grey. Hover or click one for "Booked from 17:45 to 20:00z". They're also listed, greyed out, in **ATC on your route** with their booked times, and never marked *Now* or *Next*.
+- **Hovering a booked area shows a card** with the area's name, then each booked position and its times (e.g. *Budapest Approach · LHBP_APP · Booked from 17:45 to 20:00z*).
 - **Hover the A to read the ATIS.** Hovering an airport's yellow **A** on the map opens its ATIS: the callsign, frequency, controller and rating, the information letter and the full text, with any web address as a link.
 - **Map icons for more types:** the Embraer C-390 (E390), GippsAero Airvan (GA8), Flight Design CT (FDCT) and Falco F8L.
 
