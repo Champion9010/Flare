@@ -445,6 +445,7 @@ function onlineFor(since) {
 }
 // booked positions (VATSIM bookings): "Booked from 17:45 to 20:00z"
 const BOOKED_COLOR = "#9ca3af";
+const APP_CEILING_FT = 19500;            // as routeatc.py: above this you're over approach areas, not in them
 function zHM(iso) { return String(iso || "").slice(11, 16); }
 function bookedText(a) { return t("Booked from {0} to {1}").replace("{0}", zHM(a.start)).replace("{1}", zHM(a.end) + "z"); }
 function linkify(txt) {                // ATIS lines: web addresses open in the browser
@@ -802,10 +803,13 @@ async function pollNetworks() {
     if (w.atc) {
       nA += d.atc.length;
       const fill = isDark() ? "#ededef" : "#18181b";
+      const me = MAP.lastSample, overApp = !!(me && !me.on_ground && me.alt_ft > APP_CEILING_FT);
       for (const [fid, geom] of Object.entries(d.sectors || {})) {
         const owners = d.atc.filter((a) => a.fir === fid);
         const tracon = fid.startsWith("T:");
-        const base = tracon ? { color: "#22c55e", weight: 1.2, fillColor: "#22c55e", fillOpacity: .08 }
+        // above the approach areas (FL195) you can't be in one: they're drawn faintly, out of the way
+        const base = tracon ? (overApp ? { color: "#22c55e", weight: .8, opacity: .35, fillColor: "#22c55e", fillOpacity: .02 }
+            : { color: "#22c55e", weight: 1.2, fillColor: "#22c55e", fillOpacity: .08 })
           : { color: "#ff8a1f", weight: 1.2, fillColor: fill, fillOpacity: .06 };
         const selKey = net + "|" + fid;
         const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: base })
@@ -815,7 +819,7 @@ async function pollNetworks() {
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
         const c = layer.getBounds().getCenter();
         L.marker(c, { icon: L.divIcon({ className: "", html: "" }), interactive: false })
-          .bindTooltip(esc(owners[0].callsign), { permanent: true, direction: "center", className: "sector-label" }).addTo(g.atc);
+          .bindTooltip(esc(owners[0].callsign), { permanent: true, direction: "center", className: "sector-label" + (tracon && overApp ? " faded" : "") }).addTo(g.atc);
       }
       // booked positions due on soon: their sectors greyed out (online ones are drawn above)
       d.booked = d.booked || [];

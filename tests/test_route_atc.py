@@ -58,7 +58,8 @@ def test_updates_as_you_fly():
     assert at_gate["LFMN_GND"] == "now" and at_gate["LFMN_TWR"] == "now" and at_gate["LFFF_CTR"] == "next"
     cruise = where_now(plan, [47.5, 3.0])
     st = states(cruise)
-    assert st["LFMN_TWR"] == "passed" and st["LFMM_CTR"] == "passed" and st["LFFF_CTR"] == "now" and st["EGTT_CTR"] == "next"
+    assert "LFMN_TWR" not in st and "LFMN_ATIS" not in st      # the departure's controllers go once you've left
+    assert st["LFMM_CTR"] == "passed" and st["LFFF_CTR"] == "now" and st["EGTT_CTR"] == "next"
     nxt = next(x for x in cruise["items"] if x["callsign"] == "EGTT_CTR")
     assert 100 < nxt["dist_nm"] < 250
     final = states(where_now(plan, [51.4, -0.3]))

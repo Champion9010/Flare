@@ -689,6 +689,7 @@ body.view-map { overflow: hidden; }
 .apt-row.booked, .apt-row.booked .cs { color: #9ca3af; }
 .atc-one.booked .atc-cs { color: #9ca3af; }
 .sector-label.booked { color: #9ca3af !important; }
+.sector-label.faded { opacity: .4; }
 /* the ATIS card that opens over an airport's A */
 .apt-pop.atis { width: min(440px, 80%); }
 .apt-pop.atis .apt-t { color: var(--text) !important; }
