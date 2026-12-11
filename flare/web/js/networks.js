@@ -455,10 +455,12 @@ function atcTip(owners) {
   return `<div class="bt-t">${esc(name)}</div>` + owners.map((a) => `<div class="bt-one"><b>${esc(a.callsign)}</b><span>${a.booked
     ? esc(bookedText(a)) : esc(a.freq || "—") + (a.controller ? " · " + esc(a.controller) + (a.rating ? ` (${esc(a.rating)})` : "") : "")}</span></div>`).join("");
 }
-// an area's name in the middle of it: hover it for the area's card, click it for the controller details
-function sectorName(group, layer, text, cls, tip, onClick) {
-  L.marker(layer.getBounds().getCenter(), { keyboard: false, icon: L.divIcon({ className: "sector-name", iconSize: [0, 0],
-    html: `<span class="sector-label ${cls}">${esc(text)}</span>` }) })
+// an area's name: hover it for the area's card, click it for the controller details. Centre and control areas have
+// it in the middle; approach areas, which are centred on their airport, along their top edge, clear of the airport
+function sectorName(group, layer, text, cls, tip, onClick, atTop) {
+  const b = layer.getBounds(), c = b.getCenter();
+  L.marker(atTop ? [b.getNorth(), c.lng] : c, { keyboard: false, icon: L.divIcon({ className: "sector-name" + (atTop ? " top" : ""),
+    iconSize: [0, 0], html: `<span class="sector-label ${cls}">${esc(text)}</span>` }) })
     .bindTooltip(tip, { ...ATC_TIP, sticky: false, offset: [0, -14] })
     .on("click", (ev) => { L.DomEvent.stopPropagation(ev); onClick(); })
     .addTo(group);
@@ -653,7 +655,7 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
   _hideTip() { if (this._tip && this._map) this._map.removeLayer(this._tip); this._tip = null; hoverTrail(null); },
   _hover(e) {
     const over = e.originalEvent && e.originalEvent.target;          // an airport's counts or its list are on top
-    const p = over && over.closest && over.closest("[data-apt], #apt-pop") ? null : this.find(e.containerPoint);
+    const p = over && over.closest && over.closest("[data-apt], #apt-pop, .sector-name") ? null : this.find(e.containerPoint);
     this._map.getContainer().style.cursor = p ? "pointer" : "";
     hoverTrail(p);
     if (!p) return this._hideTip();
@@ -832,7 +834,7 @@ async function pollNetworks() {
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
           .addTo(g.atc);
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
-        sectorName(g.atc, layer, owners[0].callsign, tracon && overApp ? "faded" : "", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net));
+        sectorName(g.atc, layer, owners[0].callsign, tracon && overApp ? "faded" : "", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net), fid.startsWith("T:"));
       }
       // booked positions due on soon: their sectors greyed out (online ones are drawn above)
       d.booked = d.booked || [];
@@ -847,7 +849,7 @@ async function pollNetworks() {
           .addTo(g.atc);
         layer.bringToBack();
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
-        sectorName(g.atc, layer, owners[0].callsign, "booked", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net));
+        sectorName(g.atc, layer, owners[0].callsign, "booked", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net), fid.startsWith("T:"));
       }
       // tower areas: Flare draws them from each airport's runways (the networks don't publish any)
       for (const [icao, poly] of Object.entries(d.zones || {})) {
