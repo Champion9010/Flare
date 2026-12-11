@@ -32,7 +32,7 @@ FEED_TTL_S = 15
 # Booked ATC positions (VATSIM's public bookings feed): shown, greyed out, from shortly before they're due on
 BOOKINGS_URL = "https://atc-bookings.vatsim.net/api/booking"
 BOOKINGS_TTL_S = 300
-BOOKED_AHEAD_S = 30 * 60
+BOOKED_AHEAD_S = 2 * 3600       # like VATSIM Radar, which shows them well before they start
 VATSIM_RATING = {1: "OBS", 2: "S1", 3: "S2", 4: "S3", 5: "C1", 6: "C2", 7: "C3", 8: "I1", 9: "I2", 10: "I3",
                  11: "SUP", 12: "ADM"}
 VATSPY_TTL_S = 7 * 24 * 3600
