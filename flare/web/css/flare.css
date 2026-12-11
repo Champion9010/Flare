@@ -949,7 +949,7 @@ body.friend-report section.log { display: none; }
 .hold-btn { position: relative; overflow: hidden; }
 .hold-btn::before { content: ""; position: absolute; inset: 0; transform-origin: left; transform: scaleX(0);
   background: color-mix(in srgb, var(--bad) 35%, transparent); pointer-events: none; }
-.hold-btn.holding::before { transform: scaleX(1); transition: transform var(--hold, 1.5s) linear; }
+.hold-btn.holding::before { transform: scaleX(1); transition: transform var(--hold, .8s) linear; }
 .hold-btn > * { position: relative; }
 
 /* route style (Layers panel) and the detailed route */
@@ -1138,3 +1138,21 @@ table.compact td { padding: 0; }
 .ofp-notam { border-bottom: 1px solid var(--line); padding: 6px 0; } .ofp-notam b { font-size: 11px; color: var(--muted); }
 .ofp-empty { color: var(--muted); padding: 24px 4px; text-align: center; }
 @media (max-width: 700px) { .ofp-sum { grid-template-columns: repeat(2, 1fr); } }
+
+/* milestone badges with levels, events, the daily streak (1.10) */
+.badge .bi .lv { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 4px;
+  background: var(--tier); color: #111; font: 700 11px/18px system-ui, sans-serif; font-style: normal; text-align: center; }
+.badge.ms .bi { position: absolute; }
+.lvpips { display: flex; gap: 4px; margin-top: 8px; }
+.lvpips span { width: 14px; height: 6px; border-radius: 3px; background: var(--panel); border: 1px solid var(--line); }
+.lvpips span.on { background: var(--tier); border-color: var(--tier); }
+.lvpips span[data-src] { cursor: pointer; }
+.bgrid.ev { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.badge.ev { border-color: var(--tier); }
+.badge.ev.locked .bi { filter: none; opacity: 1; }
+.badge.ev.locked b { color: inherit; }
+.evbar { font-size: 12px; margin-top: 8px; }
+.evbar .bp { margin-top: 3px; }
+.evaps { word-break: break-word; }
+.bstreak { margin: 4px 0 12px; font-size: 14px; }
+.fc-ev .ok { color: #22c55e; }

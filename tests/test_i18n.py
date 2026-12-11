@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from flare.achievements import BADGES
+from flare.achievements import BADGES, EVENTS, MILESTONES
 
 ROOT = Path(__file__).resolve().parent.parent
 I18N = ROOT / "flare" / "web" / "i18n.js"
@@ -40,7 +40,7 @@ def test_every_tip_and_badge_is_translated(tmp_path):
     assert len(ids) == 38
     for lang in ("de", "fr", "es"):
         assert ids <= set(data["tips"][lang]), (lang, ids - set(data["tips"][lang]))
-        assert {b.id for b in BADGES} <= set(data["badges"][lang]), lang
+        assert {b.id for b in BADGES} | {m.id for m in MILESTONES} | {e.id for e in EVENTS} <= set(data["badges"][lang]), lang
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")

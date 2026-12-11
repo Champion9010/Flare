@@ -508,6 +508,15 @@ function sceneryLayerSync() {
   }
 }
 // how often you've flown this route before: "3rd time on this route · last 12 Nov · best A 92"
+// a seasonal event you're working towards: how far you are, and whether this destination would count
+function fcEvent(dest) {
+  const e = ((typeof badges !== "undefined" && badges.events) || []).find((x) => x.running && !x.unlocked_at);
+  if (!e) return "";
+  const d = (dest || "").toUpperCase(), fresh = d && !e.airports.list.includes(d);
+  return `<div class="fc-hist fc-ev" title="${esc(tEvent(e).desc)}"><span>${e.icon} ${esc(tEvent(e).name)}</span>
+    <span class="sub">· ${Math.min(e.airports.have, e.airports.need)}/${e.airports.need} ${t("airports")} · ${Math.min(e.countries.have, e.countries.need)}/${e.countries.need} ${t("countries")}</span>
+    ${d ? `<span class="${fresh ? "ok" : "sub"}">· ${esc(d)} ${fresh ? t("counts") : t("already visited")}</span>` : ""}</div>`;
+}
 function fcRouteHist(f, dest) {
   const o = (f.origin || "").toUpperCase(), d = (dest || "").toUpperCase();
   if (!o || !d || o === d) return "";
@@ -640,6 +649,7 @@ function renderFlightCard(force) {
       <div class="ap" style="text-align:right">${scBadge(destId)}${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
     ${f ? fcTimes(f, toGo, s) : ""}
     ${f ? fcRouteHist(f, destId) : ""}
+    ${fcEvent(destId)}
     ${f && f.origin ? `<div class="fc-procs">${fcProcChips(f, procs)}
       ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}
     ${peSides.length ? procEditor(f, "fc", peSides) : ""}
@@ -656,7 +666,7 @@ function renderFlightCard(force) {
       ${f ? `<button class="btn" id="fc-efb">📋 EFB</button><button class="btn" id="fc-divert">${t("Divert")}</button>` : `<button class="btn primary" id="fc-addplan">${t("Add a plan")}</button>`}
       ${f && net ? `<button class="btn" id="fc-prefile">${t("Prefile")} ${NETWORKS[net]}</button>` : ""}
       <button class="btn" id="fc-notes">📝 ${t("Notes")}</button>
-      <button class="btn hold-btn" id="fc-end" title="${t("Hold to end")}"><span>${notStarted ? "✕ " + t("Cancel flight") : t("End flight")}</span></button></div>
+      <button class="btn${((appInfo || {}).settings || {}).hold_to_end === false ? "" : " hold-btn"}" id="fc-end" title="${t("Hold to end")}"><span>${notStarted ? "✕ " + t("Cancel flight") : t("End flight")}</span></button></div>
     <div class="msg" id="fc-msg">${connected ? "" : t("Waiting for the simulator — your flight is logged automatically from block-off to block-on.")}</div></div>`;
   if ($("fc-min")) $("fc-min").onclick = () => { lsSet("flare.fcmin", card.classList.contains("mini") ? "0" : "1"); renderFlightCard(); };
   wireFcMenu(f, connected, notStarted);
@@ -689,8 +699,11 @@ function renderFlightCard(force) {
     try { renderApp(await post("/api/flight/end", {})); } catch (e) { /* Flare stopped: nothing to end */ }
     renderFlightCard();
   };
-  // End flight is held for 1.5 s, so a stray click can't end a flight; a short click says how
-  holdToConfirm($("fc-end"), HOLD_END_MS, endNow, () => {
+  // End flight is held for 0.8 s, so a stray click can't end a flight; a short click says how.
+  // Settings → In flight can turn the hold off: then one click ends it.
+  if (((appInfo || {}).settings || {}).hold_to_end === false) {
+    $("fc-end").title = ""; $("fc-end").onclick = endNow;
+  } else holdToConfirm($("fc-end"), HOLD_END_MS, endNow, () => {
     $("fc-msg").textContent = notStarted ? t("Hold the button to cancel the flight.")
       : landed ? t("Hold the button to end the flight. Flare logs it and clears the plan.")
       : t("Hold the button to end the flight. You haven't landed yet, so it won't be logged.");
@@ -757,7 +770,7 @@ function wireFcMenu(f, connected, notStarted) {
   btn.onclick = (e) => { e.stopPropagation(); FC.menuOpen ? closeFcMenu() : openFcMenu(f, connected, notStarted); };
 }
 // a button that acts only once it's been held down for ms (mouse, touch, or Enter/Space); a short press calls short()
-const HOLD_END_MS = 1500;
+const HOLD_END_MS = 800;
 function holdToConfirm(btn, ms, done, short) {
   if (!btn) return;
   let timer = null, fired = false;

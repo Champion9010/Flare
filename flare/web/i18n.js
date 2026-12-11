@@ -1845,3 +1845,74 @@ Object.assign(I18N.es, {
  "That message is gone": "Ese mensaje ya no existe",
  "You're not in this team": "No estás en este equipo"
 });
+
+/* milestone badges with levels, the Christmas event, End flight without holding (1.10) */
+Object.assign(I18N_BADGES.de, {
+  landings: ["Landungen", "Erste Landung aufzeichnen", "{n} Landungen aufzeichnen"],
+  departures: ["Abflüge", "Ersten Abflug aufzeichnen", "{n} Abflüge aufzeichnen"],
+  airports: ["Flughäfen", "Auf einem Flughafen landen", "Auf {n} verschiedenen Flughäfen landen"],
+  countries: ["Länder", "In einem Land landen", "In {n} verschiedenen Ländern landen"],
+  continents: ["Kontinente", "Auf einem Kontinent landen", "Auf {n} Kontinenten landen"],
+  types: ["Flugzeugtypen", "Ein Flugzeug landen", "{n} verschiedene Flugzeugtypen landen"],
+  streak: ["Tagesserie", "An einem Tag landen", "An {n} Tagen in Folge landen"],
+  smooth_count: ["Sanfte Landungen", "Mit 150 fpm oder weicher landen", "{n}-mal mit 150 fpm oder weicher landen"],
+  days: ["Flugtage", "An einem Tag landen", "An {n} verschiedenen Tagen landen"],
+  xmas_2026: ["Weihnachtliche Lieferfahrt 2026", "Liefere zwischen dem 1. Dezember und Neujahr Geschenke aus: Lande auf 12 verschiedenen Flughäfen in mindestens 4 Ländern"],
+});
+Object.assign(I18N_BADGES.fr, {
+  landings: ["Atterrissages", "Enregistrer votre premier atterrissage", "Enregistrer {n} atterrissages"],
+  departures: ["Départs", "Enregistrer votre premier départ", "Enregistrer {n} départs"],
+  airports: ["Aéroports", "Atterrir sur un aéroport", "Atterrir sur {n} aéroports différents"],
+  countries: ["Pays", "Atterrir dans un pays", "Atterrir dans {n} pays différents"],
+  continents: ["Continents", "Atterrir sur un continent", "Atterrir sur {n} continents"],
+  types: ["Types d'avions", "Faire atterrir un avion", "Faire atterrir {n} types d'avions différents"],
+  streak: ["Série quotidienne", "Atterrir un jour", "Atterrir {n} jours d'affilée"],
+  smooth_count: ["Atterrissages en douceur", "Atterrir à 150 fpm ou moins", "Atterrir {n} fois à 150 fpm ou moins"],
+  days: ["Jours de vol", "Atterrir un jour", "Atterrir sur {n} jours différents"],
+  xmas_2026: ["Tournée de Noël 2026", "Livrez les cadeaux entre le 1er décembre et le Nouvel An : atterrissez sur 12 aéroports différents dans au moins 4 pays"],
+});
+Object.assign(I18N_BADGES.es, {
+  landings: ["Aterrizajes", "Registra tu primer aterrizaje", "Registra {n} aterrizajes"],
+  departures: ["Salidas", "Registra tu primera salida", "Registra {n} salidas"],
+  airports: ["Aeropuertos", "Aterriza en un aeropuerto", "Aterriza en {n} aeropuertos distintos"],
+  countries: ["Países", "Aterriza en un país", "Aterriza en {n} países distintos"],
+  continents: ["Continentes", "Aterriza en un continente", "Aterriza en {n} continentes"],
+  types: ["Tipos de avión", "Aterriza un avión", "Aterriza {n} tipos de avión distintos"],
+  streak: ["Racha diaria", "Aterriza un día", "Aterriza {n} días seguidos"],
+  smooth_count: ["Aterrizajes suaves", "Aterriza a 150 fpm o menos", "Aterriza {n} veces a 150 fpm o menos"],
+  days: ["Días de vuelo", "Aterriza un día", "Aterriza en {n} días distintos"],
+  xmas_2026: ["Reparto de Navidad 2026", "Reparte regalos entre el 1 de diciembre y Año Nuevo: aterriza en 12 aeropuertos distintos en al menos 4 países"],
+});
+Object.assign(I18N.de, {
+  "Level": "Stufe", "level": "Stufe", "Earned": "Erhalten", "earned": "erhalten", "Every level earned": "Alle Stufen erreicht",
+  "days in a row (best)": "Tage in Folge (Bestwert)", "This badge is yours to keep.": "Dieses Abzeichen behältst du.",
+  "Runs until": "Läuft bis", "Starts": "Beginnt", "Unlocks as soon as you land the last one.": "Wird freigeschaltet, sobald du die letzte Landung machst.",
+  "Countries": "Länder", "countries": "Länder", "Events": "Events", "earned — earned automatically from your landings and departures.": "erhalten — automatisch durch deine Landungen und Abflüge.",
+  "day streak": "Tag in Folge", "days in a row": "Tage in Folge", "land today to start a new one": "lande heute, um eine neue zu beginnen",
+  "Land or take off to earn your first badge.": "Lande oder starte, um dein erstes Abzeichen zu erhalten.", "Next up": "Als Nächstes",
+  "counts": "zählt", "already visited": "schon besucht", "New level": "Neue Stufe", "Badge unlocked": "Abzeichen freigeschaltet",
+  "departure": "Abflug", "bronze": "Bronze", "silver": "Silber", "gold": "Gold", "platinum": "Platin",
+  "Hold the End flight button to end a flight (turn off to end it with one click)": "Taste „Flug beenden“ gedrückt halten, um einen Flug zu beenden (aus: ein Klick genügt)",
+});
+Object.assign(I18N.fr, {
+  "Level": "Niveau", "level": "niveau", "Earned": "Obtenu", "earned": "obtenus", "Every level earned": "Tous les niveaux obtenus",
+  "days in a row (best)": "jours d'affilée (record)", "This badge is yours to keep.": "Ce badge est à vous pour de bon.",
+  "Runs until": "Jusqu'au", "Starts": "Commence le", "Unlocks as soon as you land the last one.": "Se débloque dès votre dernier atterrissage requis.",
+  "Countries": "Pays", "countries": "pays", "Events": "Événements", "earned — earned automatically from your landings and departures.": "obtenus — automatiquement grâce à vos atterrissages et départs.",
+  "day streak": "jour d'affilée", "days in a row": "jours d'affilée", "land today to start a new one": "atterrissez aujourd'hui pour en commencer une",
+  "Land or take off to earn your first badge.": "Atterrissez ou décollez pour obtenir votre premier badge.", "Next up": "Prochain",
+  "counts": "compte", "already visited": "déjà visité", "New level": "Nouveau niveau", "Badge unlocked": "Badge débloqué",
+  "departure": "départ", "bronze": "bronze", "silver": "argent", "gold": "or", "platinum": "platine",
+  "Hold the End flight button to end a flight (turn off to end it with one click)": "Maintenir le bouton Terminer le vol pour terminer un vol (désactivé : un clic suffit)",
+});
+Object.assign(I18N.es, {
+  "Level": "Nivel", "level": "nivel", "Earned": "Conseguida", "earned": "conseguidas", "Every level earned": "Todos los niveles conseguidos",
+  "days in a row (best)": "días seguidos (récord)", "This badge is yours to keep.": "Esta insignia es tuya para siempre.",
+  "Runs until": "Hasta el", "Starts": "Empieza el", "Unlocks as soon as you land the last one.": "Se desbloquea en cuanto aterrices el último.",
+  "Countries": "Países", "countries": "países", "Events": "Eventos", "earned — earned automatically from your landings and departures.": "conseguidas — automáticamente con tus aterrizajes y salidas.",
+  "day streak": "día seguido", "days in a row": "días seguidos", "land today to start a new one": "aterriza hoy para empezar otra",
+  "Land or take off to earn your first badge.": "Aterriza o despega para conseguir tu primera insignia.", "Next up": "Siguiente",
+  "counts": "cuenta", "already visited": "ya visitado", "New level": "Nuevo nivel", "Badge unlocked": "Insignia desbloqueada",
+  "departure": "salida", "bronze": "bronce", "silver": "plata", "gold": "oro", "platinum": "platino",
+  "Hold the End flight button to end a flight (turn off to end it with one click)": "Mantener pulsado Terminar vuelo para terminar un vuelo (desactivado: basta un clic)",
+});
