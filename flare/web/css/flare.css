@@ -638,6 +638,7 @@ body.view-map { overflow: hidden; }
   font-size: 11px !important; font-weight: 700; text-shadow: 0 0 3px var(--bg); }
 .sector-label::before { display: none !important; }
 .sector-name span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; cursor: pointer; padding: 2px 4px; }
+.sector-name.top span { transform: translate(-50%, 3px); }
 .atc-icon { display: flex; gap: 1px; }
 .atc-icon i { font-style: normal; font-size: 9px; font-weight: 800; color: #fff; width: 12px; height: 12px; display: grid; place-items: center; border-radius: 2px; }
 /* every map keeps Leaflet's own layers (z-index up to 1000) inside itself, so windows like Settings stay on top */
