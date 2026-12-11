@@ -15,7 +15,7 @@ log = logging.getLogger(__name__)
 
 GLIDEPATH_DEG = 3.0
 TAXI_SPEED_KT = 40.0      # rollout counts as finished below this ground speed
-AIM_POINT_FT = 1000.0
+AIM_POINT_FT = 984.0      # 300 m, the ICAO aiming point
 KT_TO_FTS = 1.68781
 
 
@@ -211,11 +211,12 @@ def _rollout(samples: Sequence[Sample], td_idx: int, runways: Optional[RunwayDB]
             stop_idx = i + 1
             break
     max_dec = 0.0
-    for i in range(len(roll)):
-        j = _idx_at_or_after(roll, roll[i].t + 1.0, i)
-        dt = roll[j].t - roll[i].t
+    roll_end = roll[:stop_idx + 1]        # past taxi speed is the taxi to the turn-off, not the rollout
+    for i in range(len(roll_end)):
+        j = _idx_at_or_after(roll_end, roll_end[i].t + 1.0, i)
+        dt = roll_end[j].t - roll_end[i].t
         if dt > 0.5:
-            max_dec = max(max_dec, (roll[i].gs_kt - roll[j].gs_kt) / dt)
+            max_dec = max(max_dec, (roll_end[i].gs_kt - roll_end[j].gs_kt) / dt)
     t_roll = roll[stop_idx].t - roll[0].t
     out = {
         "taxi_speed_kt": TAXI_SPEED_KT,

@@ -110,3 +110,49 @@ def test_starting_in_the_air_still_finds_the_landing():
     det = LandingDetector()
     det.feed(_s(0, agl=60.0, gs=140.0))                  # loaded on a short final
     assert det.state == "air"
+
+
+def _landing_then_turnoff(det, rwy):
+    """A demo landing down to 20 kt, then a 90° turn off the runway at 15 kt."""
+    from dataclasses import replace
+    events, last = [], None
+    for s in fly(rwy, Scenario(), rng=random.Random(3)):
+        events += det.feed(s)
+        last = s
+        if s.on_ground and s.gs_kt < 20:
+            break
+    assert not [e for e in events if e[0] == "landing"]          # slowed to taxi speed, still on the runway
+    hdg = (rwy.heading + 90) % 360
+    lat, lon, t = last.lat, last.lon, last.t
+    for i in range(1, 400):
+        t += 0.1
+        lat, lon = destination(lat, lon, hdg, 15 * 1.68781 * 0.1)
+        events += det.feed(replace(last, t=t, lat=lat, lon=lon, gs_kt=15.0, heading_deg=hdg, track_deg=hdg,
+                                   vs_fpm=0.0, g_force=1.0))
+        if any(e[0] == "landing" for e in events):
+            break
+    return events
+
+
+def test_landing_is_logged_at_the_turn_off_and_draws_the_path_off_the_runway():
+    db = RunwayDB.load(BUNDLED_DEMO)
+    rwy = next(e for e in db.ends if e.ident == "27L")
+    events = _landing_then_turnoff(LandingDetector(runways=db), rwy)
+    rep = next(r for e, r in events if e == "landing")
+    assert rep["kind"] == "full_stop"
+    assert rep["rollout"]["reached_taxi_speed"] and rep["rollout"]["max_decel_kt_s"] < 10
+    cross = rep["profile"]["cross"]
+    assert max(abs(c) for c in cross[-20:]) > rep["runway"]["width_ft"] / 2      # the path leaves the runway
+
+
+def test_ending_the_flight_logs_a_landing_still_taxiing_to_the_turn_off():
+    db = RunwayDB.load(BUNDLED_DEMO)
+    rwy = next(e for e in db.ends if e.ident == "27L")
+    det = LandingDetector(runways=db)
+    for s in fly(rwy, Scenario(), rng=random.Random(3)):
+        det.feed(s)
+        if s.on_ground and s.gs_kt < 20:
+            break
+    out = det.flush()
+    assert [e for e, _ in out] == ["landing"] and det.state == "ground"
+    assert det.flush() == []

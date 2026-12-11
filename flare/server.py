@@ -150,6 +150,8 @@ class Engine:
     def end_flight_now(self) -> None:
         """Finish the flight in progress: logged if it has a landing, dropped otherwise."""
         self.end_requested = False
+        for ev, rep in self.detector.flush():           # a landing still rolling to the turn-off
+            self._on_event(ev, rep)
         for fl in self.flights.flush():
             self._on_flight(fl)
 
