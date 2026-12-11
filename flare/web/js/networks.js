@@ -458,12 +458,37 @@ function atcTip(owners) {
 // an area's name: hover it for the area's card, click it for the controller details. Centre and control areas have
 // it in the middle; approach areas, which are centred on their airport, along their top edge, clear of the airport
 function sectorName(group, layer, text, cls, tip, onClick, atTop) {
+  // the names have a layer of their own above every other marker (below the airports' letters and counts), and the
+  // page shows the card itself (wireSecPop), as it does for the airports, rather than through the map's markers
+  if (!MAP.map.getPane("secnames")) { MAP.map.createPane("secnames").style.zIndex = 630; wireSecPop(); }
   const b = layer.getBounds(), c = b.getCenter();
-  L.marker(atTop ? [b.getNorth(), c.lng] : c, { keyboard: false, icon: L.divIcon({ className: "sector-name" + (atTop ? " top" : ""),
-    iconSize: [0, 0], html: `<span class="sector-label ${cls}">${esc(text)}</span>` }) })
-    .bindTooltip(tip, { ...ATC_TIP, sticky: false, offset: [0, -14] })
-    .on("click", (ev) => { L.DomEvent.stopPropagation(ev); onClick(); })
-    .addTo(group);
+  const m = L.marker(atTop ? [b.getNorth(), c.lng] : c, { pane: "secnames", interactive: false, keyboard: false,
+    icon: L.divIcon({ className: "sector-name" + (atTop ? " top" : ""), iconSize: [0, 0],
+      html: `<span class="sector-label ${cls}">${esc(text)}</span>` }) }).addTo(group);
+  const el = m.getElement() && m.getElement().querySelector("span");
+  if (el) { el._secTip = tip; el._secClick = onClick; }
+}
+function wireSecPop() {
+  const box = MAP.map.getContainer();
+  const pop = document.createElement("div");
+  pop.className = "leaflet-tooltip atc-tip sec-pop"; pop.style.display = "none"; box.appendChild(pop);
+  const name = (e) => e.target && e.target.closest && e.target.closest(".sector-name span");
+  box.addEventListener("mouseover", (e) => {
+    const el = name(e);
+    if (!el || !el._secTip) return;
+    pop.innerHTML = el._secTip; pop.style.display = "block";
+    const br = box.getBoundingClientRect(), r = el.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    let x = r.left + r.width / 2 - br.left - w / 2, y = r.top - br.top - h - 8;
+    if (y < 8) y = r.bottom - br.top + 8;                     // no room above: under the name
+    pop.style.left = Math.max(8, Math.min(x, br.width - w - 8)) + "px"; pop.style.top = y + "px";
+  });
+  box.addEventListener("mouseout", (e) => { if (name(e)) pop.style.display = "none"; });
+  MAP.map.on("movestart zoomstart", () => pop.style.display = "none");
+  MAP.secPop = pop;
+  box.addEventListener("click", (e) => {
+    const el = name(e);
+    if (el && el._secClick) { L.DomEvent.stop(e); pop.style.display = "none"; el._secClick(); }
+  });
 }
 function linkify(txt) {                // ATIS lines: web addresses open in the browser
   return esc(txt).replace(/\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<]*)/gi,
@@ -791,6 +816,7 @@ async function pollNetworks() {
     const w = wanted[net];
     const g = MAP.nets[net] || (MAP.nets[net] = { atc: L.layerGroup().addTo(MAP.map) });
     g.atc.clearLayers();
+    if (MAP.secPop) MAP.secPop.style.display = "none";      // its name was just redrawn
     d.pilots = d.pilots || []; d.atc = d.atc || [];
     const cnt = (what, n) => { const el = document.querySelector(`[data-cnt="${net}:${what}"]`); if (el) el.textContent = n.toLocaleString(); };
     if (net === "flare") {
