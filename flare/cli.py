@@ -54,7 +54,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     updater = Updater(__version__, HOME)
     if not a.no_update and updater.apply_pending():
         return 0                                   # new version launched; this one exits
-    updater.cleanup()
+    updater.cleanup(retry_s=300)                 # old instance may still hold Flare.exe.old
 
     runways_path = None
     if a.demo:

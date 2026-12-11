@@ -8,7 +8,7 @@ Flow (Windows exe only):
      update is applied automatically the next time Flare starts
      (apply_pending). A running exe can be renamed on Windows, so the swap is:
      Flare.exe -> Flare.exe.old, new file -> Flare.exe, relaunch, exit.
-     The .old file is removed on the following start.
+     The new instance deletes Flare.exe.old as soon as the old one has exited.
 
 Updates never restart the program by themselves, so a flight is never
 interrupted.
@@ -302,12 +302,36 @@ class Updater:
             return False
         return self.install_and_restart()
 
-    def cleanup(self) -> None:
-        if self.exe_path:
+    def cleanup(self, retry_s: float = 0.0, interval_s: float = 1.0) -> bool:
+        """Delete the Flare.exe.old left by the last update. Returns True once it is gone.
+
+        Right after an update the previous instance is still shutting down and
+        Windows keeps its file locked, so a first attempt usually fails. With
+        retry_s > 0 a background thread keeps trying for that long."""
+        if not self.exe_path:
+            return True
+        old = self.exe_path.with_name(self.exe_path.name + ".old")
+
+        def attempt() -> bool:
             try:
-                self.exe_path.with_name(self.exe_path.name + ".old").unlink(missing_ok=True)
+                old.unlink(missing_ok=True)
+                return True
             except OSError:
-                pass  # previous instance may still be exiting; next start will retry
+                return False   # previous instance may still be exiting
+
+        if attempt():
+            return True
+        if retry_s > 0:
+            def loop():
+                deadline = time.monotonic() + retry_s
+                while time.monotonic() < deadline:
+                    time.sleep(interval_s)
+                    if attempt():
+                        log.info("Removed %s", old.name)
+                        return
+                log.warning("Could not remove %s; will retry next start", old)
+            threading.Thread(target=loop, daemon=True, name="flare-cleanup").start()
+        return False
 
     @staticmethod
     def _default_relaunch(exe: Path) -> None:

@@ -140,6 +140,29 @@ def test_check_download_and_install(tmp_path, gh):
     assert not exe.with_name("Flare.exe.old").exists()
 
 
+def test_cleanup_retries_until_old_exe_is_released(tmp_path, monkeypatch):
+    exe = tmp_path / "Flare.exe"
+    exe.write_bytes(b"MZ")
+    old = tmp_path / "Flare.exe.old"
+    old.write_bytes(b"MZ old build")
+    up = Updater("0.1.0", tmp_path / "home", exe_path=exe, relaunch=lambda e: None)
+    real_unlink = Path.unlink
+    locked = {"n": 2}                     # the exiting instance holds the file for two attempts
+
+    def unlink(self, missing_ok=False):
+        if self == old and locked["n"] > 0:
+            locked["n"] -= 1
+            raise PermissionError("in use")
+        return real_unlink(self, missing_ok=missing_ok)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    assert up.cleanup(retry_s=5, interval_s=0.01) is False
+    for _ in range(200):
+        if not old.exists():
+            break
+        threading.Event().wait(0.01)
+    assert not old.exists()
+
+
 def test_up_to_date(tmp_path, gh):
     srv = gh(tag="v0.1.0")
     up, exe, _ = make_updater(tmp_path, srv.url)
