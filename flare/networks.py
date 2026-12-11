@@ -474,6 +474,7 @@ class Networks:
         self.trails = TrailStore()
         self._seeded: dict[str, float] = {}
         self._raw: dict = {}                              # the last VATSIM feed's pilots and prefiles, as sent
+        self._bookings: tuple[float, Any] = (0.0, [])     # (read at, VATSIM's bookings feed)
 
     def _cached_file(self, name: str, url: str) -> Optional[bytes]:
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -551,16 +552,14 @@ class Networks:
 
     def booked(self, spy: VatSpy, atc: list, now: float) -> list:
         """VATSIM's booked positions that are due on soon and not online yet (the feed is read every 5 minutes)."""
-        hit = self._cache.get("bookings")
-        if not hit or now - hit[0] >= BOOKINGS_TTL_S:
+        if now - self._bookings[0] >= BOOKINGS_TTL_S:
             try:
-                hit = (now, json.loads(self.fetch(BOOKINGS_URL)))
+                self._bookings = (now, json.loads(self.fetch(BOOKINGS_URL)))
             except Exception as e:
                 log.warning("VATSIM bookings failed: %s", e)
-                hit = (now, hit[1] if hit else [])
-            self._cache["bookings"] = hit
+                self._bookings = (now, self._bookings[1])        # keep the last good list
         online = {str(a.get("callsign") or "").upper() for a in atc}
-        return normalise_bookings(hit[1], spy, online, now)
+        return normalise_bookings(self._bookings[1], spy, online, now)
 
     def _seed(self, network: str) -> None:
         """Recent trails of everyone online, recorded around the clock by the Flare live service."""
