@@ -344,7 +344,7 @@ function connect() {
   es.addEventListener("touchdown", (e) => { const r = JSON.parse(e.data); toast(r); if (onMap()) return; selectedId = null; reportBack = null; showView("report"); renderReport(r); });
   es.addEventListener("departure", (e) => { const r = JSON.parse(e.data); toastDeparture(r); pbToast(r); loadLog(); if (onMap()) return;
     selectedDep = r.id; selectedId = null; reportBack = null; showView("report"); renderReport(r); });
-  es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); pbToast(r); loadLog(); if (onMap()) return; selectedId = r.id; reportBack = null; showView("report"); renderReport(r); });
+  es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); pbToast(r); loadLog(); loadBadges(); if (onMap()) return; selectedId = r.id; reportBack = null; showView("report"); renderReport(r); });
   es.addEventListener("app", (e) => renderApp(JSON.parse(e.data)));
   es.addEventListener("scenery", () => loadScenery());
   es.addEventListener("window", (e) => document.body.classList.toggle("win-max", !!JSON.parse(e.data).maximized));

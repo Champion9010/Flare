@@ -1,29 +1,94 @@
 // Flare — badges, replay, stats, backup, theme. Classic script: shares globals with the other files in js/.
 // ------------------------------------------------------------------ badges
 const TIER = { bronze: "#cd7f32", silver: "#c0c7d0", gold: "#ffd34d", platinum: "#8be9ff" };
-let badges = { earned: 0, total: 0, items: [] };
+let badges = { earned: 0, total: 0, items: [], milestones: [], events: [], streak: null };
 async function loadBadges() {
   try { badges = await (await fetch("/api/achievements")).json(); } catch (e) {}
+  badges.milestones = badges.milestones || []; badges.events = badges.events || [];
   renderHome();
   if (document.body.classList.contains("view-badges")) renderBadges();
+  if (typeof renderFlightCard === "function" && typeof FC !== "undefined" && !FC.holding) renderFlightCard();
+}
+const fmtDay = (d) => d ? new Date(d.slice(0, 10) + "T12:00:00Z").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
+// a milestone's name and the description of one of its levels (n = that level's number), translated
+function msText(id, name, one, many, n) {
+  const x = LANG !== "en" && (I18N_BADGES[LANG] || {})[id];
+  if (x && x.length === 3) [name, one, many] = x;
+  return { name, desc: n === 1 ? one : (many || "").replace("{n}", Number(n).toLocaleString()) };
+}
+// a level unlock ("landings:3") as a badge: the milestone's name and that level's description
+function tLevel(b) {
+  if (!b.milestone) return tBadge(b);
+  const m = (badges.milestones || []).find((x) => x.id === b.milestone) || {};
+  const tx = msText(b.milestone, b.name, m.one || b.desc, m.many || b.desc, b.target);
+  return { ...b, name: `${tx.name} · ${t("Level")} ${b.level}`, desc: m.one ? tx.desc : b.desc };
+}
+function srcLink(b) {
+  return b.ev_id ? ` · <a data-src="${b.ev_type}:${b.ev_id}">${b.ev_type === "departure" ? t("departure") : t("landing")} #${b.ev_id}</a>` : "";
 }
 function badgeCard(b) {
   b = tBadge(b);
   const pct = b.target && !b.unlocked_at ? Math.round(100 * (b.progress || 0) / b.target) : null;
-  const src = b.ev_id ? ` · <a data-src="${b.ev_type}:${b.ev_id}">${b.ev_type === "departure" ? "departure" : "landing"} #${b.ev_id}</a>` : "";
-  return `<div class="badge ${b.unlocked_at ? "" : "locked"}" style="--tier:${TIER[b.tier]}" title="${esc(b.tier)}">
+  return `<div class="badge ${b.unlocked_at ? "" : "locked"}" style="--tier:${TIER[b.tier]}" title="${esc(t(b.tier))}">
     <div class="bi">${b.icon}</div><b>${esc(b.name)}</b><div class="bd">${esc(b.desc)}</div>
-    ${b.unlocked_at ? `<div class="bm">Earned ${esc(b.unlocked_at.replace("T", " ").slice(0, 16))}${src}</div>`
+    ${b.unlocked_at ? `<div class="bm">${t("Earned")} ${esc(b.unlocked_at.replace("T", " ").slice(0, 16))}${srcLink(b)}</div>`
       : pct !== null ? `<div class="bp"><div style="width:${pct}%"></div></div><div class="bm">${b.progress || 0} / ${b.target}</div>` : ""}
+  </div>`;
+}
+// a milestone badge: its level, progress to the next level, and a pip for each level
+function milestoneCard(m) {
+  const cur = msText(m.id, m.name, m.one, m.many, m.level ? m.levels[m.level - 1] : m.levels[0]);
+  const nxt = m.next ? msText(m.id, m.name, m.one, m.many, m.next) : null;
+  const pct = m.next ? Math.round(100 * (m.progress || 0)) : 100;
+  const unit = m.id === "streak" ? ` ${t("days in a row (best)")}` : "";
+  return `<div class="badge ms ${m.level ? "" : "locked"}" style="--tier:${TIER[m.tier]}">
+    <div class="bi">${m.icon}${m.level ? `<i class="lv">${m.level}</i>` : ""}</div>
+    <b>${esc(cur.name)}</b>
+    <div class="bd">${m.level ? `${t("Level")} ${m.level} ${t("of")} ${m.max_level} · ${esc(cur.desc)}` : esc(cur.desc)}</div>
+    ${nxt ? `<div class="bp"><div style="width:${pct}%"></div></div>
+      <div class="bm">${Number(m.value).toLocaleString()} / ${Number(m.next).toLocaleString()}${unit}${m.level ? ` · ${t("Next")}: ${esc(nxt.desc)}` : ""}</div>`
+      : `<div class="bm">${Number(m.value).toLocaleString()}${unit} · ${t("Every level earned")}</div>`}
+    <div class="lvpips">${m.unlocks.map((u) => {
+      const tx = msText(m.id, m.name, m.one, m.many, u.target);
+      return `<span class="${u.unlocked_at ? "on" : ""}" style="--tier:${TIER[u.tier]}" title="${t("Level")} ${u.level} · ${esc(tx.desc)}${u.unlocked_at ? " · " + t("Earned") + " " + esc(fmtDay(u.unlocked_at)) : ""}"${u.ev_id ? ` data-src="${u.ev_type}:${u.ev_id}"` : ""}></span>`;
+    }).join("")}</div>
+  </div>`;
+}
+function tEvent(e) {
+  const x = LANG !== "en" && (I18N_BADGES[LANG] || {})[e.id];
+  return x ? { ...e, name: x[0], desc: x[1] } : e;
+}
+// a seasonal event: what it asks, how far you are, and when it ends
+function eventCard(e) {
+  e = tEvent(e);
+  const bar = (k, label) => {
+    const p = e[k], pct = Math.min(100, Math.round(100 * p.have / p.need));
+    return `<div class="evbar"><div class="flex"><span class="grow">${t(label)}</span><b>${Math.min(p.have, p.need)} / ${p.need}</b></div>
+      <div class="bp"><div style="width:${pct}%"></div></div></div>`;
+  };
+  const last = new Date(new Date(e.end + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
+  return `<div class="badge ev ${e.unlocked_at ? "" : "locked"}" style="--tier:${TIER[e.tier]}">
+    <div class="bi">${e.icon}</div><b>${esc(e.name)}</b><div class="bd">${esc(e.desc)}</div>
+    ${e.unlocked_at ? `<div class="bm">${t("Earned")} ${esc(e.unlocked_at.replace("T", " ").slice(0, 16))}${srcLink(e)} · ${t("This badge is yours to keep.")}</div>`
+      : `${bar("airports", "Airports")}${bar("countries", "Countries")}
+         <div class="bm">${e.running ? `${t("Runs until")} ${esc(fmtDay(last))}` : `${t("Starts")} ${esc(fmtDay(e.start))}`} · ${t("Unlocks as soon as you land the last one.")}</div>`}
+    ${e.airports.list.length ? `<div class="bm evaps">${e.airports.list.map(esc).join(" · ")}</div>` : ""}
   </div>`;
 }
 function renderBadges() {
   const cats = [];
   badges.items.forEach((b) => { if (!cats.includes(b.category)) cats.push(b.category); });
   const pct = badges.total ? Math.round(100 * badges.earned / badges.total) : 0;
-  $("badges").innerHTML = `<div class="hello">Badges</div>
-    <div class="hello-sub">${badges.earned} of ${badges.total} earned — earned automatically from your landings and departures.</div>
+  const ms = badges.milestones, st = badges.streak;
+  const lv = ms.reduce((a, m) => a + m.level, 0), lvAll = ms.reduce((a, m) => a + m.max_level, 0);
+  $("badges").innerHTML = `<div class="hello">${t("Badges")}</div>
+    <div class="hello-sub">${badges.earned} ${t("of")} ${badges.total} ${t("earned — earned automatically from your landings and departures.")}</div>
     <div class="bprog"><div style="width:${pct}%"></div></div>
+    ${st && st.best ? `<div class="bstreak">🔥 <b>${st.current}</b> ${st.current === 1 ? t("day streak") : t("days in a row")}${st.current ? "" : ` — ${t("land today to start a new one")}`}
+      <span class="sub">· ${t("best")} ${st.best}</span></div>` : ""}
+    ${badges.events.length ? `<div class="bcat"><h3>${t("Events")}</h3><div class="bgrid ev">${badges.events.map(eventCard).join("")}</div></div>` : ""}
+    ${ms.length ? `<div class="bcat"><h3>${t("Milestones")} · ${t("level")} ${lv}/${lvAll}</h3>
+      <div class="bgrid">${ms.slice().sort((a, b) => (b.level > 0) - (a.level > 0)).map(milestoneCard).join("")}</div></div>` : ""}
     ${cats.map((c) => {
       const list = badges.items.filter((b) => b.category === c).sort((a, b) => (!!b.unlocked_at) - (!!a.unlocked_at));
       return `<div class="bcat"><h3>${esc(t(c))} · ${list.filter((b) => b.unlocked_at).length}/${list.length}</h3>
@@ -34,25 +99,38 @@ function renderBadges() {
     k === "departure" ? openDeparture(+id) : openLanding(+id);
   });
 }
+// everything you've earned, newest first: one-off badges, milestone levels and events
+function earnedList() {
+  const out = badges.items.filter((b) => b.unlocked_at).map(tBadge);
+  badges.milestones.forEach((m) => m.unlocks.filter((u) => u.unlocked_at).forEach((u) => out.push(tLevel({
+    ...u, id: `${m.id}:${u.level}`, milestone: m.id, name: m.name, icon: m.icon, desc: "" }))));
+  badges.events.filter((e) => e.unlocked_at).forEach((e) => out.push(tEvent(e)));
+  return out.sort((a, b) => (b.unlocked_at > a.unlocked_at ? 1 : -1));
+}
 function badgesTile() {
   if (!badges.total) return "";
-  const earned = badges.items.filter((b) => b.unlocked_at).sort((a, b) => (b.unlocked_at > a.unlocked_at ? 1 : -1)).map(tBadge);
-  const next = badges.items.filter((b) => !b.unlocked_at && b.target)
+  const earned = earnedList();
+  // next up: the milestone closest to its next level, else the one-off badge closest to done
+  const m = badges.milestones.filter((x) => x.next).sort((a, b) => b.progress - a.progress)[0];
+  const one = badges.items.filter((b) => !b.unlocked_at && b.target)
     .map((b) => ({ ...tBadge(b), f: (b.progress || 0) / b.target })).sort((a, b) => b.f - a.f)[0];
-  return `<div class="tile"><h3>Badges</h3>
-    <div class="flex"><div class="grow"><b style="font-size:22px">${badges.earned}</b> <span class="sub">of ${badges.total} earned</span></div>
-      <button class="btn" id="home-badges">View all</button></div>
+  const next = m ? { icon: m.icon, name: msText(m.id, m.name, m.one, m.many, m.next).name + ` · ${t("Level")} ${m.level + 1}`, progress: m.value, target: m.next } : one;
+  const ev = badges.events.find((e) => e.running && !e.unlocked_at);
+  return `<div class="tile"><h3>${t("Badges")}</h3>
+    <div class="flex"><div class="grow"><b style="font-size:22px">${badges.earned}</b> <span class="sub">${t("of")} ${badges.total} ${t("earned")}</span></div>
+      <button class="btn" id="home-badges">${t("View all")}</button></div>
     ${earned.length ? `<div class="bmini">${earned.slice(0, 8).map((b) => `<span style="--tier:${TIER[b.tier]}" title="${esc(b.name)} — ${esc(b.desc)}">${b.icon}</span>`).join("")}</div>`
-      : `<div class="msg" style="margin-top:6px">Land or take off to earn your first badge.</div>`}
-    ${next ? `<div class="msg" style="margin-top:10px">Next up: <b>${next.icon} ${esc(next.name)}</b> — ${next.progress || 0} / ${next.target}</div>` : ""}
+      : `<div class="msg" style="margin-top:6px">${t("Land or take off to earn your first badge.")}</div>`}
+    ${next ? `<div class="msg" style="margin-top:10px">${t("Next up")}: <b>${next.icon} ${esc(next.name)}</b> — ${Number(next.progress || 0).toLocaleString()} / ${Number(next.target).toLocaleString()}</div>` : ""}
+    ${ev ? `<div class="msg" style="margin-top:6px">${ev.icon} <b>${esc(tEvent(ev).name)}</b> — ${Math.min(ev.airports.have, ev.airports.need)}/${ev.airports.need} ${t("airports")}, ${Math.min(ev.countries.have, ev.countries.need)}/${ev.countries.need} ${t("countries")}</div>` : ""}
   </div>`;
 }
 function badgeToast(list) {
   list.forEach((b0, i) => setTimeout(() => {
-    const b = tBadge(b0);
+    const b = b0.event ? tEvent(b0) : tLevel(b0);
     const el = document.createElement("div");
     el.className = "bt"; el.style.setProperty("--tier", TIER[b.tier]);
-    el.innerHTML = `<div class="bi">${b.icon}</div><div><small>Badge unlocked · ${esc(b.tier)}</small><b>${esc(b.name)}</b><div class="sub">${esc(b.desc)}</div></div>`;
+    el.innerHTML = `<div class="bi">${b.icon}</div><div><small>${b0.level ? t("New level") : t("Badge unlocked")} · ${esc(t(b.tier))}</small><b>${esc(b.name)}</b><div class="sub">${esc(b.desc)}</div></div>`;
     el.onclick = async () => { await loadBadges(); showView("badges"); };
     $("btoast").appendChild(el);
     setTimeout(() => el.remove(), 9000);
@@ -91,7 +169,7 @@ function pbToast(r) {
 function earnedSection(r) {
   const list = r.badges_earned || [];
   if (!list.length) return "";
-  return `<div class="section"><h3>Badges earned</h3><div class="bmini">${list.map(tBadge).map((b) =>
+  return `<div class="section"><h3>Badges earned</h3><div class="bmini">${list.map((b) => b.event ? tEvent(b) : tLevel(b)).map((b) =>
     `<span style="--tier:${TIER[b.tier]};width:auto;border-radius:18px;padding:0 10px 0 6px;gap:6px;display:flex;font-size:13px">${b.icon} ${esc(b.name)}</span>`).join("")}</div></div>`;
 }
 
