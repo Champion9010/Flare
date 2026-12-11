@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import threading
 from datetime import date, timedelta
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Callable, Optional
 
 from .countries import continent, country
@@ -251,9 +251,10 @@ class Tracker:
         apt = (rw.get("airport") or "").upper()
         if apt:
             self.airports.add(apt)
-            if country(apt):
-                self.countries.add(country(apt))
-                self.continents.add(continent(apt))
+            c, cont = country(apt), continent(apt)
+            if c and cont:
+                self.countries.add(c)
+                self.continents.add(cont)
         if r.get("aircraft"):
             self.types.add(r["aircraft"])
         if vs <= 150:
@@ -272,8 +273,9 @@ class Tracker:
         for e in EVENTS:
             if apt and e.running(r.get("created_at") or ""):
                 self.ev_airports[e.id].add(apt)
-                if country(apt):
-                    self.ev_countries[e.id].add(country(apt))
+                c = country(apt)
+                if c:
+                    self.ev_countries[e.id].add(c)
                 if len(self.ev_airports[e.id]) >= e.airports and len(self.ev_countries[e.id]) >= e.countries:
                     hit.append(e.id)
         if vs <= 200:
