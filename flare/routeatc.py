@@ -36,8 +36,8 @@ def _gc(a, b, f: float) -> list[float]:
 
 
 def densify(points: list, step_nm: float = STEP_NM) -> list[tuple[list[float], float]]:
-    """[(point, nm along the route), ...] every step_nm or so."""
-    pts = [[float(p[-2]), float(p[-1])] for p in points if p and p[-2] is not None and p[-1] is not None]
+    """[(point, nm along the route), ...] every step_nm or so. points are [ident, lat, lon(, meta)]."""
+    pts = [[float(p[1]), float(p[2])] for p in points if len(p) >= 3 and p[1] is not None and p[2] is not None]
     if not pts:
         return []
     out = [(pts[0], 0.0)]

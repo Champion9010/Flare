@@ -649,7 +649,11 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     pts = [["", *frm], [dest, dv["lat"], dv["lon"]]] if frm else []
                 if len(pts) < 2:
                     return self._json({"items": [], "network": net, "error": "Your plan has no route to follow"})
-                return self._json(engine.networks.route_atc(net, pts, f["origin"], dest, pos, bool(s and s.on_ground)))
+                try:
+                    return self._json(engine.networks.route_atc(net, pts, f["origin"], dest, pos, bool(s and s.on_ground)))
+                except Exception:
+                    log.exception("Route ATC failed")
+                    return self._json({"items": [], "network": net, "error": "Couldn't work out the ATC on your route"})
             if path.startswith("/api/net/"):
                 net = path.rsplit("/", 1)[1]
                 parts = path.split("/")                   # /api/net/<net>[/trail/<callsign or id>]

@@ -38,6 +38,14 @@ def test_densify_follows_the_route():
     assert all(b[1] - a[1] <= 10.01 for a, b in zip(d, d[1:]))
 
 
+def test_simbrief_points_with_fix_details():
+    # SimBrief navlog points carry a 4th item: {t: fix type, f: freq, a: altitude, ...}
+    route = [["LFMN", 43.66, 7.21], ["MID", 47.5, 3.0, {"t": "wpt", "a": 36000}], ["EGLL", 51.47, -0.45]]
+    assert densify(route) == densify(ROUTE)
+    plan = plan_atc(ONLINE, route, "LFMN", "EGLL")
+    assert names(where_now(plan, None)) == names(where_now(plan_atc(ONLINE, ROUTE, "LFMN", "EGLL"), None))
+
+
 def test_atc_in_the_order_you_meet_them():
     plan = plan_atc(ONLINE, ROUTE, "LFMN", "EGLL")
     assert names(where_now(plan, None)) == ["LFMN_ATIS", "LFMN_GND", "LFMN_TWR", "LFMM_CTR", "LFFF_CTR", "EGTT_CTR", "EGLL_APP"]
