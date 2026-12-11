@@ -210,4 +210,6 @@ def where_now(plan: dict, pos: Optional[list], on_ground: bool = False, alt_ft: 
                         and other["in_nm"] == first["in_nm"] and other["phase"] != "enroute":
                     other["state"] = "next"
             break
+    # once you've left, the departure airport's controllers are behind you for good: drop them
+    items = [it for it in items if not (it["phase"] == "dep" and it["state"] == "passed")]
     return {"items": items, "total_nm": total, "along_nm": None if along is None else round(along, 1)}
