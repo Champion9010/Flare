@@ -445,7 +445,11 @@ function onlineFor(since) {
 }
 // booked positions (VATSIM bookings): "Booked from 17:45 to 20:00z"
 const BOOKED_COLOR = "#9ca3af";
-const APP_CEILING_FT = 19500;            // as routeatc.py: above this you're over approach areas, not in them
+const APP_CEILING_FT = 19500;            // as routeatc.py: approach areas that don't say end here
+function atLevel(a, alt) {               // within the levels an area covers (routeatc.py levels())
+  const floor = a.floor_ft || 0, ceil = a.ceil_ft || (String(a.fir || "").startsWith("T:") ? APP_CEILING_FT : Infinity);
+  return alt >= floor && alt <= ceil;
+}
 function zHM(iso) { return String(iso || "").slice(11, 16); }
 function bookedText(a) { return t("Booked from {0} to {1}").replace("{0}", zHM(a.start)).replace("{1}", zHM(a.end) + "z"); }
 // hovering an area or its name: the area's name, then each position (frequency and controller, or when it's booked)
@@ -846,21 +850,23 @@ async function pollNetworks() {
     if (w.atc) {
       nA += d.atc.length;
       const fill = isDark() ? "#ededef" : "#18181b";
-      const me = MAP.lastSample, overApp = !!(me && !me.on_ground && me.alt_ft > APP_CEILING_FT);
+      const me = MAP.lastSample, myAlt = me && !me.on_ground ? me.alt_ft : null;
       for (const [fid, geom] of Object.entries(d.sectors || {})) {
         const owners = d.atc.filter((a) => a.fir === fid);
         const tracon = fid.startsWith("T:");
-        // above the approach areas (FL195) you can't be in one: they're drawn faintly, out of the way
-        const base = tracon ? (overApp ? { color: "#22c55e", weight: .8, opacity: .35, fillColor: "#22c55e", fillOpacity: .02 }
-            : { color: "#22c55e", weight: 1.2, fillColor: "#22c55e", fillOpacity: .08 })
-          : { color: "#ff8a1f", weight: 1.2, fillColor: fill, fillOpacity: .06 };
+        // in flight, an area whose levels you're outside (above an approach area or a TMA, below an upper sector) can't
+        // be your airspace: it's drawn faintly, out of the way
+        const away = myAlt !== null && !atLevel(owners[0], myAlt);
+        const col = tracon ? "#22c55e" : "#ff8a1f";
+        const base = away ? { color: col, weight: .8, opacity: .35, fillColor: tracon ? col : fill, fillOpacity: .02 }
+          : tracon ? { color: col, weight: 1.2, fillColor: col, fillOpacity: .08 } : { color: col, weight: 1.2, fillColor: fill, fillOpacity: .06 };
         const selKey = net + "|" + fid;
         const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: base })
           .bindTooltip(atcTip(owners), ATC_TIP)
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
           .addTo(g.atc);
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
-        sectorName(g.atc, layer, owners[0].callsign, tracon && overApp ? "faded" : "", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net), fid.startsWith("T:"));
+        sectorName(g.atc, layer, owners[0].callsign, away ? "faded" : "", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net), fid.startsWith("T:"));
       }
       // booked positions due on soon: their sectors greyed out (online ones are drawn above)
       d.booked = d.booked || [];
