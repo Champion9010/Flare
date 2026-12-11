@@ -179,7 +179,7 @@ function drawCharts() {
       const Ymax = Math.max(100, ...idx.map((i) => p.hat[i])) * 1.08;
       const { X, Y } = axes(ctx, w, h, pad, [X0, X1], [0, Ymax], (v) => byDist ? `${v.toFixed(1)} nm` : `${v}s`, (v) => `${v}`);
       if (byDist) {
-        ctx.setLineDash([5, 5]); const aim = 1000 / 6076.12, tanGp = Math.tan(gpDeg(r) * Math.PI / 180) * 6076.12;
+        ctx.setLineDash([5, 5]); const aim = AIM_FT / 6076.12, tanGp = Math.tan(gpDeg(r) * Math.PI / 180) * 6076.12;
         line(ctx, [X0, aim], [(aim - X0) * tanGp, 0], X, Y, css("--muted"), 1.5); ctx.setLineDash([]);
         ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(0), Y(Ymax)); ctx.stroke();
         ctx.fillStyle = css("--muted"); ctx.textAlign = "left"; ctx.fillText("THR", X(0) + 4, pad.t + 10);
@@ -242,22 +242,22 @@ function drawCharts() {
       const Y = (c) => mid + c * scaleY;
       ctx.fillStyle = css("--panel2"); ctx.fillRect(X(-rw.displaced_ft), Y(-rw.width_ft / 2), X(L) - X(-rw.displaced_ft), 2 * halfPx);
       ctx.strokeStyle = css("--line"); ctx.strokeRect(X(-rw.displaced_ft), Y(-rw.width_ft / 2), X(L) - X(-rw.displaced_ft), 2 * halfPx);
-      // TDZ (first 3000 ft) and aiming point
+      // TDZ (first 3000 ft) and aiming point (300 m)
       ctx.fillStyle = css("--good") + "26";
       ctx.fillRect(X(0), Y(-rw.width_ft / 2), X(Math.min(3000, L / 3)) - X(0), 2 * halfPx);
       ctx.fillStyle = css("--muted");
-      [1000].forEach((a) => { ctx.fillRect(X(a), Y(-rw.width_ft / 2) + 6, X(a + 150) - X(a), 6); ctx.fillRect(X(a), Y(rw.width_ft / 2) - 12, X(a + 150) - X(a), 6); });
+      [AIM_FT].forEach((a) => { ctx.fillRect(X(a), Y(-rw.width_ft / 2) + 6, X(a + 150) - X(a), 6); ctx.fillRect(X(a), Y(rw.width_ft / 2) - 12, X(a + 150) - X(a), 6); });
       ctx.setLineDash([8, 8]); ctx.strokeStyle = css("--muted"); ctx.beginPath(); ctx.moveTo(X(0), mid); ctx.lineTo(X(L), mid); ctx.stroke(); ctx.setLineDash([]);
       ctx.strokeStyle = css("--text"); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(0), Y(-rw.width_ft / 2)); ctx.lineTo(X(0), Y(rw.width_ft / 2)); ctx.stroke();
-      // ground track below 100 ft, then rollout
+      // ground track below 100 ft, then the rollout to the turn-off
       const ids = p.t.map((t, i) => i).filter((i) => p.hat[i] < 100 && p.along[i] > -pre);
       const clamp = (c) => Math.max(-rw.width_ft, Math.min(rw.width_ft, c));
-      line(ctx, ids.map((i) => p.along[i]), ids.map((i) => clamp(p.cross[i])), X, Y, css("--accent"), 2);
+      line(ctx, ids.map((i) => Math.min(L + 200, p.along[i])), ids.map((i) => clamp(p.cross[i])), X, Y, css("--accent"), 2);
       marker(ctx, X(rw.touchdown_distance_ft), Y(clamp(rw.centerline_offset_ft)), vsColor(r.touchdown.vs_fpm), `TD ${fmt(rw.touchdown_distance_ft)} ft`);
       r.bounces.forEach((b) => { const i = p.t.findIndex((t) => t >= b.t_rel); if (i >= 0) marker(ctx, X(p.along[i]), Y(clamp(p.cross[i])), css("--bad"), "bounce"); });
       ctx.fillStyle = css("--muted"); ctx.textAlign = "left"; ctx.lineWidth = 1;
       ctx.fillText(rw.ident, X(0) + 4, h - 6); ctx.textAlign = "right"; ctx.fillText("TDZ", X(Math.min(3000, L / 3)) - 4, h - 6);
-      $("rwy-note").textContent = "Lateral scale exaggerated. Green: touchdown zone; bars: 1000 ft aiming point.";
+      $("rwy-note").textContent = "Lateral scale exaggerated. Green: touchdown zone; bars: 984 ft aiming point.";
     }
   }
 }
