@@ -2,15 +2,19 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.10.2] - 2026-12-11
+## [1.10.3] - 2026-12-11
 
 ### Added
 - **Milestone badges with levels.** Nine badges now grow with you: **Landings**, **Departures**, **Airports**, **Countries**, **Continents**, **Aircraft types**, **Daily streak** (days in a row with a landing), **Smooth landings** (150 fpm or softer) and **Days flown**. Each has 5 to 7 levels, from bronze to platinum. The 🏆 Badges page shows the level you're on, your progress to the next one and a pip for each level (hover it for when you earned it, click it to open that landing). Countries and continents are worked out from the airports' ICAO codes. Your logbook is counted again when you update, so you get the levels you've already flown for, and the old one-off milestone badges (Wheels Down, Centurion, Globetrotter…) are now levels of these.
 - **Your daily streak.** The Badges page shows how many days in a row you've landed and your best run.
 - **Christmas Delivery Run.** A Christmas event until New Year: land at 12 different airports in at least 4 countries between 1 and 31 December to earn an exclusive 🎅 badge. It unlocks the moment you land the last one, and it's yours to keep after the event ends. The Badges page shows how far you are and the airports you've delivered to; while you fly, the flight card shows your progress and whether your destination would count.
+- **Booked ATC on the map (VATSIM).** Positions booked on VATSIM now show from 30 minutes before they're due on until they log on: their sectors in grey with a dashed edge, and their airport letters in grey. Hover or click one for "Booked from 17:45 to 20:00z". They're also listed, greyed out, in **ATC on your route** with their booked times, and never marked *Now* or *Next*.
+- **Hover the A to read the ATIS.** Hovering an airport's yellow **A** on the map opens its ATIS: the callsign, frequency, controller and rating, the information letter and the full text, with any web address as a link.
 - **Map icons for more types:** the Embraer C-390 (E390), GippsAero Airvan (GA8), Flight Design CT (FDCT) and Falco F8L.
 
 ### Changed
+- **ATC on your route skips approach areas you'll fly over.** An approach area along the way is only listed if your plan has you below FL195 where you cross it: going by SimBrief's planned altitudes, or by a typical climb and descent for plans without them. In flight, you're only shown as with an approach controller while you're below that height. Departure and arrival approach are always listed.
+- **The controller card shows the controller's rating** (S1, C1…) next to their name on VATSIM.
 - **End flight is quicker to hold.** The hold is now 0.8 seconds instead of 1.5, and a new setting under ⚙ Settings → *In flight* turns the hold off, so one click ends the flight.
 - **New badges and levels show in the badge toast, the flight report and the home tile**, with the level you reached. The home tile's *Next up* shows the milestone closest to its next level and, during an event, your progress in it.
 

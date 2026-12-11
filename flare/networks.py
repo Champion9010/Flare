@@ -29,6 +29,12 @@ VATSPY_GEOJSON = "https://raw.githubusercontent.com/vatsimnetwork/vatspy-data-pr
 # Approach/terminal areas (and small control areas such as Jersey) from the SimAware TRACON project
 TRACON_GEOJSON = "https://github.com/vatsimnetwork/simaware-tracon-project/releases/latest/download/TRACONBoundaries.geojson"
 FEED_TTL_S = 15
+# Booked ATC positions (VATSIM's public bookings feed): shown, greyed out, from shortly before they're due on
+BOOKINGS_URL = "https://atc-bookings.vatsim.net/api/booking"
+BOOKINGS_TTL_S = 300
+BOOKED_AHEAD_S = 30 * 60
+VATSIM_RATING = {1: "OBS", 2: "S1", 3: "S2", 4: "S3", 5: "C1", 6: "C2", 7: "C3", 8: "I1", 9: "I2", 10: "I3",
+                 11: "SUP", 12: "ADM"}
 VATSPY_TTL_S = 7 * 24 * 3600
 VATSIM_FACILITY = {1: "FSS", 2: "DEL", 3: "GND", 4: "TWR", 5: "APP", 6: "CTR"}
 
@@ -172,10 +178,46 @@ def normalise_vatsim(d: dict, spy: VatSpy) -> dict:
             continue
         a = _place(cs, kind, c.get("frequency"), c.get("name"), spy)
         a["since"], a["info"] = c.get("logon_time"), _lines(c.get("text_atis"))
+        a["rating"] = VATSIM_RATING.get(c.get("rating"))
         if c.get("atis_code"):
             a["code"] = str(c["atis_code"]).strip()[:1]
         atc.append(a)
     return {"pilots": pilots, "atc": atc, "prefiles": prefiles}
+
+
+def _utc(v: Any) -> Optional[float]:
+    """A bookings time ("2026-12-11 17:45:00", UTC, or ISO 8601) as a Unix time."""
+    import datetime as dt
+    try:
+        t = dt.datetime.fromisoformat(str(v).strip().replace(" ", "T").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)).timestamp()
+
+
+def _iso(ts: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
+
+
+def normalise_bookings(data: Any, spy: VatSpy, online: set, now: float, ahead_s: float = BOOKED_AHEAD_S) -> list:
+    """Booked positions that are due on within ahead_s (or should be on now) and aren't online yet."""
+    out, seen = [], set()
+    for b in data if isinstance(data, list) else []:
+        if not isinstance(b, dict):
+            continue
+        cs = str(b.get("callsign") or "").upper().strip()
+        start, end = _utc(b.get("start")), _utc(b.get("end"))
+        kind = kind_from_callsign(cs)
+        if not kind or start is None or end is None or cs in online or cs in seen:
+            continue
+        if end <= now or start - now > ahead_s:
+            continue
+        seen.add(cs)
+        a = _place(cs, kind, None, None, spy)
+        a.update({"booked": True, "start": _iso(start), "end": _iso(end), "type": b.get("type") or "booking"})
+        out.append(a)
+    out.sort(key=lambda a: (a["start"], a["callsign"]))
+    return out
 
 
 def normalise_ivao(d: dict, spy: VatSpy) -> dict:
@@ -480,13 +522,20 @@ class Networks:
             out = {"pilots": [], "atc": [], "error": f"Couldn't load {network.upper()} data"}
             if hit:                                       # keep the last good data on a hiccup
                 out = {**hit[1], "error": out["error"]}
-        # outlines of online sectors only (keeps the response small)
-        out["sectors"] = {}
+        out["booked"] = self.booked(spy, out["atc"], now) if network == "vatsim" else []
+        # outlines of online sectors only (keeps the response small); booked ones are drawn greyed out
+        out["sectors"], out["booked_sectors"] = {}, {}
         for a in out["atc"]:
             if a.get("fir") and a["fir"] not in out["sectors"]:
                 g = spy.geometry(a["fir"])
                 if g:
                     out["sectors"][a["fir"]] = g
+        for a in out["booked"]:
+            fid = a.get("fir")
+            if fid and fid not in out["sectors"] and fid not in out["booked_sectors"]:
+                g = spy.geometry(fid)
+                if g:
+                    out["booked_sectors"][fid] = g
         out["zones"] = {}                                 # tower areas, drawn from each airport's runways
         for a in out["atc"]:
             if a.get("kind") == "TWR":
@@ -499,6 +548,19 @@ class Networks:
         out["fetched"] = now
         self._cache[network] = (now, out)
         return out
+
+    def booked(self, spy: VatSpy, atc: list, now: float) -> list:
+        """VATSIM's booked positions that are due on soon and not online yet (the feed is read every 5 minutes)."""
+        hit = self._cache.get("bookings")
+        if not hit or now - hit[0] >= BOOKINGS_TTL_S:
+            try:
+                hit = (now, json.loads(self.fetch(BOOKINGS_URL)))
+            except Exception as e:
+                log.warning("VATSIM bookings failed: %s", e)
+                hit = (now, hit[1] if hit else [])
+            self._cache["bookings"] = hit
+        online = {str(a.get("callsign") or "").upper() for a in atc}
+        return normalise_bookings(hit[1], spy, online, now)
 
     def _seed(self, network: str) -> None:
         """Recent trails of everyone online, recorded around the clock by the Flare live service."""
@@ -535,16 +597,17 @@ class Networks:
         out = self.online("vatsim")
         return {**self._raw, "error": out.get("error")}
 
-    def route_atc(self, network: str, points: list, origin: str, dest: str, pos=None, on_ground: bool = False) -> dict:
-        """Online ATC along a planned route, in order, marked for where you are now (see routeatc.py)."""
+    def route_atc(self, network: str, points: list, origin: str, dest: str, pos=None, on_ground: bool = False,
+                  cruise_ft: Optional[float] = None, alt_ft: Optional[float] = None) -> dict:
+        """Online (and booked) ATC along a planned route, in order, marked for where you are now (see routeatc.py)."""
         from .routeatc import plan_atc, where_now
         online = self.online(network)
-        key = (network, online.get("fetched"), json.dumps(points), origin, dest)
+        key = (network, online.get("fetched"), json.dumps(points), origin, dest, cruise_ft)
         hit = getattr(self, "_route_atc", None)
         if not hit or hit[0] != key:
-            hit = (key, plan_atc(online, points, origin, dest))
+            hit = (key, plan_atc(online, points, origin, dest, cruise_ft))
             self._route_atc = hit
-        return {**where_now(hit[1], pos, on_ground), "network": network, "error": online.get("error")}
+        return {**where_now(hit[1], pos, on_ground, alt_ft), "network": network, "error": online.get("error")}
 
     def with_trails(self, network: str) -> dict:
         """online(), with each pilot's recent trail attached."""

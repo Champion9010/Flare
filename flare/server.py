@@ -650,7 +650,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 if len(pts) < 2:
                     return self._json({"items": [], "network": net, "error": "Your plan has no route to follow"})
                 try:
-                    return self._json(engine.networks.route_atc(net, pts, f["origin"], dest, pos, bool(s and s.on_ground)))
+                    cruise = re.sub(r"[^0-9]", "", str(f.get("cruise_alt") or ""))
+                    return self._json(engine.networks.route_atc(
+                        net, pts, f["origin"], dest, pos, bool(s and s.on_ground),
+                        float(cruise) if cruise else None, s.alt_ft if s is not None else None))
                 except Exception:
                     log.exception("Route ATC failed")
                     return self._json({"items": [], "network": net, "error": "Couldn't work out the ATC on your route"})

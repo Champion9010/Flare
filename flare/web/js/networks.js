@@ -408,15 +408,16 @@ async function pollRouteAtc() {
 }
 function renderRouteAtc() {
   const d = RATC.data || { items: [] }, items = d.items || [], net = d.network || ratcNet();
-  const now = items.filter((x) => x.state === "now");
-  $("ratc-cnt").innerHTML = items.length ? (now.length ? `<b>●</b> ${esc(now[now.length - 1].callsign)}` : `${items.length} ${t("online")}`) : "";
+  const now = items.filter((x) => x.state === "now"), on = items.filter((x) => !x.booked);
+  $("ratc-cnt").innerHTML = items.length ? (now.length ? `<b>●</b> ${esc(now[now.length - 1].callsign)}` : on.length ? `${on.length} ${t("online")}` : `${items.length} ${t("booked")}`) : "";
   const label = { dep: "Departure", enroute: "En route", arr: "Arrival" };
   let html = "", ph = null;
   items.forEach((a, i) => {
     if (a.phase !== ph) { ph = a.phase; html += `<div class="ratc-ph">${t(label[ph])}${a.airport ? " · " + esc(a.airport) : ""}</div>`; }
-    const st = a.state === "now" ? t("Now") : a.state === "passed" ? t("Passed")
+    const st = a.booked ? (a.state === "passed" ? t("Passed") : `${t("Booked")} ${zHM(a.start)}–${zHM(a.end)}z`)
+      : a.state === "now" ? t("Now") : a.state === "passed" ? t("Passed")
       : (a.state === "next" ? t("Next") : "") + (a.dist_nm ? `${a.state === "next" ? " · " : ""}${a.dist_nm.toLocaleString()} nm` : "");
-    html += `<div class="ratc-row ${a.state || ""}" data-i="${i}"><span class="cs">${esc(a.callsign)}</span><span class="fq">${esc(a.freq || "—")}</span>
+    html += `<div class="ratc-row ${a.state || ""}${a.booked ? " booked" : ""}" data-i="${i}"><span class="cs">${esc(a.callsign)}</span><span class="fq">${a.booked ? "" : esc(a.freq || "—")}</span>
       <span class="nm">${esc(a.name || t(FACILITY[a.kind] || a.kind))}</span><span class="st">${st}</span></div>`;
   });
   $("ratc-list").innerHTML = html;
@@ -442,22 +443,31 @@ function onlineFor(since) {
   const m = Math.max(0, Math.floor((Date.now() - t0) / 60000));
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
+// booked positions (VATSIM bookings): "Booked from 17:45 to 20:00z"
+const BOOKED_COLOR = "#9ca3af";
+function zHM(iso) { return String(iso || "").slice(11, 16); }
+function bookedText(a) { return t("Booked from {0} to {1}").replace("{0}", zHM(a.start)).replace("{1}", zHM(a.end) + "z"); }
+function linkify(txt) {                // ATIS lines: web addresses open in the browser
+  return esc(txt).replace(/\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<]*)/gi,
+    (m) => `<a href="#" data-url="${m.startsWith("http") ? m : "https://" + m}">${m}</a>`);
+}
 function selectAtc(key, layer, base, owners, net, refresh) {
   clearAtcSel(refresh);
   MAP.atcSel = { key, layer, base };
   if (layer) {
-    layer.setStyle({ weight: 3, fillOpacity: .28, color: base.color === "#22c55e" ? "#4ade80" : "#ffb15c" });
+    layer.setStyle({ weight: 3, fillOpacity: .28, color: base.color === "#22c55e" ? "#4ade80" : base.color === BOOKED_COLOR ? "#d4d4d8" : "#ffb15c" });
     layer.bringToFront();
   }
   const netName = { vatsim: "VATSIM", ivao: "IVAO" }[net] || net;
   $("atc-card").innerHTML = `<button class="hbtn atc-x" title="Close">✕</button>` + owners.map((a) => `
-    <div class="atc-one">
+    <div class="atc-one${a.booked ? " booked" : ""}">
       <div class="atc-cs">${esc(a.callsign)}</div>
-      <div class="atc-who">${a.controller ? esc(a.controller) + " • " : ""}${netName}</div>
+      <div class="atc-who">${a.booked ? `${esc(bookedText(a))} • ` : a.controller ? esc(a.controller) + (a.rating ? ` (${esc(a.rating)})` : "") + " • " : ""}${netName}</div>
       <div class="atc-stats">
         <div><b>${a.facility ? esc(a.facility) : t(FACILITY[a.kind] || a.kind)}</b><small>${t("Facility type")}</small></div>
         <div><b>${esc(a.freq || "—")}</b><small>${t("Frequency")}</small></div>
-        <div><b>${onlineFor(a.since)}</b><small>${t("Time online")}</small></div>
+        ${a.booked ? `<div><b style="white-space:nowrap">${zHM(a.start)}–${zHM(a.end)}z</b><small>${t("Booked")}</small></div>`
+          : `<div><b>${onlineFor(a.since)}</b><small>${t("Time online")}</small></div>`}
       </div>
       ${a.name || (a.info || []).length ? `<div class="atc-info">${a.name ? `<b>${esc(a.name)}</b><br>` : ""}${(a.info || []).map(esc).join("<br>")}</div>` : ""}
     </div>`).join("");
@@ -807,6 +817,22 @@ async function pollNetworks() {
         L.marker(c, { icon: L.divIcon({ className: "", html: "" }), interactive: false })
           .bindTooltip(esc(owners[0].callsign), { permanent: true, direction: "center", className: "sector-label" }).addTo(g.atc);
       }
+      // booked positions due on soon: their sectors greyed out (online ones are drawn above)
+      d.booked = d.booked || [];
+      for (const [fid, geom] of Object.entries(d.booked_sectors || {})) {
+        const owners = d.booked.filter((a) => a.fir === fid);
+        if (!owners.length) continue;
+        const base = { color: BOOKED_COLOR, weight: 1.2, dashArray: "5 4", fillColor: BOOKED_COLOR, fillOpacity: .1 };
+        const selKey = net + "|booked:" + fid;
+        const layer = L.geoJSON({ type: "Feature", geometry: geom }, { style: base })
+          .bindTooltip(owners.map((a) => `<b>${esc(a.callsign)}</b>${a.name ? " " + esc(a.name) : ""}<br>${esc(bookedText(a))}`).join("<br>"), { sticky: true })
+          .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
+          .addTo(g.atc);
+        layer.bringToBack();
+        if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
+        L.marker(layer.getBounds().getCenter(), { icon: L.divIcon({ className: "", html: "" }), interactive: false })
+          .bindTooltip(esc(owners[0].callsign), { permanent: true, direction: "center", className: "sector-label booked" }).addTo(g.atc);
+      }
       // tower areas: Flare draws them from each airport's runways (the networks don't publish any)
       for (const [icao, poly] of Object.entries(d.zones || {})) {
         const owners = d.atc.filter((a) => a.callsign.split("_")[0] === icao && ["TWR", "GND", "DEL", "ATIS"].includes(a.kind));
@@ -819,7 +845,7 @@ async function pollNetworks() {
           .addTo(g.atc);
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
       }
-      APTS.atc[net] = d.atc;
+      APTS.atc[net] = d.atc.concat(d.booked || []);
     }
     if (w.pilots && d.airports) APTS.traffic[net] = d.airports;
   }
@@ -890,11 +916,14 @@ function drawAirports() {
     MAP.aptShown[a.icao] = a;
     const kinds = [...new Set(a.atc.map(([, x]) => x.kind))].filter((k) => ATC_LETTER[k])
       .sort((x, y) => ["DEL", "GND", "TWR", "ATIS"].indexOf(x) - ["DEL", "GND", "TWR", "ATIS"].indexOf(y));
+    const live = (k) => a.atc.some(([, x]) => x.kind === k && !x.booked);       // only booked: a grey letter
     const counts = APT_KINDS.filter(([k]) => a.lists[k].length).map(([k, , sym, c]) =>
       `<span data-apt="${esc(a.icao)}" data-k="${k}" style="color:${aptKindColor(c)}"><i>${sym}</i>${a.lists[k].length}</span>`).join("");
     L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "apt-marker", iconSize: [0, 0],
-      html: `<div class="apt" data-icao="${esc(a.icao)}"><div class="apt-l"><b>${esc(a.icao)}</b>${scBadge(a.icao)}${kinds.length ? `<div class="atc-icon" data-apt="${esc(a.icao)}" data-k="atc">${kinds.map((k) =>
-        `<i style="background:${ATC_COLORS[k] || "#71717a"};color:${k === "ATIS" ? "#1c1917" : "#fff"}">${ATC_LETTER[k]}</i>`).join("")}</div>` : ""}</div>
+      html: `<div class="apt" data-icao="${esc(a.icao)}"><div class="apt-l"><b>${esc(a.icao)}</b>${scBadge(a.icao)}${kinds.length ? `<div class="atc-icon" data-apt="${esc(a.icao)}" data-k="atc">${kinds.map((k) => !live(k)
+        ? `<i class="bk" style="background:${BOOKED_COLOR};color:#1c1917" title="${esc(t("Booked"))}">${ATC_LETTER[k]}</i>`
+        : k === "ATIS" ? `<i data-apt="${esc(a.icao)}" data-k="atis" style="background:${ATC_COLORS[k]};color:#1c1917">${ATC_LETTER[k]}</i>`
+        : `<i style="background:${ATC_COLORS[k] || "#71717a"};color:#fff">${ATC_LETTER[k]}</i>`).join("")}</div>` : ""}</div>
         ${counts ? `<div class="apt-n">${counts}</div>` : ""}</div>` }), keyboard: false, pane: "apts" })
       .addTo(MAP.apts);
   }
@@ -947,9 +976,11 @@ function wireAptPop() {
     if (el) {                                          // the ATC letters open the controllers' details
       L.DomEvent.stop(e);
       const a = MAP.aptShown[el.dataset.apt];
-      if (a && el.dataset.k === "atc") { const owners = a.atc.map(([, x]) => x); selectAtc(a.atc[0][0] + "|@" + a.icao, null, null, owners, a.atc[0][0]); }
+      if (a && (el.dataset.k === "atc" || el.dataset.k === "atis")) { const owners = a.atc.map(([, x]) => x); selectAtc(a.atc[0][0] + "|@" + a.icao, null, null, owners, a.atc[0][0]); }
       return;
     }
+    const link = e.target.closest && e.target.closest("#apt-pop [data-url]");
+    if (link) { L.DomEvent.stop(e); if (typeof openUrl === "function") openUrl(link.dataset.url); else window.open(link.dataset.url); return; }
     const row = e.target.closest && e.target.closest("#apt-pop [data-cs]");
     if (row) {                                         // a pilot in the list: show them on the map
       const p = (APTS.pilots || []).find((x) => x.callsign === row.dataset.cs && x.net === row.dataset.net);
@@ -963,10 +994,20 @@ function showAptPop(el) {
   const key = a.icao + "|" + k;
   if (pop.dataset.key === key && pop.style.display === "block") return;
   pop.dataset.key = key;
-  let title, color, rows;
-  if (k === "atc") {
+  let title, color, rows, cls = "";
+  if (k === "atis") {                                  // the ATIS text, as the controller wrote it
+    const atis = a.atc.filter(([, x]) => x.kind === "ATIS" && !x.booked);
+    const nm = (atis[0] && atis[0][1].name || a.icao).replace(/\s+(international|intl\.?|airport)\b.*$/i, "");
+    title = `${nm} ATIS`; color = ATC_COLORS.ATIS; cls = " atis";
+    rows = atis.map(([net, x]) => `<div class="apt-row atis-one"><div class="atis-h"><b class="cs">${esc(x.callsign)}</b>
+        <span class="fq">${esc(x.freq || "—")}</span><span class="sp"></span>
+        ${x.controller ? `<b>${esc(x.controller)}</b>` : ""}${x.rating ? `<span class="rt">${esc(x.rating)}</span>` : ""}
+        ${x.code ? `<span class="code">${t("Info")} ${esc(x.code)}</span>` : ""}${Object.keys(APTS.atc).length > 1 ? `<small>${NET_NAMES[net] || net}</small>` : ""}</div>
+        <div class="atis-txt">${(x.info || []).length ? x.info.map(linkify).join("<br>") : `<i>${t("No ATIS text")}</i>`}</div></div>`);
+  } else if (k === "atc") {
     title = `${a.icao} ATC`; color = ATC_COLORS.TWR;
-    rows = a.atc.map(([net, x]) => `<div class="apt-row"><b class="cs">${esc(x.callsign)}</b><span class="dot">•</span>${esc(x.freq || "—")}
+    rows = a.atc.map(([net, x]) => x.booked ? `<div class="apt-row booked"><b class="cs">${esc(x.callsign)}</b><span class="dot">•</span>${esc(bookedText(x))}</div>`
+      : `<div class="apt-row"><b class="cs">${esc(x.callsign)}</b><span class="dot">•</span>${esc(x.freq || "—")}
       ${x.controller ? `<span class="dot">•</span><b>${esc(x.controller)}</b>` : ""}${Object.keys(APTS.atc).length > 1 ? `<span class="dot">•</span>${NET_NAMES[net] || net}` : ""}</div>`);
   } else {
     const kind = APT_KINDS.find((x) => x[0] === k);
@@ -982,6 +1023,7 @@ function showAptPop(el) {
         <span class="dot">•</span><b>${esc(k === "prefile" ? String(r.cid || "") : r.name || String(r.cid || ""))}</b></div>`;
     });
   }
+  pop.className = "apt-pop" + cls;
   pop.innerHTML = `<div class="apt-t" style="color:${color}">${esc(title)}</div><div class="apt-rows">${rows.join("")}</div>`;
   const br = MAP.map.getContainer().getBoundingClientRect(), r = el.getBoundingClientRect();
   pop.style.display = "block";
