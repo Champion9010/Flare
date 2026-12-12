@@ -161,3 +161,21 @@ def test_community_only_and_world_data_left_out(tmp_path):
     sc = scenery.Scenery(tmp_path, communities=lambda: [{"sim": "MSFS 2024", "path": str(com)}],
                          known=lambda: KNOWN.get, xplane=lambda: [])
     assert sorted(sc.scan()["airports"]) == ["EGJJ"]
+
+
+def test_community2024_and_removal_packages(tmp_path):
+    com = tmp_path / "Packages" / "Community"
+    bars = _pkg(com, "bars-removals", title="BARS-Removals")                   # removes lights: not an airport
+    make_bgl(bars / "scenery" / "global" / "a.bgl", [("EGLL", 51.4706, -0.4619)])
+    xp = _pkg(com, "xpguard-exclusions", title="XPGuard Exclusions")
+    make_bgl(xp / "scenery" / "global" / "a.bgl", [("LFPG", 49.0097, 2.5479)])
+    c24 = _pkg(tmp_path / "Packages" / "Community2024", "studio-jersey")      # MSFS 2024's own Community2024 folder
+    make_bgl(c24 / "scenery" / "global" / "a.bgl", [("EGJJ", 49.2079, -2.1955)])
+    nob = tmp_path / "Packages" / "Community2024" / "studio-2024-pack"      # no BGLs: the airport in its folder names
+    (nob / "scenery" / "egll").mkdir(parents=True)
+    (nob / "manifest.json").write_text(json.dumps({"content_type": "SCENERY", "title": "Heathrow", "creator": "Studio"}))
+    sc = scenery.Scenery(tmp_path, communities=lambda: [{"sim": "MSFS 2024", "path": str(com)}],
+                         known=lambda: KNOWN.get, xplane=lambda: [])
+    info = sc.scan()
+    assert sorted(info["airports"]) == ["EGJJ", "EGLL"]
+    assert {p["name"] for p in info["packages"]} == {"studio-jersey", "studio-2024-pack"}
