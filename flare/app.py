@@ -466,6 +466,8 @@ class AppContext:
                 db = RunwayDB.load(self.runways_path)
                 if self.detector is not None:
                     self.detector.runways = db
+                if self.scenery is not None:      # encrypted scenery is matched by the airport codes it names
+                    self.scenery.scan_async()
                 self.runway_status = "done"
             except Exception as e:
                 log.warning("Runway download failed: %s", e)

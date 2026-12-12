@@ -1431,7 +1431,7 @@ Object.assign(I18N.de, {
  "Show the list": "Liste anzeigen",
  "SCN": "SZN",
  "Scan again": "Erneut suchen",
- "Flare looks through your MSFS Community folder (and add-ons from the Marketplace) and X-Plane's Custom Scenery for add-on airports, and marks them on the map and on your flight card. Nothing is changed or uploaded.": "Flare durchsucht deinen MSFS-Community-Ordner (und Add-ons aus dem Marketplace) sowie X-Planes Custom Scenery nach Add-on-Flughäfen und markiert sie auf der Karte und auf deiner Flugkarte. Nichts wird geändert oder hochgeladen.",
+ "Flare looks through your MSFS Community folder and X-Plane's Custom Scenery for add-on airports, and marks them on the map and on your flight card. Nothing is changed or uploaded.": "Flare durchsucht deinen MSFS-Community-Ordner sowie X-Planes Custom Scenery nach Add-on-Flughäfen und markiert sie auf der Karte und auf deiner Flugkarte. Nichts wird geändert oder hochgeladen.",
  "My add-on scenery": "Meine Add-on-Szenerien",
  "⇪ Import CSV": "⇪ CSV importieren",
  "Import flights from another logbook's CSV file": "Flüge aus der CSV-Datei eines anderen Flugbuchs importieren"
@@ -1490,7 +1490,7 @@ Object.assign(I18N.fr, {
  "Show the list": "Afficher la liste",
  "SCN": "SCN",
  "Scan again": "Rechercher à nouveau",
- "Flare looks through your MSFS Community folder (and add-ons from the Marketplace) and X-Plane's Custom Scenery for add-on airports, and marks them on the map and on your flight card. Nothing is changed or uploaded.": "Flare parcourt votre dossier Community de MSFS (et les add-ons du Marketplace) ainsi que le Custom Scenery de X-Plane à la recherche d'aéroports add-on, et les signale sur la carte et sur votre fiche de vol. Rien n'est modifié ni envoyé.",
+ "Flare looks through your MSFS Community folder and X-Plane's Custom Scenery for add-on airports, and marks them on the map and on your flight card. Nothing is changed or uploaded.": "Flare parcourt votre dossier Community de MSFS ainsi que le Custom Scenery de X-Plane à la recherche d'aéroports add-on, et les signale sur la carte et sur votre fiche de vol. Rien n'est modifié ni envoyé.",
  "My add-on scenery": "Mes scènes add-on",
  "⇪ Import CSV": "⇪ Importer un CSV",
  "Import flights from another logbook's CSV file": "Importer des vols depuis le fichier CSV d'un autre carnet"
@@ -1549,7 +1549,7 @@ Object.assign(I18N.es, {
  "Show the list": "Mostrar la lista",
  "SCN": "ESC",
  "Scan again": "Buscar de nuevo",
- "Flare looks through your MSFS Community folder (and add-ons from the Marketplace) and X-Plane's Custom Scenery for add-on airports, and marks them on the map and on your flight card. Nothing is changed or uploaded.": "Flare revisa tu carpeta Community de MSFS (y los add-ons del Marketplace) y el Custom Scenery de X-Plane en busca de aeropuertos add-on, y los marca en el mapa y en tu tarjeta de vuelo. No se cambia ni se sube nada.",
+ "Flare looks through your MSFS Community folder and X-Plane's Custom Scenery for add-on airports, and marks them on the map and on your flight card. Nothing is changed or uploaded.": "Flare revisa tu carpeta Community de MSFS y el Custom Scenery de X-Plane en busca de aeropuertos add-on, y los marca en el mapa y en tu tarjeta de vuelo. No se cambia ni se sube nada.",
  "My add-on scenery": "Mis escenarios add-on",
  "⇪ Import CSV": "⇪ Importar CSV",
  "Import flights from another logbook's CSV file": "Importar vuelos desde el archivo CSV de otro libro de vuelo"

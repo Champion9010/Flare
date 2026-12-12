@@ -2,6 +2,12 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.11] - 2026-12-12
+
+### Fixed
+- **Add-on scenery only lists the scenery you've added.** Some people saw thousands of airports marked as installed. Flare now only looks in your **Community** folder (not the sim's Official folder), and leaves out packages that cover the whole world rather than add airports, such as Navigraph navdata, AIRAC updates and global airport or AI traffic packs (any package with more than 400 airports).
+- **More of your add-on airports are found.** Packages sorted into folders several levels deep in Community (e.g. *Community/Airports/Europe/UK/…*) are now found, and encrypted payware that's only recognised by the airport code in its name is picked up as soon as the airport database has downloaded, instead of after the next restart.
+
 ## [1.10.9] - 2026-12-11
 
 ### Added

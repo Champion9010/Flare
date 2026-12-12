@@ -66,7 +66,7 @@ def test_scan_msfs_packages(tmp_path):
     (enc / "scenery" / "global" / "x.bgl").write_bytes(b"\x00" * 200)          # encrypted: matched by its name
     _pkg(com, "some-livery", ctype="LIVERY")
     off = tmp_path / "Packages" / "Official" / "OneStore"
-    _pkg(off, "asobo-airport-egjj-jersey")                                     # the sim's own: left out
+    _pkg(off, "studio-airport-egjj-jersey", title="EGJJ Jersey")             # the Official folder: not read
     sc = scenery.Scenery(tmp_path, communities=lambda: [{"sim": "MSFS 2020", "path": str(com)}],
                          known=lambda: KNOWN.get, xplane=lambda: [])
     info = sc.scan()
@@ -109,11 +109,11 @@ def test_bgl_ignores_record_count_position(tmp_path):
     assert [a[0] for a in scenery.bgl_airports(f, KNOWN.get)] == ["EGLL", "EGJJ"]
 
 
-def test_finds_scenery_kept_in_folders_official2024_and_encrypted_file_names(tmp_path):
+def test_finds_scenery_kept_in_folders_and_encrypted_file_names(tmp_path):
     com = tmp_path / "Packages" / "Community"
-    p = _pkg(com / "Airports", "studio-heathrow")                             # in a folder of its own
+    p = _pkg(com / "Airports" / "Europe" / "UK", "studio-heathrow")          # sorted into folders of its own
     make_bgl(p / "scenery" / "global" / "a.bgl", [("EGLL", 51.4706, -0.4619)])
-    enc = _pkg(tmp_path / "Packages" / "Official2024" / "OneStore", "studio-paris", title="Paris CDG")
+    enc = _pkg(com, "studio-paris", title="Paris CDG")
     (enc / "scenery" / "lfpg").mkdir()
     (enc / "scenery" / "lfpg" / "LFPG_airport.bgl").write_bytes(b"\x00" * 200)  # encrypted, ICAO only in the file name
     sc = scenery.Scenery(tmp_path, communities=lambda: [{"sim": "MSFS 2024", "path": str(com)}],
@@ -145,3 +145,19 @@ def test_xplane_packs_elsewhere_and_lower_case(tmp_path):
         f"I\n1000 Version\nSCENERY\n\nSCENERY_PACK *GLOBAL_AIRPORTS*\nSCENERY_PACK {far.as_posix()}/\n")
     sc = scenery.Scenery(tmp_path, communities=lambda: [], xplane=lambda: [root])
     assert sorted(sc.scan()["airports"]) == ["LFPG"]
+
+
+def test_community_only_and_world_data_left_out(tmp_path):
+    com = tmp_path / "Packages" / "Community"
+    nav = _pkg(com, "navigraph-navdata-base", ctype="CORE")                   # every airport in the world
+    make_bgl(nav / "scenery" / "global" / "a.bgl", [("EGLL", 51.4706, -0.4619)])
+    big = _pkg(com, "someone-world-airports")
+    world = {f"E{chr(65 + i // 26)}{chr(65 + i % 26)}A": (50 + i / 1000, i / 1000) for i in range(scenery.MAX_PACKAGE_AIRPORTS + 1)}
+    make_bgl(big / "scenery" / "global" / "a.bgl", [(k, *v) for k, v in world.items()])
+    mine = _pkg(com, "studio-jersey")
+    make_bgl(mine / "scenery" / "global" / "a.bgl", [("EGJJ", 49.2079, -2.1955)])
+    off = _pkg(tmp_path / "Packages" / "Official" / "OneStore", "studio-airport-lfpg", title="LFPG Paris")
+    make_bgl(off / "scenery" / "global" / "a.bgl", [("LFPG", 49.0097, 2.5479)])
+    sc = scenery.Scenery(tmp_path, communities=lambda: [{"sim": "MSFS 2024", "path": str(com)}],
+                         known=lambda: KNOWN.get, xplane=lambda: [])
+    assert sorted(sc.scan()["airports"]) == ["EGJJ"]
