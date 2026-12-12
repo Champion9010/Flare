@@ -488,12 +488,20 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 return self._json(app.info() if app else {"version": __version__, "update": None})
             if path == "/api/missed":
                 q = urllib.parse.parse_qs(self.path.partition("?")[2])
-                if engine.missed is None:
-                    return self._json({"icao": None, "approaches": [], "source": None, "pick": None})
                 from .missed import pick
-                res = engine.missed.get(q.get("icao", [""])[0])
+                icao = re.sub(r"[^A-Z0-9]", "", q.get("icao", [""])[0].upper())[:4]
+                res = engine.missed.get(icao) if engine.missed is not None else {"icao": icao, "approaches": [], "source": None}
+                rwy = q.get("rwy", [None])[0]
+                p = pick(res["approaches"], rwy)
+                # the decision altitude: the runway threshold's elevation + 200 ft, the standard CAT I decision height
+                ident = (rwy or "").upper().removeprefix("RW") or (p or {}).get("runway")
+                ends = [e for e in engine.detector.runways.ends if e.airport == res["icao"]] if res["icao"] else []
+                exact = [e.elevation_ft for e in ends if e.ident == ident and e.elevation_ft is not None]
+                every = [e.elevation_ft for e in ends if e.elevation_ft is not None]
+                thr = round(exact[0]) if exact else round(sum(every) / len(every)) if every else None
                 return self._json({k: res[k] for k in ("icao", "approaches", "source")}
-                                  | {"pick": pick(res["approaches"], q.get("rwy", [None])[0])})
+                                  | {"pick": p, "runway": ident or None, "thr_elev_ft": thr,
+                                     "da_ft": thr + 200 if thr is not None else None})
             if path == "/api/scenery":
                 sc = getattr(app, "scenery", None) if app else None
                 return self._json(sc.info() if sc is not None else {"status": "off", "packages": [], "airports": {},
