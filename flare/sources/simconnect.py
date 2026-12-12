@@ -75,6 +75,15 @@ RECV_ID_EXCEPTION = 1
 RECV_ID_OPEN = 2
 RECV_ID_QUIT = 3
 RECV_ID_SIMOBJECT_DATA = 8
+RECV_ID_FACILITY_DATA = 28
+RECV_ID_FACILITY_DATA_END = 29
+DEF_FACILITY = 50
+REQ_FACILITY_BASE = 1000
+# an airport's approaches and the altitudes of their missed-approach legs (in this order in each message)
+FACILITY_FIELDS = ["OPEN AIRPORT", "LATITUDE",
+                   "OPEN APPROACH", "TYPE", "SUFFIX", "RUNWAY_NUMBER", "RUNWAY_DESIGNATOR",
+                   "OPEN MISSED_APPROACH_LEG", "ALTITUDE1", "ALTITUDE2", "CLOSE MISSED_APPROACH_LEG",
+                   "CLOSE APPROACH", "CLOSE AIRPORT"]
 DEF_TELEMETRY, DEF_TITLE = 1, 2
 REQ_TELEMETRY, REQ_TITLE = 1, 2
 # SIMCONNECT_RECV (3 DWORD) + SIMOBJECT_DATA header (7 DWORD) -> payload offset
@@ -135,6 +144,9 @@ class SimConnectSource(Controllable):
         self.h: Any = c_void_p()
         self.status: str = "Waiting for simulator"
         self.title: str = ""
+        self._fac_defined = False
+        self._fac: dict = {}                      # request id -> {"cmd", "approaches": {unique id: row}, "legs": [...]}
+        self._fac_req = REQ_FACILITY_BASE
 
     def _proto(self) -> None:
         d = self.dll
@@ -149,6 +161,12 @@ class SimConnectSource(Controllable):
         d.SimConnect_FlightLoad.argtypes = [c_void_p, c_char_p]
         d.SimConnect_MapClientEventToSimEvent.argtypes = [c_void_p, c_uint32, c_char_p]
         d.SimConnect_TransmitClientEvent.argtypes = [c_void_p, c_uint32, c_uint32, c_uint32, c_uint32, c_uint32]
+        try:                                   # facility data: MSFS 2020 (since 2021) and MSFS 2024
+            d.SimConnect_AddToFacilityDefinition.argtypes = [c_void_p, c_uint32, c_char_p]
+            d.SimConnect_RequestFacilityData.argtypes = [c_void_p, c_uint32, c_uint32, c_char_p, c_char_p]
+            d.SimConnect_AddToFacilityDefinition.restype = d.SimConnect_RequestFacilityData.restype = ctypes.c_long
+        except AttributeError:
+            pass
         for f in ("SimConnect_Open", "SimConnect_Close", "SimConnect_AddToDataDefinition",
                   "SimConnect_RequestDataOnSimObject", "SimConnect_GetNextDispatch", "SimConnect_FlightSave",
                   "SimConnect_FlightLoad", "SimConnect_MapClientEventToSimEvent", "SimConnect_TransmitClientEvent"):
@@ -158,6 +176,7 @@ class SimConnectSource(Controllable):
         hr = self.dll.SimConnect_Open(byref(self.h), b"Flare Landing Analyzer", None, 0, None, 0)
         if hr != 0:
             return False
+        self._fac_defined = False
         for name, var, unit in SIMVARS:
             self.dll.SimConnect_AddToDataDefinition(self.h, DEF_TELEMETRY, var.encode(), unit.encode(),
                                                     DATATYPE_FLOAT64, 0.0, UNUSED)
@@ -192,10 +211,60 @@ class SimConnectSource(Controllable):
             hr = self.dll.SimConnect_TransmitClientEvent(self.h, OBJECT_ID_USER, EVT_PAUSE_ON, 0,
                                                          GROUP_PRIORITY_HIGHEST, EVENT_FLAG_GROUPID_IS_PRIORITY)
             c.finish(ok=hr == 0, error=None if hr == 0 else "MSFS didn't pause")
+        elif c.kind == "missed_approach":
+            self._request_facility(c)
         else:
             c.finish(error="not supported")
 
+    def _request_facility(self, c: Command) -> None:
+        d = self.dll
+        if not hasattr(d, "SimConnect_RequestFacilityData"):
+            c.finish(error="This SimConnect doesn't offer airport data")
+            return
+        if not self._fac_defined:
+            for fld in FACILITY_FIELDS:
+                if d.SimConnect_AddToFacilityDefinition(self.h, DEF_FACILITY, fld.encode()) != 0:
+                    c.finish(error=f"MSFS refused the facility field {fld}")
+                    return
+            self._fac_defined = True
+        self._fac_req += 1
+        req = self._fac_req
+        if d.SimConnect_RequestFacilityData(self.h, DEF_FACILITY, req, str(c.args["icao"]).encode(), b"") != 0:
+            c.finish(error="MSFS refused the airport request")
+            return
+        c.deferred = True
+        self._fac[req] = {"cmd": c, "airport": None, "approaches": {}, "legs": [], "at": time.monotonic()}
+        for k in [k for k, v in self._fac.items() if time.monotonic() - v["at"] > 30]:   # never answered
+            self._fac.pop(k)["cmd"].finish(error="MSFS didn't answer")
+
+    def _facility(self, rid: int, addr: int) -> None:
+        """A facility data message: the airport, one of its approaches or a missed-approach leg."""
+        if rid == RECV_ID_FACILITY_DATA_END:
+            st = self._fac.pop(c_uint32.from_address(addr + 12).value, None)
+            if st is not None:
+                rows = list(st["approaches"].values())
+                for parent, alts in st["legs"]:
+                    if parent in st["approaches"]:
+                        st["approaches"][parent]["alts_m"] += alts
+                st["cmd"].finish(ok=True, approaches=rows)
+            return
+        user, unique, parent = (c_uint32 * 3).from_address(addr + 12)
+        st = self._fac.get(user)
+        if st is None:
+            return
+        data = addr + 40
+        if st["airport"] is None:                     # the first message is the airport itself
+            st["airport"] = unique
+        elif parent == st["airport"]:                 # an approach: TYPE, SUFFIX, RUNWAY_NUMBER, RUNWAY_DESIGNATOR
+            t, suffix, num, des = (ctypes.c_int32 * 4).from_address(data)
+            st["approaches"][unique] = {"type": t, "suffix": suffix, "runway": num, "designator": des, "alts_m": []}
+        else:                                         # a missed-approach leg: ALTITUDE1, ALTITUDE2 (metres)
+            st["legs"].append((parent, list((c_float * 2).from_address(data))))
+
     def _close(self) -> None:
+        for st in self._fac.values():
+            st["cmd"].finish(error="MSFS disconnected")
+        self._fac.clear()
         if self.h:
             self.dll.SimConnect_Close(self.h)
         self.h = c_void_p()
@@ -231,6 +300,12 @@ class SimConnectSource(Controllable):
             size, _ver, rid = (c_uint32 * 3).from_address(p.value)
             if rid == RECV_ID_QUIT:
                 return
+            if rid in (RECV_ID_FACILITY_DATA, RECV_ID_FACILITY_DATA_END):
+                try:
+                    self._facility(rid, p.value)
+                except Exception:
+                    log.exception("Couldn't read MSFS airport data")
+                continue
             if rid != RECV_ID_SIMOBJECT_DATA:
                 continue
             req = c_uint32.from_address(p.value + 12).value

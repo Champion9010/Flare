@@ -82,6 +82,7 @@ class Engine:
         self.networks: Any = None            # Networks service (online traffic/ATC), set by the app
         self.online: Any = None              # OnlineWatch: you on VATSIM and your airports' ATIS (vatsim.py)
         self.ground: Any = None              # airport ground layout (OpenStreetMap), set by the app
+        self.missed: Any = None              # published missed-approach altitudes (missed.py), set by the app
         self.presence: Any = None
         self.leaderboard: Any = None
         self.premium: Any = None             # Flare Premium (status, cloud logbook, parties), set by the app
@@ -485,6 +486,14 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 return self._json(engine.achievements.summary())
             if path == "/api/app":
                 return self._json(app.info() if app else {"version": __version__, "update": None})
+            if path == "/api/missed":
+                q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                if engine.missed is None:
+                    return self._json({"icao": None, "approaches": [], "source": None, "pick": None})
+                from .missed import pick
+                res = engine.missed.get(q.get("icao", [""])[0])
+                return self._json({k: res[k] for k in ("icao", "approaches", "source")}
+                                  | {"pick": pick(res["approaches"], q.get("rwy", [None])[0])})
             if path == "/api/scenery":
                 sc = getattr(app, "scenery", None) if app else None
                 return self._json(sc.info() if sc is not None else {"status": "off", "packages": [], "airports": {},

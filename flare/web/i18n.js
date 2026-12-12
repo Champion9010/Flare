@@ -1919,3 +1919,6 @@ Object.assign(I18N.es, {
 Object.assign(I18N.de, { "Booked from {0} to {1}": "Gebucht von {0} bis {1}", "Booked": "Gebucht", "booked": "gebucht", "Info": "Info", "No ATIS text": "Kein ATIS-Text" });
 Object.assign(I18N.fr, { "Booked from {0} to {1}": "Réservé de {0} à {1}", "Booked": "Réservé", "booked": "réservés", "Info": "Info", "No ATIS text": "Pas de texte ATIS" });
 Object.assign(I18N.es, { "Booked from {0} to {1}": "Reservado de {0} a {1}", "Booked": "Reservado", "booked": "reservados", "Info": "Info", "No ATIS text": "Sin texto ATIS" });
+Object.assign(I18N.de, { "Go-around": "Durchstarten", "Missed approach altitude": "Fehlanflughöhe", "Published missed approach": "Veröffentlichtes Fehlanflugverfahren", "Check the chart.": "Prüfe die Karte." });
+Object.assign(I18N.fr, { "Go-around": "Remise de gaz", "Missed approach altitude": "Altitude d'approche interrompue", "Published missed approach": "Approche interrompue publiée", "Check the chart.": "Vérifiez la carte." });
+Object.assign(I18N.es, { "Go-around": "Motor y al aire", "Missed approach altitude": "Altitud de aproximación frustrada", "Published missed approach": "Aproximación frustrada publicada", "Check the chart.": "Consulta la carta." });

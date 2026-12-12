@@ -48,7 +48,7 @@ class Controllable:
                 self.do_command(c)
             except Exception as e:                    # never let a command kill the data loop
                 c.finish(error=str(e))
-            if not c.done.is_set():
+            if not c.done.is_set() and not getattr(c, "deferred", False):   # deferred: answered later
                 c.finish(error="not supported")
 
     def do_command(self, c: Command) -> None:          # overridden by each source
