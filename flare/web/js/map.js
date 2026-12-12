@@ -175,6 +175,26 @@ function routeIndex(points, p) {
   if (!p) return -1;
   return points.findIndex((q) => q[0] === p[0] && Math.abs(q[1] - p[1]) < 1e-4 && Math.abs(q[2] - p[2]) < 1e-4);
 }
+// the published missed-approach (go-around) altitude at the arrival airport, from the sim's or X-Plane's approach data
+function missedFor(icao, rwy) {
+  if (!icao) return null;
+  MAP.missed = MAP.missed || {};
+  const key = `${icao}|${rwy || ""}`, have = MAP.missed[key];
+  if (have && (have.d || Date.now() - have.at < 120000)) return have.d;
+  if (!have || !have.busy) {
+    MAP.missed[key] = { d: null, at: Date.now(), busy: true };
+    fetch(`/api/missed?icao=${encodeURIComponent(icao)}&rwy=${encodeURIComponent(rwy || "")}`).then((r) => r.json())
+      .then((d) => { MAP.missed[key] = { d: d.pick ? d : null, at: Date.now() }; if (d.pick) redrawPlan(); })
+      .catch(() => { MAP.missed[key] = { d: null, at: Date.now() }; });
+  }
+  return null;
+}
+function missedLabel(d) {
+  const p = d.pick, ft = (v) => Number(v).toLocaleString() + " ft";
+  const rows = (d.approaches || []).filter((a) => a.alt_ft && (!p.runway || a.runway === p.runway)).map((a) => `${a.name}: ${ft(a.alt_ft)}`);
+  return { text: `${t("Go-around")} ${ft(p.alt_ft)}`,
+    tip: [`${t("Missed approach altitude")} · ${d.icao}`, ...rows, `${t("Published missed approach")} (${d.source || ""}). ${t("Check the chart.")}`].join("\n") };
+}
 function drawPlan(points, procs, flight) {
   MAP.planArgs = [points, procs, flight];
   if (MAP.plan) { MAP.map.removeLayer(MAP.plan); MAP.plan = null; }
@@ -227,6 +247,14 @@ function drawPlan(points, procs, flight) {
     const alt = o.alt && meta.a && !end ? `<span class="wa">${altLabel(meta.a)}</span>` : "";
     m.bindTooltip(`${esc(p[0])}${freq}${alt}`, { permanent: true, direction: "right", className: "wpt-label", offset: [o.icons ? 7 : 4, 0] });
   });
+  // the go-around altitude, under the arrival airport
+  const last = points[points.length - 1], ma = f.destination ? missedFor(f.destination, f.destination_rwy) : null;
+  if (ma && last && last[1] !== null && last[2] !== null) {
+    const rw = planRunway(f.destination, f.destination_rwy), lab = missedLabel(ma);
+    L.circleMarker(rw ? [rw.lat, rw.lon] : [last[1], last[2]], { radius: 1, opacity: 0, fillOpacity: 0, interactive: false })
+      .bindTooltip(`<span title="${esc(lab.tip)}">↻ ${esc(lab.text)}</span>`, { permanent: true, interactive: true, direction: "bottom",
+        className: "proc-label ga-label", offset: [0, 10] }).addTo(MAP.plan);
+  }
   syncPlan();
 }
 async function openMap() {

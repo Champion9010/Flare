@@ -18,7 +18,7 @@ from flare.updater import Updater
 
 READS = ["/api/ping", "/api/panel", "/api/startup", "/api/status", "/api/landings", "/api/achievements", "/api/app",
          "/api/changelog", "/api/departures", "/api/departures/stats", "/api/flights", "/api/flights/stats",
-         "/api/flights/routes", "/api/logbook", "/api/bests", "/api/trends", "/api/hangar", "/api/landings/1", "/api/friends", "/api/trash", "/api/tags", "/api/scenery", "/api/teams",
+         "/api/flights/routes", "/api/logbook", "/api/bests", "/api/trends", "/api/hangar", "/api/landings/1", "/api/friends", "/api/trash", "/api/tags", "/api/scenery", "/api/missed?icao=EGLL", "/api/teams",
          "/api/flights/route-history?from=EGLL&to=LFPG"]
 PAGES = ["/", "/panel", "/overlay", "/splash", "/stream", "/i18n.js"]
 

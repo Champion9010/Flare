@@ -512,6 +512,7 @@ body.view-hangar #home, body.view-hangar .rview, body.view-hangar #badges, body.
 .proc-label { background: rgba(10,10,12,.82) !important; border: 0 !important; color: #fff !important; font: 700 10px/1.2 system-ui !important;
   padding: 2px 5px !important; border-radius: 4px !important; box-shadow: none !important; }
 .proc-label::before { display: none; }
+.ga-label { color: #fbbf24 !important; cursor: help; pointer-events: auto; }
 #map-view { display: none; grid-column: 1 / -1; padding: 0; position: relative; overflow: hidden; isolation: isolate; z-index: 0; }
 body.view-map #map-view { display: block; }
 body.view-map #home, body.view-map .rview, body.view-map #badges, body.view-map #stats-view, body.view-map section.log { display: none; }
