@@ -2,10 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.11.2] - 2026-12-12
+## [1.11.3] - 2026-12-12
 
 ### Added
 - **Go-around altitude on the map.** The arrival airport now shows its published missed-approach altitude under it, in amber (*↻ Go-around 3,000 ft*): the altitude you climb to after a go-around, for the approach you're most likely to fly (on your arrival runway, ILS first). Hover it to see the altitude for each approach to that runway. In MSFS it comes from the sim's own approach data; in X-Plane (and for MSFS pilots with X-Plane installed, before MSFS is running) from X-Plane's procedure files. Always check the chart.
+- **Go-around altitude and decision altitude on the flight card.** Under the runway and procedure chips, the flight card now shows your arrival's **↻ Go-around** altitude (amber) and its **DA** (red): the arrival runway's threshold elevation + 200 ft, the standard CAT I decision height. Hover either one for the details. The chart's published minimums can be higher, so check it.
 
 ### Fixed
 - **Add-on scenery only lists the scenery you've added.** Some people saw thousands of airports marked as installed. Flare now only looks in your **Community** folder (not the sim's Official folder), and leaves out packages that cover the whole world rather than add airports, such as Navigraph navdata, AIRAC updates and global airport or AI traffic packs (any package with more than 400 airports).

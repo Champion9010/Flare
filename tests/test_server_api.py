@@ -236,3 +236,13 @@ def test_import_flights_endpoint(api):
 def test_import_template_is_served(api):
     code, ctype, body = api[0]("/api/import/template.csv")
     assert code == 200 and ctype.startswith("text/csv") and (body.decode() if isinstance(body, bytes) else body).startswith("Date,From,To")
+
+
+def test_missed_endpoint_gives_the_decision_altitude(api):
+    call, _, _ = api
+    code, _, body = call("/api/missed?icao=EGLL&rwy=09L")
+    d = json.loads(body)
+    assert code == 200 and d["runway"] == "09L" and d["thr_elev_ft"] == 79 and d["da_ft"] == 279
+    d = json.loads(call("/api/missed?icao=EGLL")[2])
+    assert d["da_ft"] is not None                  # no runway yet: the airport's elevation
+    assert json.loads(call("/api/missed?icao=../../x")[2])["da_ft"] is None

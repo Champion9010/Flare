@@ -184,7 +184,7 @@ function missedFor(icao, rwy) {
   if (!have || !have.busy) {
     MAP.missed[key] = { d: null, at: Date.now(), busy: true };
     fetch(`/api/missed?icao=${encodeURIComponent(icao)}&rwy=${encodeURIComponent(rwy || "")}`).then((r) => r.json())
-      .then((d) => { MAP.missed[key] = { d: d.pick ? d : null, at: Date.now() }; if (d.pick) redrawPlan(); })
+      .then((d) => { const ok = d.pick || d.da_ft != null; MAP.missed[key] = { d: ok ? d : null, at: Date.now() }; if (ok) { redrawPlan(); renderFlightCard(); } })
       .catch(() => { MAP.missed[key] = { d: null, at: Date.now() }; });
   }
   return null;
@@ -249,7 +249,7 @@ function drawPlan(points, procs, flight) {
   });
   // the go-around altitude, under the arrival airport
   const last = points[points.length - 1], ma = f.destination ? missedFor(f.destination, f.destination_rwy) : null;
-  if (ma && last && last[1] !== null && last[2] !== null) {
+  if (ma && ma.pick && last && last[1] !== null && last[2] !== null) {
     const rw = planRunway(f.destination, f.destination_rwy), lab = missedLabel(ma);
     L.circleMarker(rw ? [rw.lat, rw.lon] : [last[1], last[2]], { radius: 1, opacity: 0, fillOpacity: 0, interactive: false })
       .bindTooltip(`<span title="${esc(lab.tip)}">↻ ${esc(lab.text)}</span>`, { permanent: true, interactive: true, direction: "bottom",
@@ -680,6 +680,7 @@ function renderFlightCard(force) {
     ${fcEvent(destId)}
     ${f && f.origin ? `<div class="fc-procs">${fcProcChips(f, procs)}
       ${peSides.length ? "" : `<button class="fc-depbtn" id="fc-pe-edit" title="${t("Choose runways, SID and STAR")}">${sideMissing(f, "dep") || sideMissing(f, "arr") ? "+ " + t("Runways & procedures") : "✎"}</button>`}</div>` : ""}
+    ${f && f.destination && !dv ? fcMinimums(f) : ""}
     ${peSides.length ? procEditor(f, "fc", peSides) : ""}
     ${f ? fcNetLine() : ""}
     ${f ? fcWx(f, s, destId) : ""}
@@ -770,6 +771,16 @@ function fcTimes(f, toGo, s) {
   return `<div class="fc-times">${side("Off blocks", off, offEst, "sched_out")}
     <div class="fct-mid"><span class="pl">✈</span>${st ? `<span class="fct-st ${st[1]}"><i></i>${t(st[0])}</span>` : ""}</div>
     <div style="text-align:right">${side("On blocks", on, onEst, "sched_in")}</div></div>`;
+}
+// the arrival's go-around (published missed-approach) altitude and decision altitude
+function fcMinimums(f) {
+  const d = missedFor(f.destination, f.destination_rwy);
+  if (!d) return "";
+  const ft = (v) => Number(v).toLocaleString() + " ft", out = [];
+  if (d.pick) out.push(`<span class="ga" title="${esc(missedLabel(d).tip)}">↻ ${t("Go-around")} ${ft(d.pick.alt_ft)}</span>`);
+  if (d.da_ft != null) out.push(`<span class="da" title="${esc(t("Decision altitude: runway {0} threshold elevation ({1}) + 200 ft, the standard CAT I decision height. The chart's published minimums can be higher: check it.")
+    .replace("{0}", d.runway || d.icao).replace("{1}", ft(d.thr_elev_ft)))}">DA ${ft(d.da_ft)} <small>(DH 200)</small></span>`);
+  return out.length ? `<div class="fc-procs fc-mins">${out.join("")}</div>` : "";
 }
 // the flight card's runway and procedure chips: departure, then a dash, then the arrival in the order you fly it
 function fcProcChips(f, procs) {
