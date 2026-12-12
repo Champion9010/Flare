@@ -1,8 +1,9 @@
 """Add-on airport scenery installed in the simulators: which airports you have scenery for, and from which package.
 
-MSFS: each package in the Community folder (and add-ons bought in the Marketplace, in the Official folder) is read
-for airport records in its BGL files; a package whose files can't be read (encrypted) is matched by the ICAO codes in
-its name or title. X-Plane: each scenery pack in Custom Scenery lists its airports in Earth nav data/apt.dat.
+MSFS: each package the user added to the Community folder is read for airport records in its BGL files; a package
+whose files can't be read (encrypted) is matched by the ICAO codes in its name or title. The sim's own Official folder
+isn't read, and packages that cover the whole world (navdata, AIRAC updates, global airport packs) aren't add-on
+scenery, so they're left out. X-Plane: each scenery pack in Custom Scenery lists its airports in Earth nav data/apt.dat.
 
 Results are cached per package (by its files' modification times) in scenery.json, so a rescan is quick.
 """
@@ -26,9 +27,11 @@ log = logging.getLogger(__name__)
 AIRPORT_SECTION = 0x3
 MAX_BGL_FILES = 6000                     # read per package (photo-scenery packages can have tens of thousands)
 MAX_BGL_LIST = 200000                    # listed per package; the likeliest airport files are read first
-SCAN_VERSION = 2                         # bump to rescan every package when the way packages are read changes
+SCAN_VERSION = 3                         # bump to rescan every package when the way packages are read changes
 MAX_BGL_BYTES = 256 * 1024 * 1024
-DEFAULT_PREFIXES = ("asobo-", "microsoft-", "fs-base", "fs-devmode", "fs20-", "fs24-", "fs2024-", "aeroplaneheaven-")
+MAX_PACKAGE_AIRPORTS = 400              # more than this in one package: world data (navdata), not add-on scenery
+NOT_SCENERY = re.compile(r"navdata|nav-data|navigraph|airac|fs-base|asobo-|microsoft-|fs20-|fs24-|fs2024-"
+                         r"|flare-|generic-?airports|global-?airports|ai-?traffic|fsltl", re.I)
 Known = Callable[[str], Optional[tuple]]     # icao -> (lat, lon) or None
 
 
@@ -170,6 +173,8 @@ def _bgl_files(pkg: Path) -> list[Path]:
 def scan_msfs_package(pkg: Path, known: Optional[Known] = None) -> Optional[dict]:
     """{name, title, creator, airports: [{icao, lat, lon}], how} for a scenery package, or None for other packages."""
     m = _manifest(pkg)
+    if NOT_SCENERY.search(pkg.name) or NOT_SCENERY.search(str(m.get("title") or "")):
+        return None
     ctype = str(m.get("content_type") or "").upper()
     if ctype and ctype not in ("SCENERY", "AIRPORT", "MISC", "CUSTOM", "CORE"):
         return None
@@ -193,7 +198,7 @@ def scan_msfs_package(pkg: Path, known: Optional[Known] = None) -> Optional[dict
         for icao in icaos:
             p = known(icao) if known else None
             found[icao] = {"icao": icao, "lat": p[0] if p else None, "lon": p[1] if p else None}
-    if not found:
+    if not found or len(found) > MAX_PACKAGE_AIRPORTS:
         return None
     return {"name": pkg.name, "title": title, "creator": creator, "airports": sorted(found.values(), key=lambda a: a["icao"]),
             "how": how}
@@ -267,39 +272,30 @@ def scan_xplane_pack(pack: Path) -> Optional[dict]:
 
 
 # ------------------------------------------------------------------ where the simulators keep scenery
-def msfs_folders(communities: Iterable[dict]) -> list[tuple[str, Path, bool]]:
-    """(sim, folder holding packages, is the Official folder) for each MSFS install: the Community folder, and the
-    Official folder (Official, Official2024, ...) with its OneStore and Steam folders."""
-    out: list[tuple[str, Path, bool]] = []
+def msfs_folders(communities: Iterable[dict]) -> list[tuple[str, Path]]:
+    """(sim, Community folder) for each MSFS install. Only the Community folder: that's where the user's own
+    add-ons go; the Official folder holds the sim's own content."""
+    out: list[tuple[str, Path]] = []
     for c in communities:
-        com = Path(c["path"])
-        out.append((c["sim"], com, False))
-        try:
-            offs = sorted(p for p in com.parent.iterdir() if p.is_dir() and p.name.lower().startswith("official"))
-        except OSError:
-            offs = []
-        for off in offs:
-            subs = [off / s for s in ("OneStore", "Steam") if (off / s).is_dir()]
-            for f in subs or [off]:
-                if (c["sim"], f, True) not in out:
-                    out.append((c["sim"], f, True))
+        f = (c["sim"], Path(c["path"]))
+        if f not in out:
+            out.append(f)
     return out
 
 
-def msfs_packages(folder: Path, depth: int = 2) -> list[Path]:
-    """The packages in a Community or Official folder, including those kept in folders of their own
-    ("Community/Airports/flytampa-egll") as long as the folder isn't a package itself."""
+def msfs_packages(folder: Path, depth: int = 4) -> list[Path]:
+    """The packages in a Community folder, including those kept in folders of their own, however the user sorts
+    them ("Community/Airports/Europe/UK/flytampa-egll"); a folder without a manifest.json is only looked into."""
     out: list[Path] = []
     try:
         kids = sorted(p for p in folder.iterdir() if p.is_dir())
     except OSError:
         return out
     for p in kids:
-        if (p / "manifest.json").is_file() or depth <= 1:
+        if (p / "manifest.json").is_file():
             out.append(p)
-            continue
-        inner = [q for q in msfs_packages(p, depth - 1) if (q / "manifest.json").is_file()]
-        out += inner or [p]
+        elif depth > 1:
+            out += msfs_packages(p, depth - 1)
     return out
 
 
@@ -379,6 +375,7 @@ class Scenery:
         self.communities, self.known, self.xplane = communities, known, xplane or xplane_roots
         self.publish = publish or (lambda ev, data: None)
         self.status = "idle"
+        self._again = False
         self._lock = threading.Lock()
         self.data: dict = {"packages": [], "scanned_at": None, "cache": {}}
         try:
@@ -404,10 +401,19 @@ class Scenery:
             for p in pk], "airports": self.airports(), "n_airports": len({a["icao"] for p in pk for a in p["airports"]})}
 
     def scan_async(self) -> None:
-        if self.status == "scanning":
-            return
-        self.status = "scanning"
-        threading.Thread(target=self.scan, daemon=True, name="flare-scenery").start()
+        with self._lock:
+            if self.status == "scanning":
+                self._again = True                # something changed mid-scan: scan once more after it
+                return
+            self.status = "scanning"
+
+        def run():
+            while True:
+                self._again = False
+                self.scan()
+                if not self._again:
+                    break
+        threading.Thread(target=run, daemon=True, name="flare-scenery").start()
 
     def scan(self) -> dict:
         self.status = "scanning"
@@ -419,21 +425,19 @@ class Scenery:
             packages: list = []
             places: list = []
             try:
-                places += [(sim, folder, off, False) for sim, folder, off in msfs_folders(self.communities())]
+                places += [(sim, folder, False) for sim, folder in msfs_folders(self.communities())]
             except Exception:
                 log.exception("Couldn't find the MSFS Community folder")
             try:
-                places += [(f"X-Plane {self._xp_version(r)}".strip(), r, False, True) for r in self.xplane()]
+                places += [(f"X-Plane {self._xp_version(r)}".strip(), r, True) for r in self.xplane()]
             except Exception:
                 log.exception("Couldn't find X-Plane")
-            for sim, folder, official, xp in places:
+            for sim, folder, xp in places:
                 try:
                     pkgs = xplane_packs(folder) if xp else msfs_packages(folder)
                 except OSError:
                     continue
                 for pkg in pkgs:
-                    if official and pkg.name.lower().startswith(DEFAULT_PREFIXES):
-                        continue                          # the sim's own airports, not add-ons
                     key, st = str(pkg), _stamp(pkg, xp)
                     hit = cache.get(key)
                     if hit and hit.get("stamp") == st and hit.get("known") == bool(known) and hit.get("v") == SCAN_VERSION:
