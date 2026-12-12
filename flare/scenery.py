@@ -31,7 +31,8 @@ SCAN_VERSION = 3                         # bump to rescan every package when the
 MAX_BGL_BYTES = 256 * 1024 * 1024
 MAX_PACKAGE_AIRPORTS = 400              # more than this in one package: world data (navdata), not add-on scenery
 NOT_SCENERY = re.compile(r"navdata|nav-data|navigraph|airac|fs-base|asobo-|microsoft-|fs20-|fs24-|fs2024-"
-                         r"|flare-|generic-?airports|global-?airports|ai-?traffic|fsltl", re.I)
+                         r"|flare-|generic-?airports|global-?airports|ai-?traffic|fsltl"
+                         r"|exclusion|removal|xpguard|bars-|-bars\b|^bars$", re.I)   # light/object removers, not airports
 Known = Callable[[str], Optional[tuple]]     # icao -> (lat, lon) or None
 
 
@@ -194,6 +195,9 @@ def scan_msfs_package(pkg: Path, known: Optional[Known] = None) -> Optional[dict
         icaos = _name_icaos(f"{pkg.name} {title}", known)
         if not icaos:
             names = " ".join({str(f.relative_to(pkg).with_suffix("")) for f in bgls[:MAX_BGL_FILES]})
+            if not bgls:                     # no BGL files (MSFS 2024 packages): the names of its scenery folders
+                sc = _child(pkg, "scenery")
+                names = " ".join(os.path.relpath(r, pkg) for r, _d, _f in _walk(sc)) if sc and sc.is_dir() else ""
             icaos = _name_icaos(names, known)[:10]
         for icao in icaos:
             p = known(icao) if known else None
@@ -273,13 +277,24 @@ def scan_xplane_pack(pack: Path) -> Optional[dict]:
 
 # ------------------------------------------------------------------ where the simulators keep scenery
 def msfs_folders(communities: Iterable[dict]) -> list[tuple[str, Path]]:
-    """(sim, Community folder) for each MSFS install. Only the Community folder: that's where the user's own
-    add-ons go; the Official folder holds the sim's own content."""
+    """(sim, Community folder) for each MSFS install, and the Community2024 folder beside it (MSFS 2024 reads that
+    one too, so a Packages folder shared by both sims can keep 2024-only add-ons apart). Only the Community folders:
+    that's where the user's own add-ons go; the Official folder holds the sim's own content."""
     out: list[tuple[str, Path]] = []
+    seen: set = set()
     for c in communities:
-        f = (c["sim"], Path(c["path"]))
-        if f not in out:
-            out.append(f)
+        com = Path(c["path"])
+        cands = [(c["sim"], com)]
+        try:
+            cands += [("MSFS 2024", p) for p in com.parent.iterdir()
+                      if p.is_dir() and p.name.lower() == "community2024" and p != com]
+        except OSError:
+            pass
+        for sim, f in cands:
+            key = os.path.normcase(str(f))
+            if key not in seen:
+                seen.add(key)
+                out.append((sim, f))
     return out
 
 

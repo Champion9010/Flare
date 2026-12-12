@@ -2,13 +2,15 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.11.1] - 2026-12-12
+## [1.11.2] - 2026-12-12
 
 ### Added
 - **Go-around altitude on the map.** The arrival airport now shows its published missed-approach altitude under it, in amber (*↻ Go-around 3,000 ft*): the altitude you climb to after a go-around, for the approach you're most likely to fly (on your arrival runway, ILS first). Hover it to see the altitude for each approach to that runway. In MSFS it comes from the sim's own approach data; in X-Plane (and for MSFS pilots with X-Plane installed, before MSFS is running) from X-Plane's procedure files. Always check the chart.
 
 ### Fixed
 - **Add-on scenery only lists the scenery you've added.** Some people saw thousands of airports marked as installed. Flare now only looks in your **Community** folder (not the sim's Official folder), and leaves out packages that cover the whole world rather than add airports, such as Navigraph navdata, AIRAC updates and global airport or AI traffic packs (any package with more than 400 airports).
+- **Scenery in Community2024 is found.** MSFS 2024 also reads a *Community2024* folder beside Community, and Flare now looks there too. MSFS 2024 packages without BGL files are matched by the airport codes in their scenery folders' names.
+- **Exclusion and light-removal packages aren't listed as scenery.** Packages such as BARS removals and XPGuard exclusions only remove things at airports, so they're no longer counted as add-on airports.
 - **More of your add-on airports are found.** Packages sorted into folders several levels deep in Community (e.g. *Community/Airports/Europe/UK/…*) are now found, and encrypted payware that's only recognised by the airport code in its name is picked up as soon as the airport database has downloaded, instead of after the next restart.
 
 ## [1.10.9] - 2026-12-11
