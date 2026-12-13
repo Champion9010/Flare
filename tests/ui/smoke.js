@@ -30,7 +30,7 @@ const { chromium } = require('playwright');
     if (!open) errs.push('view did not open: ' + v);
   }
   const missing = await page.evaluate(() => ['renderReport', 'loadLog', 'renderApp', 'showTour', 'renderHangar', 'loadBadges',
-    'connect', 'applyTheme', 'showView'].filter((f) => typeof window[f] !== 'function'));
+    'connect', 'applyTheme', 'showView', 'openAirport'].filter((f) => typeof window[f] !== 'function'));
   if (missing.length) errs.push('functions not defined: ' + missing.join(', '));
   await browser.close();
 

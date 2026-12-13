@@ -243,6 +243,7 @@ function drawPlan(points, procs, flight) {
       : L.circleMarker([p[1], p[2]], { radius: end ? 4 : 2, color: "#9b9ba3", weight: 1, fillOpacity: .9 });
     m.addTo(MAP.plan);
     if (!p[0]) return;
+    if (end) m.on("click", (e) => { L.DomEvent.stopPropagation(e); openAirport(p[0]); });     // the airport panel (airport.js)
     const freq = o.freq && meta.f ? `<span class="wf">${esc(meta.f)}</span>` : "";
     const alt = o.alt && meta.a && !end ? `<span class="wa">${altLabel(meta.a)}</span>` : "";
     m.bindTooltip(`${esc(p[0])}${freq}${alt}`, { permanent: true, direction: "right", className: "wpt-label", offset: [o.icons ? 7 : 4, 0] });
@@ -532,7 +533,7 @@ function sceneryLayerSync() {
     if (!p) continue;
     L.circleMarker([p.lat, p.lon], { radius: 4.5, color: "#16a34a", weight: 2, fillColor: "#4ade80", fillOpacity: .85, pane: "markerPane" })
       .bindTooltip(`<b>${esc(icao)}</b> · ${esc(pk.map((x) => x.title).join(", "))}<br><span class="sub">${esc([...new Set(pk.map((x) => x.sim))].join(", "))}</span>`,
-        { direction: "top", offset: [0, -4] }).addTo(MAP.scenery);
+        { direction: "top", offset: [0, -4] }).on("click", (e) => { L.DomEvent.stopPropagation(e); openAirport(icao); }).addTo(MAP.scenery);
   }
 }
 // how often you've flown this route before: "3rd time on this route · last 12 Nov · best A 92"

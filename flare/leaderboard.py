@@ -142,6 +142,22 @@ class Leaderboard:
         self._cache[q] = (time.time(), d)
         return d
 
+    def airport(self, icao: str) -> dict:
+        """Flare flights at one airport: {top: this month's pilots there, month, week, today}."""
+        base = server_url()
+        if not base:
+            return {"error": "The leaderboard isn't available in this build", "top": []}
+        q = "airport:" + icao
+        hit = self._cache.get(q)
+        if hit and time.time() - hit[0] < CACHE_S:
+            return hit[1]
+        try:
+            d = self.get(base + "/v1/airport?" + urllib.parse.urlencode({"icao": icao}))
+        except (OSError, ValueError):
+            return {"error": "Leaderboard unreachable", "top": []}
+        self._cache[q] = (time.time(), d)
+        return d
+
     def me(self, period: str = "month", sort: str = "time") -> dict:
         base = server_url()
         if not base or not self.enabled:

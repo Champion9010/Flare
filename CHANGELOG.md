@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.12.4] - 2026-12-13
+## [1.12.5] - 2026-12-13
 
 ### Added
 - **Your profile.** The **Profile** button at the bottom of the left rail now opens a profile page instead of Settings. At the top: your name, a few lines about you (your bio), your callsign, your daily streak 🔥 and your Premium badge, over a background picture of your choice, with your own profile picture (which also shows on the Profile button). **✎ Edit profile** changes your name and bio, your picture and your background, and links to your account settings. Your name is the one shown on the leaderboard, the live map and to your friends. Under that, your top screenshots and four tabs:
@@ -11,6 +11,12 @@ All notable changes to Flare. Newest first.
   - **Flights**: every flight, newest or oldest first, with a search box: type a route such as *EGKK-KMCO* (either way round), an airport, aircraft, registration or flight number. Click a route to see every flight on it, and **📷＋** to add screenshots to that flight.
   - **Gallery**: your screenshots. Add them with the button or drop them on the page. Click one to see it full size, give it a caption, link it to a flight, **★ star** it to show it among your top screenshots, or use it as your background. Pictures stay on this PC and are made smaller as they're added (2,560 px at most).
 - **Friends see your profile.** On a friend's page you now see their profile picture, their background, their bio, their daily streak 🔥, their best badges and their top screenshots (click one to see it full size, with its caption). Only friends who've added you back can see yours. Your pictures are sent to the Flare service made smaller (screenshots 1,280 px, background 1,600 px, picture 256 px), and only when they change. To keep your profile to yourself, turn off **Share my profile** on the Friends page: what was shared is removed from the service straight away.
+- **Click an airport on the map for its details.** Click an airport's code on the map (the airports shown with online traffic or ATC), your plan's departure or arrival airport, or an add-on scenery mark. A panel opens with the airport's ICAO and IATA codes, its name and its live weather (QNH, temperature, wind and VFR/MVFR/IFR/LIFR; hover for the full METAR), and three tabs:
+  - **Statistics**: the local time and UTC offset, the country, your rank at the airport (Visitor, Familiar, Regular, Local, Home base, by the flights you've logged to or from it) with your progress to the next one, the Flare pilots who flew there most this month, and Flare flights there this week and today.
+  - **Online ATC**: who's controlling the airport on VATSIM and IVAO: the centre and approach sectors that cover it, its tower, ground and delivery, and its ATIS with the full text, each with its frequency.
+  - **Live traffic**: arrivals and departures on Flare, VATSIM and IVAO, with callsign, aircraft, pilot, network, where they're coming from or going to, and how far out they are. A Flare pilot also flying on a network is listed once. Click a row to show that aircraft on the map.
+
+  The panel refreshes every 30 seconds while it's open; close it with ✕ or Esc.
 - **Turn autosave on or off in Settings.** ⚙ Settings → *In flight* now has **Autosave my flight every … min**: untick it if you don't want Flare saving your MSFS flight, or pick how often it saves (2 to 30 minutes).
 
 ### Fixed
