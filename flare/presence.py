@@ -104,10 +104,11 @@ class Presence:
                 time.time() - getattr(self.engine, "last_sample_wall", 0) > FRESH_S:
             return None
         plan = self.flight() or {}
-        callsign = (self.settings.get("callsign") or plan.get("callsign") or plan.get("flight") or "").strip()
-        if not callsign:                          # flying online without a callsign set in Flare: the network one
-            sess = getattr(getattr(self.engine, "online", None), "session", None)
-            callsign = str((sess or {}).get("callsign") or "") if isinstance(sess, dict) else ""
+        # flying online, the network callsign comes before the plan's: it's the one you're flying as, and how the map
+        # knows your Flare aircraft and your VATSIM/IVAO one are the same (a group flight can share one plan)
+        sess = getattr(getattr(self.engine, "online", None), "session", None)
+        net_cs = str((sess or {}).get("callsign") or "") if isinstance(sess, dict) else ""
+        callsign = (self.settings.get("callsign") or net_cs or plan.get("callsign") or plan.get("flight") or "").strip()
         return {
             "key": self.key(), "lat": round(s.lat, 5), "lon": round(s.lon, 5), "alt": round(s.alt_ft),
             "hdg": round(s.heading_deg) % 360, "gs": round(s.gs_kt), "on_ground": bool(s.on_ground),

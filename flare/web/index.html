@@ -429,6 +429,10 @@
   <section>
     <h3>In flight</h3>
     <label class="row"><input type="checkbox" id="pause-tod"> Pause the sim at top of descent (uses your SimBrief destination)</label>
+    <div class="row"><label class="row" style="margin:0"><input type="checkbox" id="autosave-on"> Autosave my flight every</label>
+      <select id="autosave-every" style="background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 8px;font:inherit">
+        <option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option></select></div>
+    <div class="msg" id="autosave-msg">Saves your MSFS flight in the sim every few minutes, so you can pick it back up after a crash (Flare Premium). Turn it off if you don't want Flare saving your flight.</div>
     <label class="row"><input type="checkbox" id="hold-end"> Hold the End flight button to end a flight (turn off to end it with one click)</label>
     <label class="row"><input type="checkbox" id="discord-on"> Show my flight on Discord</label>
     <div class="msg" id="discord-msg"></div>

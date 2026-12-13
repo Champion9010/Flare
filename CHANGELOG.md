@@ -2,6 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.12] - 2026-12-13
+
+### Added
+- **Turn autosave on or off in Settings.** ⚙ Settings → *In flight* now has **Autosave my flight every … min**: untick it if you don't want Flare saving your MSFS flight, or pick how often it saves (2 to 30 minutes).
+
+### Fixed
+- **Friends on VATSIM are listed and drawn once.** A Flare pilot also flying on VATSIM or IVAO could show up twice on the map and in *Friends flying*: once under their Flare name and once under their VATSIM name. This happened on group flights where several pilots load the same plan (so share its callsign), and when the two feeds' altitudes disagreed by more than 600 ft (common at cruise). Flare now matches each pilot to the nearest aircraft with their callsign, allows for the altitude difference, and, while you're connected to a network, shares your network callsign rather than your plan's.
+
 ## [1.11.3] - 2026-12-12
 
 ### Added
