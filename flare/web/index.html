@@ -25,7 +25,7 @@
   <button class="rb" id="btn-notes" title="Scratchpad notes for this flight">📝<span>Notes</span></button>
   <button class="rb" id="btn-settings" title="Settings, SimBrief and updates">⚙<span>Settings</span></button>
   <button class="rb" id="btn-theme" title="Theme: automatic / light / dark">🌓<span>Theme</span></button>
-  <button class="rb rb-me" id="btn-me" title="Profile"><span class="me-av" id="me-av">✈<span class="me-badge" id="me-badge"></span></span><span>Profile</span></button>
+  <button class="rb rb-me" id="btn-me" data-view="profile" title="Profile"><span class="me-av" id="me-av">✈<span class="me-badge" id="me-badge"></span></span><span>Profile</span></button>
 </nav>
 <header>
   <div class="brand" id="brand" title="Map"><img src="/assets/wordmark.png" alt="Flare"></div>
@@ -59,6 +59,7 @@
   <section class="card" id="badges"></section>
   <section class="card" id="stats-view"></section>
   <section class="card" id="efb-view"></section>
+  <section class="card" id="profile-view"></section>
   <section class="card" id="hangar-view">
     <div class="hg-head"><div><div class="hello" style="margin:0">Your hangar</div>
       <div class="muted" id="hg-count">Your aircraft, where you left them and their hours.</div></div>
@@ -348,6 +349,7 @@
   <div class="flex"><h2 class="grow" id="saves-title">Flight saves</h2><button class="btn" id="saves-close">Close</button></div>
   <div id="saves-body"><div class="msg">Loading…</div></div>
 </div></div>
+<div class="modal pf-shot-modal" id="pf-shot-modal"><div class="sheet pf-shot-sheet" role="dialog" id="pf-shot-sheet"></div></div>
 <div class="modal" id="hangar-modal"><div class="sheet hg-sheet" role="dialog" aria-labelledby="hg-title" id="hg-sheet"></div></div>
 <div class="modal" id="times-modal"><div class="sheet" role="dialog" aria-labelledby="ft-title" style="max-width:520px">
   <div class="flex"><h2 class="grow" id="ft-title">Edit times &amp; fuel</h2><button class="btn" id="ft-close">Close</button></div>
@@ -552,6 +554,7 @@
 <script src="/js/ofp.js"></script>
 <script src="/js/friends.js"></script>
 <script src="/js/teams.js"></script>
+<script src="/js/profile.js"></script>
 <script src="/js/start.js"></script>
 </body>
 </html>

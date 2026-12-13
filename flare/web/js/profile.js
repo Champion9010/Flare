@@ -1,0 +1,289 @@
+// ------------------------------------------------------------------ Profile: you, your stats, badges, flights and screenshots
+// Your name, a few lines about you, a background and a profile picture; your top screenshots; then tabs for your
+// statistics, badges, flights (searchable, e.g. "EGKK-KMCO") and your screenshot gallery. Pictures stay on this PC.
+const PR = { tab: lsGet("flare.pftab") || "stats", q: "", newest: true, editing: false, shots: [], bg: null, avatar: null };
+
+async function loadGallery() {
+  try { const d = await (await fetch("/api/gallery")).json(); PR.shots = d.shots || []; PR.bg = d.background; PR.avatar = d.avatar; }
+  catch (e) { /* keep what we had */ }
+  paintMeAvatar();
+}
+const shotUrl = (s) => `/api/gallery/${s.id}`;
+const pfInitials = (name) => name ? name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() : "✈";
+/** The Profile button at the bottom of the rail shows your picture once you've set one. */
+function paintMeAvatar() {
+  const av = $("me-av"); if (!av) return;
+  av.style.backgroundImage = PR.avatar ? `url(/api/profile/avatar?v=${PR.avatar})` : "";
+  av.classList.toggle("pic", !!PR.avatar);
+  if (av.firstChild && av.firstChild.nodeType === 3)
+    av.firstChild.nodeValue = PR.avatar ? "" : pfInitials(((appInfo && appInfo.settings) || {}).pilot_name || "");
+}
+
+/** A picture from the PC, made smaller before it's sent: a JPEG at most `max` px on its longer side
+ *  (square: cropped to a square, for the profile picture). */
+async function shrinkImage(file, max, square) {
+  const img = await createImageBitmap(file);
+  let sx = 0, sy = 0, sw = img.width, sh = img.height;
+  if (square) { const s = Math.min(sw, sh); sx = (sw - s) / 2; sy = (sh - s) / 2; sw = sh = s; }
+  const k = Math.min(1, max / Math.max(sw, sh));
+  const c = document.createElement("canvas");
+  c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.9);
+}
+function pickFiles(multiple) {
+  return new Promise((res) => {
+    const i = document.createElement("input");
+    i.type = "file"; i.accept = "image/jpeg,image/png,image/webp"; i.multiple = !!multiple;
+    i.onchange = () => res([...(i.files || [])]);
+    i.click();
+  });
+}
+async function setProfileImage(kind, file) {
+  const data = file ? await shrinkImage(file, kind === "avatar" ? 512 : 2560, kind === "avatar") : null;
+  const r = await post(`/api/profile/${kind}`, { data });
+  if (r.error) alert(t(r.error));
+  await loadGallery(); renderProfile();
+}
+async function uploadShots(files, flightId) {
+  const note = $("pf-upmsg");
+  let n = 0;
+  for (const f of files) {
+    if (note) note.textContent = `${t("Uploading")} ${++n} / ${files.length}…`;
+    try {
+      const r = await post("/api/gallery", { data: await shrinkImage(f, 2560), flight_id: flightId || null });
+      if (r.error) { alert(`${f.name}: ${t(r.error)}`); }
+    } catch (e) { alert(`${f.name}: ${t("That picture couldn't be read")}`); }
+  }
+  await loadGallery(); renderProfile();
+}
+
+// ---- the page
+async function renderProfile() {
+  const [, stats, ach, log] = await Promise.all([loadGallery(),
+    fetch("/api/flights/stats").then((r) => r.json()).catch(() => ({})),
+    fetch("/api/achievements").then((r) => r.json()).catch(() => ({})),
+    fetch("/api/logbook").then((r) => r.json()).catch(() => [])]);
+  PR.stats = stats; PR.ach = ach;
+  PR.flights = (Array.isArray(log) ? log : []).filter((e) => e.kind === "flight");
+  const st = (appInfo && appInfo.settings) || {};
+  const name = (st.pilot_name || "").trim(), bio = (st.bio || "").trim();
+  const streak = (ach.streak || {}).current || 0;
+  const prem = typeof PREM !== "undefined" && PREM && PREM.active;
+  const top = PR.shots.filter((s) => s.top).concat(PR.shots.filter((s) => !s.top)).slice(0, 3);
+  const v = $("profile-view");
+  v.innerHTML = `<div class="pf-hero ${PR.bg ? "has-bg" : ""}" style="${PR.bg ? `background-image:url(/api/profile/background?v=${PR.bg})` : ""}">
+      <div class="pf-shade"></div>
+      <div class="pf-tools"><button class="pf-ib" id="pf-menu-btn" title="${t("Edit your profile")}">✎ ${t("Edit profile")}</button></div>
+      <div class="pf-me">
+        <button class="pf-av ${prem ? "prem-on" : ""}" id="pf-av" title="${t("Change your profile picture")}"
+          style="${PR.avatar ? `background-image:url(/api/profile/avatar?v=${PR.avatar})` : ""}">${PR.avatar ? "" : esc(pfInitials(name))}
+          ${prem ? `<span class="pf-prem">${premiumBadge(20)}</span>` : ""}</button>
+        <div class="pf-id">${PR.editing ? `
+          <input id="pf-name" class="wiz-input" maxlength="20" value="${esc(name)}" placeholder="${t("Your name")}">
+          <textarea id="pf-bio" class="wiz-input" maxlength="300" rows="2" placeholder="${t("A few words about you: where you fly, your favourite aircraft…")}">${esc(bio)}</textarea>
+          <div class="row" style="margin:0;gap:6px"><button class="btn primary" id="pf-save">${t("Save")}</button><button class="btn" id="pf-cancel">${t("Cancel")}</button>
+            <span class="sub">${t("Your name is shown on the leaderboard, the live map and to your friends.")}</span></div>`
+          : `<div class="pf-name">${esc(name || t("Set your name"))}</div>
+          <div class="pf-sub">${streak ? `<span class="pf-streak" title="${t("Daily streak")}: ${streak} ${t("days in a row")}">🔥 ${streak}d</span>` : ""}
+            ${st.callsign ? `<span>${esc(st.callsign)}</span>` : ""}${prem ? `<span>${t("Flare Premium")}</span>` : ""}</div>
+          ${bio ? `<div class="pf-bio">${esc(bio)}</div>` : ""}`}</div>
+      </div>
+    </div>
+    <div class="pf-body">
+      ${top.length ? `<div class="pf-cap">${t("Top screenshots")}</div>
+        <div class="pf-top">${top.map((s) => `<button class="pf-shot" data-shot="${s.id}" style="background-image:url(${shotUrl(s)})">
+          ${s.top ? `<span class="pf-star">★</span>` : ""}</button>`).join("")}</div>` : ""}
+      <div class="lb-tabs pf-tabs">${[["stats", "Statistics"], ["badges", "Badges"], ["flights", "Flights"], ["gallery", "Gallery"]]
+        .map(([k, l]) => `<button data-tab="${k}" class="${PR.tab === k ? "on" : ""}">${t(l)}${k === "gallery" && PR.shots.length ? ` <small>${PR.shots.length}</small>` : ""}</button>`).join("")}</div>
+      <div id="pf-tab"></div>
+    </div>`;
+  v.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { PR.tab = b.dataset.tab; lsSet("flare.pftab", PR.tab); renderProfile(); });
+  v.querySelectorAll(".pf-top [data-shot]").forEach((b) => b.onclick = () => openShot(b.dataset.shot));
+  $("pf-menu-btn").onclick = (e) => { e.stopPropagation(); profileMenu(); };
+  $("pf-av").onclick = async () => { const [f] = await pickFiles(false); if (f) setProfileImage("avatar", f); };
+  if (PR.editing) {
+    $("pf-name").focus();
+    $("pf-cancel").onclick = () => { PR.editing = false; renderProfile(); };
+    $("pf-save").onclick = async () => {
+      renderApp(await post("/api/settings", { pilot_name: $("pf-name").value.trim().replace(/\s+/g, " ").slice(0, 20), bio: $("pf-bio").value.trim().slice(0, 300) }));
+      PR.editing = false; renderProfile();
+    };
+    $("pf-name").onkeydown = (e) => { if (e.key === "Enter") $("pf-save").click(); if (e.key === "Escape") $("pf-cancel").click(); };
+  }
+  ({ stats: pfStats, badges: pfBadges, flights: pfFlights, gallery: pfGallery }[PR.tab] || pfStats)();
+}
+
+function profileMenu() {
+  closeProfileMenu();
+  const m = document.createElement("div");
+  m.className = "fc-menu pf-menu"; m.id = "pf-menu";
+  m.innerHTML = `<button data-a="edit">${t("Edit name and bio")}</button>
+    <button data-a="avatar">${t("Change profile picture")}</button>
+    ${PR.avatar ? `<button data-a="noavatar">${t("Remove profile picture")}</button>` : ""}
+    <button data-a="bg">${t("Change background")}</button>
+    ${PR.bg ? `<button data-a="nobg">${t("Remove background")}</button>` : ""}
+    <button data-a="shots">${t("Add screenshots")}</button>
+    <button data-a="settings">${t("Account settings")}</button>`;
+  document.querySelector("#profile-view .pf-tools").appendChild(m);
+  m.querySelectorAll("[data-a]").forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation(); closeProfileMenu();
+    const a = b.dataset.a;
+    if (a === "edit") { PR.editing = true; renderProfile(); }
+    else if (a === "avatar" || a === "bg") { const [f] = await pickFiles(false); if (f) setProfileImage(a === "bg" ? "background" : "avatar", f); }
+    else if (a === "noavatar") setProfileImage("avatar", null);
+    else if (a === "nobg") setProfileImage("background", null);
+    else if (a === "shots") { const fs = await pickFiles(true); if (fs.length) { PR.tab = "gallery"; await uploadShots(fs); } }
+    else if (a === "settings") { $("btn-settings").onclick(); setTimeout(() => $("acct-section").scrollIntoView({ block: "start" }), 0); }
+  });
+}
+function closeProfileMenu() { const m = $("pf-menu"); if (m) m.remove(); }
+document.addEventListener("click", (e) => { if (!e.target.closest("#pf-menu")) closeProfileMenu(); });
+
+// ---- tabs
+function pfStats() {
+  const s = PR.stats || {}, ach = PR.ach || {}, vals = Object.fromEntries((ach.milestones || []).map((m) => [m.id, m.value]));
+  const streak = ach.streak || {};
+  const tile = (label, v, sub) => `<div class="pf-stat"><small>${t(label)}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+  const n = (x) => Number(x || 0).toLocaleString();
+  const top = (s.top_aircraft || [])[0];
+  // imported flights have no tracked landing: count their airports and aircraft too
+  const fl = PR.flights || [];
+  const airports = Math.max(vals.airports || 0, new Set(fl.flatMap((f) => [f.origin, f.destination]).filter(Boolean)).size);
+  const types = Math.max(vals.types || 0, new Set(fl.map((f) => f.aircraft).filter(Boolean)).size);
+  $("pf-tab").innerHTML = `<div class="pf-stats">
+    ${tile("Flights", n(s.n))}
+    ${tile("Flight time", fmtHours(s.block_min), s.air_min ? `${fmtHours(s.air_min)} ${t("in the air")}` : "")}
+    ${tile("Distance", `${n(Math.round(s.distance_nm || 0))} nm`)}
+    ${tile("Landings", n(vals.landings))}
+    ${tile("Airports", n(airports))}
+    ${tile("Countries", n(vals.countries))}
+    ${tile("Aircraft types", n(types), top ? `${t("Most flown")}: ${esc(top.name)}` : "")}
+    ${tile("Average score", s.avg_score != null ? Math.round(s.avg_score) : "—", s.best_score != null ? `${t("Best")}: ${Math.round(s.best_score)}` : "")}
+    ${tile("Daily streak", `🔥 ${streak.current || 0}`, `${t("Best")}: ${streak.best || 0} ${t("days")}`)}
+    ${tile("Smooth landings", n(vals.smooth_count), t("150 fpm or softer"))}
+    ${tile("Days flown", n(vals.days))}
+    ${tile("Screenshots", n(PR.shots.length))}
+  </div>
+  <div class="row" style="margin-top:12px"><button class="btn" id="pf-allstats">📈 ${t("All your stats")}</button></div>`;
+  $("pf-allstats").onclick = () => showView("stats");
+}
+function pfBadges() {
+  const ms = (PR.ach || {}).milestones || [];
+  $("pf-tab").innerHTML = ms.length ? `<div class="bgrid">${ms.slice().sort((a, b) => b.level - a.level).map(milestoneCard).join("")}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="pf-allbadges">🏆 ${t("All badges")}</button></div>`
+    : `<div class="empty">${t("Land or take off to earn your first badge.")}</div>`;
+  if ($("pf-allbadges")) $("pf-allbadges").onclick = () => showView("badges");
+}
+
+/** "EGKK-KMCO" (either way round), an airport, aircraft, registration or flight number. */
+function pfMatch(f, q) {
+  q = q.trim().toUpperCase().replace(/^ROUTE:\s*/, "");
+  if (!q) return true;
+  const rt = q.match(/^([A-Z0-9]{3,4})\s*[-–>→ ]+\s*([A-Z0-9]{3,4})$/);
+  const o = String(f.origin || "").toUpperCase(), d = String(f.destination || "").toUpperCase();
+  if (rt) return (o === rt[1] && d === rt[2]) || (o === rt[2] && d === rt[1]);
+  return [o, d, f.flight_no, f.aircraft, f.registration].some((x) => String(x || "").toUpperCase().includes(q));
+}
+function pfFlights() {
+  const byFlight = {};
+  for (const s of PR.shots) if (s.flight_id) (byFlight[s.flight_id] = byFlight[s.flight_id] || []).push(s);
+  const list = (PR.flights || []).filter((f) => pfMatch(f, PR.q));
+  if (!PR.newest) list.reverse();
+  $("pf-tab").innerHTML = `<div class="pf-search"><input id="pf-q" class="wiz-input" value="${esc(PR.q)}"
+      placeholder="${t("Search: a route like EGKK-KMCO, an airport, aircraft or flight number")}">
+    <button class="btn" id="pf-sort" title="${PR.newest ? t("Newest first") : t("Oldest first")}">${PR.newest ? "↓" : "↑"}</button></div>
+    <div class="pf-count sub">${list.length} ${list.length === 1 ? t("flight") : t("flights")}${PR.q ? ` · <a href="#" id="pf-clear">${t("Clear search")}</a>` : ""}</div>
+    <div class="pf-flights">${list.slice(0, 200).map((f) => {
+      const shots = byFlight[f.id] || [];
+      const when = new Date(String(f.created_at || "").replace(" ", "T") + (/[zZ+]/.test(f.created_at || "") ? "" : "Z"));
+      return `<div class="pf-fl" data-f="${f.id}">
+        <div class="pf-fl-main"><b>${esc(f.flight_no || [f.origin, f.destination].filter(Boolean).join(" → ") || t("Flight"))}</b>
+          <div class="sub"><a href="#" class="pf-route" data-route="${esc(`${f.origin || ""}-${f.destination || ""}`)}" title="${t("Show every flight on this route")}">${esc(f.origin || "?")} → ${esc(f.destination || "?")}</a>
+            ${f.block_min ? ` · ${fmtHours(f.block_min)}` : ""}${f.distance_nm ? ` · ${Math.round(f.distance_nm).toLocaleString()} nm` : ""}</div>
+          <div class="sub">${esc([f.aircraft, f.registration].filter(Boolean).join(" · ") || "")}</div></div>
+        <div class="pf-fl-side"><span class="sub">${isNaN(when) ? "" : when.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
+          ${f.score != null ? `<b style="color:${scoreColor(f.score)}">${esc(f.grade || "")} ${Math.round(f.score)}</b>` : ""}
+          <span class="pf-thumbs">${shots.slice(0, 3).map((s) => `<i data-shot="${s.id}" style="background-image:url(${shotUrl(s)})"></i>`).join("")}
+            <button class="pf-add" data-add="${f.id}" title="${t("Add screenshots to this flight")}">📷＋</button></span></div>
+      </div>`;
+    }).join("") || `<div class="empty">${PR.q ? t("No flights match your search.") : t("No flights yet.")}</div>`}</div>`;
+  const q = $("pf-q");
+  q.oninput = () => { PR.q = q.value; const pos = q.selectionStart; pfFlights(); $("pf-q").focus(); $("pf-q").setSelectionRange(pos, pos); };
+  $("pf-sort").onclick = () => { PR.newest = !PR.newest; pfFlights(); };
+  if ($("pf-clear")) $("pf-clear").onclick = (e) => { e.preventDefault(); PR.q = ""; pfFlights(); };
+  const box = $("pf-tab");
+  box.querySelectorAll(".pf-route").forEach((a) => a.onclick = (e) => { e.preventDefault(); e.stopPropagation(); PR.q = a.dataset.route; pfFlights(); });
+  box.querySelectorAll("[data-shot]").forEach((i) => i.onclick = (e) => { e.stopPropagation(); openShot(i.dataset.shot); });
+  box.querySelectorAll("[data-add]").forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation(); const fs = await pickFiles(true); if (fs.length) uploadShots(fs, +b.dataset.add);
+  });
+  box.querySelectorAll("[data-f]").forEach((r) => r.onclick = () => openFlight(+r.dataset.f));
+}
+function flightLabel(id) {
+  const f = (PR.flights || []).find((x) => x.id === id);
+  return f ? `${f.flight_no ? f.flight_no + " · " : ""}${f.origin || "?"} → ${f.destination || "?"}` : "";
+}
+function pfGallery() {
+  $("pf-tab").innerHTML = `<div class="pf-drop" id="pf-drop">
+      <button class="btn primary" id="pf-up">＋ ${t("Add screenshots")}</button>
+      <span class="sub">${t("or drop pictures here. They stay on this PC.")}</span><span class="sub" id="pf-upmsg"></span></div>
+    <div class="pf-grid">${PR.shots.map((s) => `<button class="pf-gi" data-shot="${s.id}" style="background-image:url(${shotUrl(s)})">
+        ${s.top ? `<span class="pf-star">★</span>` : ""}
+        <span class="pf-gcap">${esc(s.caption || flightLabel(s.flight_id) || "")}</span></button>`).join("")
+      || `<div class="empty" style="grid-column:1/-1">${t("No screenshots yet. Add your best shots from your flights; star them to show them at the top of your profile.")}</div>`}</div>`;
+  $("pf-up").onclick = async () => { const fs = await pickFiles(true); if (fs.length) uploadShots(fs); };
+  const drop = $("pf-drop");
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over");
+    const fs = [...e.dataTransfer.files].filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type)); if (fs.length) uploadShots(fs); };
+  $("pf-tab").querySelectorAll(".pf-gi").forEach((b) => b.onclick = () => openShot(b.dataset.shot));
+}
+
+// ---- one screenshot, full size: caption, flight, top screenshot, background, delete
+function openShot(id) {
+  const i = PR.shots.findIndex((s) => s.id === id);
+  const s = PR.shots[i]; if (!s) return;
+  const sheet = $("pf-shot-sheet");
+  const flights = PR.flights || [];
+  sheet.innerHTML = `<div class="pf-big" style="background-image:url(${shotUrl(s)})">
+      <button class="pf-nav l" id="pf-prev" ${i > 0 ? "" : "disabled"}>‹</button><button class="pf-nav r" id="pf-next" ${i < PR.shots.length - 1 ? "" : "disabled"}>›</button>
+      <button class="pf-x" id="pf-x" title="${t("Close")}">✕</button></div>
+    <div class="pf-edit">
+      <input id="ps-cap" class="wiz-input" maxlength="200" placeholder="${t("Add a caption")}" value="${esc(s.caption || "")}">
+      <select id="ps-fl" class="wiz-input"><option value="">${t("Not linked to a flight")}</option>
+        ${flights.map((f) => `<option value="${f.id}" ${f.id === s.flight_id ? "selected" : ""}>${esc(flightLabel(f.id))} · ${esc(String(f.created_at || "").slice(0, 10))}</option>`).join("")}</select>
+      <div class="row" style="margin:0;gap:6px;flex-wrap:wrap">
+        <button class="btn" id="ps-top">${s.top ? "★ " + t("Top screenshot") : "☆ " + t("Make it a top screenshot")}</button>
+        <button class="btn" id="ps-bg">🖼 ${t("Use as background")}</button>
+        ${s.flight_id ? `<button class="btn" id="ps-open">📒 ${t("Open the flight")}</button>` : ""}
+        <span style="flex:1"></span><button class="btn" id="ps-del" style="color:var(--bad)">${t("Delete")}</button></div>
+      <div class="sub">${t("Added")} ${new Date(s.created).toLocaleString()}</div></div>`;
+  $("pf-shot-modal").classList.add("show");
+  const save = async (ch) => { const r = await post(`/api/gallery/${s.id}`, ch); if (r.shot) Object.assign(s, r.shot); };
+  $("ps-cap").onchange = () => save({ caption: $("ps-cap").value });
+  $("ps-fl").onchange = () => save({ flight_id: $("ps-fl").value ? +$("ps-fl").value : null });
+  $("ps-top").onclick = async () => { await save({ top: !s.top }); openShot(s.id); };
+  $("ps-bg").onclick = async () => { await post("/api/profile/background", { shot: s.id }); closeShot(); };
+  if ($("ps-open")) $("ps-open").onclick = () => { $("pf-shot-modal").classList.remove("show"); openFlight(s.flight_id); };
+  $("ps-del").onclick = async () => {
+    if (!confirm(t("Delete this screenshot?"))) return;
+    await post(`/api/gallery/${s.id}`, null, "DELETE"); closeShot();
+  };
+  $("pf-prev").onclick = () => openShot(PR.shots[i - 1].id);
+  $("pf-next").onclick = () => openShot(PR.shots[i + 1].id);
+  $("pf-x").onclick = closeShot;
+}
+async function closeShot() {
+  $("pf-shot-modal").classList.remove("show");
+  if (document.body.classList.contains("view-profile")) { await loadGallery(); renderProfile(); }
+}
+$("pf-shot-modal").onclick = (e) => { if (e.target.id === "pf-shot-modal") closeShot(); };
+document.addEventListener("keydown", (e) => {
+  if (!$("pf-shot-modal").classList.contains("show") || e.target.matches("input, textarea, select")) return;
+  if (e.key === "Escape") closeShot();
+  if (e.key === "ArrowLeft" && !$("pf-prev").disabled) $("pf-prev").click();
+  if (e.key === "ArrowRight" && !$("pf-next").disabled) $("pf-next").click();
+});
+loadGallery();
