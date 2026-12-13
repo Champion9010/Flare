@@ -15,7 +15,7 @@ import re
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 log = logging.getLogger(__name__)
 
@@ -97,7 +97,7 @@ def pick(approaches: list[dict], runway: Optional[str] = None) -> Optional[dict]
         cands = [a for a in cands if a.get("runway") == rw] or [a for a in cands if (a.get("runway") or "")[:2] == rw[:2]]
     if not cands:
         return None
-    order = {k: i for i, k in enumerate(PREFERENCE)}
+    order: dict[Any, int] = {k: i for i, k in enumerate(PREFERENCE)}
     return min(cands, key=lambda a: (order.get(a.get("kind"), 99), a.get("name") or ""))
 
 
@@ -108,8 +108,9 @@ class MissedApproach:
                  xplane_roots: Optional[Callable[[], list]] = None):
         self.sim_command, self.sim_name = sim_command, sim_name
         if xplane_roots is None:
-            from .scenery import xplane_roots as xplane_roots
-        self.xplane_roots = xplane_roots
+            from .scenery import xplane_roots as default_roots
+            xplane_roots = default_roots
+        self.xplane_roots: Callable[[], list] = xplane_roots
         self._cache: dict = {}
         self._lock = threading.Lock()
 
@@ -121,7 +122,7 @@ class MissedApproach:
             hit = self._cache.get(icao)
             if hit and (hit["approaches"] or time.time() - hit["at"] < 120):
                 return hit
-        res = {"icao": icao, "approaches": [], "source": None, "at": time.time()}
+        res: dict[str, Any] = {"icao": icao, "approaches": [], "source": None, "at": time.time()}
         if self.sim_name() == "msfs":
             try:
                 r = self.sim_command("missed_approach", timeout=8.0, icao=icao)

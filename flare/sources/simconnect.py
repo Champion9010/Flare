@@ -144,9 +144,9 @@ class SimConnectSource(Controllable):
         self.h: Any = c_void_p()
         self.status: str = "Waiting for simulator"
         self.title: str = ""
-        self._fac_defined = False
+        self._fac_defined: bool = False
         self._fac: dict = {}                      # request id -> {"cmd", "approaches": {unique id: row}, "legs": [...]}
-        self._fac_req = REQ_FACILITY_BASE
+        self._fac_req: int = REQ_FACILITY_BASE
 
     def _proto(self) -> None:
         d = self.dll

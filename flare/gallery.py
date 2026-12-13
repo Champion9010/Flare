@@ -12,7 +12,7 @@ import secrets
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 MAX_BYTES = 15 * 1024 * 1024
 MAX_CAPTION = 200
@@ -74,7 +74,7 @@ class Gallery:
         if raw is None:
             return {"error": ext}
         sid = secrets.token_hex(6)
-        shot = {"id": sid, "file": f"{sid}.{ext}", "created": int(time.time() * 1000),
+        shot: dict[str, Any] = {"id": sid, "file": f"{sid}.{ext}", "created": int(time.time() * 1000),
                 "flight_id": _fid(flight_id), "caption": str(caption or "").strip()[:MAX_CAPTION], "top": False}
         with self._lock:
             self.dir.mkdir(parents=True, exist_ok=True)
