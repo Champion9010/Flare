@@ -1110,7 +1110,7 @@ async function openAircraft(id, onSaved) {
   };
   if ($("hg-del")) $("hg-del").onclick = async () => {
     if (!confirm(`${t("Remove")} ${a.registration} ${t("from your hangar? Your logged flights stay in the logbook.")}`)) return;
-    await post(`/api/hangar/${id}`, {}, "DELETE");
+    await post(`/api/hangar/${id}`, null, "DELETE");
     close(); HG.list = null; renderHangar();
   };
   $("hg-sheet").querySelectorAll("[data-f]").forEach((r) => r.onclick = (e) => { if (e.target.closest(".hg-pick")) return; close(); openFlight(+r.dataset.f); });

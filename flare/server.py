@@ -1302,6 +1302,12 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
             self._json({"error": "not found"}, 404)
 
         def _do_delete(self):
+            # a DELETE can carry a body: read it, or it stays on the kept-alive connection and spoils the next request
+            length = int(self.headers.get("Content-Length") or 0)
+            if 0 < length <= 1_000_000:
+                self.rfile.read(length)
+            elif length:
+                self.close_connection = True
             if not self._trusted():
                 return self._json({"error": "forbidden"}, 403)
             tail = self.path.rsplit("/", 1)[1]
