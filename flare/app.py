@@ -22,7 +22,7 @@ DEFAULT_SETTINGS = {"auto_update": True, "simbrief_user": "", "aircraft_profile"
                     "theme": "auto", "map_style": "auto", "map_layers": "flare:pilots", "map_options": "", "mapbox_token": "", "route_style": "detailed", "route_custom": "curves,icons",
                     "share_position": True, "callsign": "", "presence_key": "", "friends": "", "share_friends": True, "share_notes": False, "friends_synced": 0, "in_team": False,
                     "friend_requests_seen": [], "friend_requests_notified": [], "friend_requests_ignored": [], "friends_mutual_known": [], "friends_mutual_learned": False,
-                    "leaderboard": True, "pilot_name": "", "lb_synced": 0, "lb_profile_sent": "",
+                    "leaderboard": True, "pilot_name": "", "bio": "", "profile_tab": "stats", "lb_synced": 0, "lb_profile_sent": "",
                     "premium_cache": {}, "account_fid": 0, "licence_key": "", "licence_instance": "", "cloud_synced": 0,
                     "early_access": False, "autosave": True, "autosave_every": 5, "autosave_keep": 6,
                     "pause_tod": False, "hold_to_end": True, "discord": True, "flight_notes": "", "network": "", "vatsim_cid": "", "window_frame": "custom", "weight_units": "", "bookmarks":

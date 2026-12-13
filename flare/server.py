@@ -396,6 +396,8 @@ def host_allowed(host_header: Optional[str], bound: str = "") -> bool:
 
 
 def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: str = ""):
+    from .gallery import Gallery
+    gallery = Gallery(app.home) if app is not None and getattr(app, "home", None) else None
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -725,6 +727,16 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 return self._json(a) if a else self._json({"error": "not found"}, 404)
             if path == "/api/trash":
                 return self._json({"items": logbook.list_trash()})
+            if path == "/api/gallery":
+                if gallery is None:
+                    return self._json({"shots": [], "background": None, "avatar": None})
+                return self._json(gallery.info())
+            m = re.fullmatch(r"/api/(gallery|profile)/([a-z0-9]{1,24})", path)
+            if m and gallery is not None:
+                f = gallery.shot_file(m[2]) if m[1] == "gallery" else gallery.image_file(m[2])
+                if not f:
+                    return self._json({"error": "not found"}, 404)
+                return self._send(200, f[0].read_bytes(), f[1], {"Cache-Control": "private, max-age=31536000, immutable"})
             if path == "/api/tags":
                 return self._json({"tags": logbook.all_tags()})
             if path == "/api/flights":
@@ -1019,6 +1031,28 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 except ValueError:
                     return self._json({"error": "bad json"}, 400)
                 return self._json(engine.hangar.save(data))
+            m = re.fullmatch(r"/api/(gallery|profile)(?:/([a-z0-9]{1,24}))?", path)
+            if m:
+                if gallery is None:
+                    return self._json({"error": "not available"}, 404)
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                if not isinstance(data, dict):
+                    return self._json({"error": "bad request"}, 400)
+                if m[1] == "gallery" and not m[2]:              # upload a screenshot
+                    r = gallery.add(data.get("data"), data.get("flight_id"), data.get("caption") or "")
+                elif m[1] == "gallery":                          # caption, flight, top screenshot
+                    r = gallery.update(m[2], data)
+                elif not m[2]:
+                    return self._json({"error": "not found"}, 404)
+                elif data.get("shot"):                           # background / picture from one of your screenshots
+                    r = gallery.use_shot(m[2], str(data["shot"]))
+                else:                                            # a new picture, or none (data: null)
+                    r = gallery.set_image(m[2], data.get("data"))
+                code = 404 if r.get("error") == "not found" else 400 if r.get("error") else 200
+                return self._json(r, code)
             if path == "/api/tracking":
                 try:
                     data = json.loads(body or b"{}")
@@ -1109,6 +1143,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     from .app import INTERNAL_SETTINGS
                     for k in INTERNAL_SETTINGS:                 # internal: never set from outside
                         changes.pop(k, None)
+                    if "bio" in changes:                               # the profile's few lines about you
+                        changes["bio"] = str(changes["bio"] or "").strip()[:300]
+                    if "pilot_name" in changes:
+                        changes["pilot_name"] = " ".join(str(changes["pilot_name"] or "").split())[:20]
                     if isinstance(changes.get("vatsim_cid"), str):     # a VATSIM CID is a number
                         changes["vatsim_cid"] = "".join(ch for ch in changes["vatsim_cid"] if ch.isdigit())[:10]
                     app.settings.update(changes)
@@ -1317,6 +1355,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
             if self.path.startswith("/api/flights/") and tail.isdigit():
                 gone = logbook.get_flight(int(tail))
                 ok = logbook.delete_flight(int(tail))
+                if ok and gallery is not None:
+                    gallery.forget_flight(int(tail))
                 if ok and gone and engine.friends is not None:
                     threading.Thread(target=engine.friends.unshare, args=(int(tail), gone), daemon=True).start()
                 return self._json({"deleted": ok}, 200 if ok else 404)
@@ -1325,6 +1365,9 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 return self._json({"deleted": ok}, 200 if ok else 404)
             if self.path.startswith("/api/hangar/") and tail.isdigit():
                 ok = engine.hangar.delete(int(tail))
+                return self._json({"deleted": ok}, 200 if ok else 404)
+            if self.path.startswith("/api/gallery/") and gallery is not None and re.fullmatch(r"[a-z0-9]{1,24}", tail):
+                ok = gallery.delete(tail)
                 return self._json({"deleted": ok}, 200 if ok else 404)
             self._json({"error": "not found"}, 404)
 

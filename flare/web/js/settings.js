@@ -171,7 +171,7 @@ $("banner-btn").onclick = () => {
 };
 $("banner-later").onclick = () => { bannerHidden = appInfo.update.latest; $("banner").classList.remove("show"); };
 $("btn-settings").onclick = () => { $("modal").classList.add("show"); loadApp(); loadPremium(); loadScenery(); };
-$("btn-me").onclick = () => { $("btn-settings").onclick(); setTimeout(() => $("acct-section").scrollIntoView({ block: "start" }), 0); };
+$("btn-me").onclick = () => showView("profile");
 $("set-close").onclick = () => $("modal").classList.remove("show");
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("saves-modal").classList.remove("show"); $("notes-modal").classList.remove("show"); } });
 $("modal").onclick = (e) => { if (e.target === $("modal")) $("modal").classList.remove("show"); };
@@ -220,6 +220,7 @@ function renderAccount(info) {
   av.classList.toggle("prem-on", !!p.active);
   $("me-badge").innerHTML = p.active ? premiumBadge(18) : "";
   $("btn-me").title = `${name || t("Profile")} · ${p.active ? t("Flare Premium") : t("Free account")}`;
+  if (typeof paintMeAvatar === "function") paintMeAvatar();
   $("acct-sum").innerHTML = p.active ? `${premiumBadge(14)} ${t("Flare Premium")}${p.until ? ` · ${t("until")} ${fmtDate(p.until)}` : ""}`
     : t("Free account");
 }
@@ -303,8 +304,10 @@ function showView(v) {
   document.body.classList.toggle("view-efb", v === "efb");
   document.body.classList.toggle("view-events", v === "events");
   document.body.classList.toggle("view-hangar", v === "hangar");
+  document.body.classList.toggle("view-profile", v === "profile");
   document.querySelectorAll(".rail .rb[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === v ||
     (v === "report" && b.dataset.view === "home")));
+  if (v === "profile") { renderProfile(); window.scrollTo(0, 0); return; }
   if (v === "hangar") { renderHangar(); window.scrollTo(0, 0); return; }
   if (v === "friends") { renderFriends(); window.scrollTo(0, 0); return; }
   if (v === "teams") { renderTeams(); window.scrollTo(0, 0); return; }
