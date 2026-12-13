@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.12.5] - 2026-12-13
+## [1.12.6] - 2026-12-13
 
 ### Added
 - **Your profile.** The **Profile** button at the bottom of the left rail now opens a profile page instead of Settings. At the top: your name, a few lines about you (your bio), your callsign, your daily streak 🔥 and your Premium badge, over a background picture of your choice, with your own profile picture (which also shows on the Profile button). **✎ Edit profile** changes your name and bio, your picture and your background, and links to your account settings. Your name is the one shown on the leaderboard, the live map and to your friends. Under that, your top screenshots and four tabs:
