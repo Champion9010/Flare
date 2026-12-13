@@ -2,11 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.12.4] - 2026-12-13
+## [1.12.5] - 2026-12-13
 
 ### Added
 - **Your profile.** The **Profile** button at the bottom of the left rail now opens a profile page instead of Settings. At the top: your name, a few lines about you (your bio), your callsign, your daily streak 🔥 and your Premium badge, over a background picture of your choice, with your own profile picture (which also shows on the Profile button). **✎ Edit profile** changes your name and bio, your picture and your background, and links to your account settings. Your name is the one shown on the leaderboard, the live map and to your friends. Under that, your top screenshots and four tabs:
-  - **Statistics**: flights, flight time, distance, landings, airports, countries, aircraft types, average score, daily streak, smooth landings, days flown and screenshots.
+  - **Statistics**: flights, flight time, distance, landings, airports, countries, aircraft types, average score, daily streak, smooth landings, days flown and screenshots. Under them, a **Flights flown** graph shows how many flights you flew in each month, January to December, with the year's total; hover a month to see its number, and use **‹ ›** to look back at earlier years.
   - **Badges**: your milestone badges and their levels.
   - **Flights**: every flight, newest or oldest first, with a search box: type a route such as *EGKK-KMCO* (either way round), an airport, aircraft, registration or flight number. Click a route to see every flight on it, and **📷＋** to add screenshots to that flight.
   - **Gallery**: your screenshots. Add them with the button or drop them on the page. Click one to see it full size, give it a caption, link it to a flight, **★ star** it to show it among your top screenshots, or use it as your background. Pictures stay on this PC and are made smaller as they're added (2,560 px at most).

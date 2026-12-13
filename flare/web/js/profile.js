@@ -166,9 +166,91 @@ function pfStats() {
     ${tile("Days flown", n(vals.days))}
     ${tile("Screenshots", n(PR.shots.length))}
   </div>
+  <div class="pf-chart" id="pf-chart"></div>
   <div class="row" style="margin-top:12px"><button class="btn" id="pf-allstats">📈 ${t("All your stats")}</button></div>`;
   $("pf-allstats").onclick = () => showView("stats");
+  pfMonthChart();
 }
+
+// ---- flights flown per month, January to December of one year (‹ › to step through the years you've flown)
+const pfWhen = (f) => new Date(String(f.created_at || "").replace(" ", "T") + (/[zZ+]/.test(f.created_at || "") ? "" : "Z"));
+/** How many flights in each month of `year` (your local time). */
+function pfPerMonth(flights, year) {
+  const m = new Array(12).fill(0);
+  for (const f of flights) { const d = pfWhen(f); if (!isNaN(d) && d.getFullYear() === year) m[d.getMonth()]++; }
+  return m;
+}
+/** A smooth line through the points that never overshoots (monotone cubic), so a quiet month never dips below 0. */
+function pfSmooth(p) {
+  if (p.length < 2) return p.length ? `M${p[0][0]},${p[0][1]}` : "";
+  const n = p.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i]);
+  let s = `M${p[0][0]},${p[0][1]}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = (p[i + 1][0] - p[i][0]) / 3;
+    s += `C${p[i][0] + h},${p[i][1] + m[i] * h} ${p[i + 1][0] - h},${p[i + 1][1] - m[i + 1] * h} ${p[i + 1][0]},${p[i + 1][1]}`;
+  }
+  return s;
+}
+function pfMonthChart() {
+  const box = $("pf-chart"); if (!box) return;
+  const fl = PR.flights || [], now = new Date(), thisYear = now.getFullYear();
+  const years = fl.map((f) => pfWhen(f).getFullYear()).filter((y) => !isNaN(y));
+  const first = Math.min(thisYear, ...years);
+  const year = PR.year = Math.min(thisYear, Math.max(first, PR.year || thisYear));
+  const counts = pfPerMonth(fl, year), total = counts.reduce((a, b) => a + b, 0);
+  const shown = year === thisYear ? now.getMonth() + 1 : 12;  // months still to come aren't plotted
+  const loc = typeof LANG === "string" && LANG !== "en" ? LANG : undefined;
+  const mon = (i, long) => new Date(2000, i, 15).toLocaleDateString(loc, { month: long ? "long" : "short" });
+  // size the drawing to the box so the text stays crisp
+  const W = Math.max(280, box.clientWidth || 640), H = 220, L = 34, R = 12, T = 12, B = 26;
+  const peak = Math.max(...counts.slice(0, shown), 1);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find((s) => peak / s <= 4) || Math.ceil(peak / 4);
+  const top = Math.ceil(peak / step) * step;
+  const x = (i) => L + (W - L - R) * i / 11, y = (v) => T + (H - T - B) * (1 - v / top);
+  const pts = counts.slice(0, shown).map((v, i) => [x(i), y(v)]);
+  const line = pfSmooth(pts);
+  const area = pts.length > 1 ? `${line}L${pts[pts.length - 1][0]},${y(0)}L${pts[0][0]},${y(0)}Z` : "";
+  const grid = []; for (let v = 0; v <= top; v += step) grid.push(v);
+  box.innerHTML = `<div class="pf-ch-head"><div><b>${t("Flights flown")}</b>
+      <span class="sub">${total.toLocaleString()} ${total === 1 ? t("flight") : t("flights")} · ${year}</span></div>
+      <div class="pf-ch-yr"><button class="btn" id="pf-yr-prev" title="${t("Previous year")}" ${year > first ? "" : "disabled"}>‹</button>
+        <span>${year}</span><button class="btn" id="pf-yr-next" title="${t("Next year")}" ${year < thisYear ? "" : "disabled"}>›</button></div></div>
+    <div class="pf-ch-plot"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"
+        aria-label="${t("Flights flown")} ${year}: ${counts.map((v, i) => `${mon(i)} ${v}`).join(", ")}">
+      <defs><linearGradient id="pf-ch-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="var(--brand)" stop-opacity=".45"/><stop offset="1" stop-color="var(--brand)" stop-opacity=".04"/></linearGradient></defs>
+      ${grid.map((v) => `<line class="pf-ch-grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>
+        <text class="pf-ch-ax" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
+      ${counts.map((_, i) => `<text class="pf-ch-ax ${i < shown ? "" : "later"}" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(mon(i))}</text>`).join("")}
+      ${area ? `<path d="${area}" fill="url(#pf-ch-fill)"/>` : ""}
+      <line class="pf-ch-cross" id="pf-ch-cross" x1="0" x2="0" y1="${T}" y2="${y(0)}" style="display:none"/>
+      ${line ? `<path class="pf-ch-line" d="${line}"/>` : ""}
+      ${pts.map(([px, py], i) => `<circle class="pf-ch-dot" data-m="${i}" cx="${px}" cy="${py}" r="4"/>`).join("")}
+      ${counts.map((_, i) => i < shown ? `<rect class="pf-ch-hit" data-m="${i}" x="${x(i) - (W - L - R) / 22}" y="0" width="${(W - L - R) / 11}" height="${H}"/>` : "").join("")}
+    </svg>${total ? "" : `<div class="pf-ch-none sub">${t("No flights this year yet.")}</div>`}<div class="pf-ch-tip" id="pf-ch-tip"></div></div>`;
+  $("pf-yr-prev").onclick = () => { PR.year = year - 1; pfMonthChart(); };
+  $("pf-yr-next").onclick = () => { PR.year = year + 1; pfMonthChart(); };
+  const tip = $("pf-ch-tip"), cross = $("pf-ch-cross");
+  const hide = () => { tip.style.display = cross.style.display = "none"; box.querySelectorAll(".pf-ch-dot.on").forEach((d) => d.classList.remove("on")); };
+  box.querySelectorAll(".pf-ch-hit").forEach((r) => {
+    r.onmouseenter = () => {
+      hide(); const i = +r.dataset.m, v = counts[i];
+      cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.style.display = "";
+      box.querySelector(`.pf-ch-dot[data-m="${i}"]`).classList.add("on");
+      tip.innerHTML = `<small>${esc(mon(i, true))} ${year}</small><b>${v.toLocaleString()}</b> ${v === 1 ? t("flight") : t("flights")}`;
+      tip.style.display = "block";
+      tip.style.left = `${Math.min(Math.max(x(i), 60), W - 60)}px`; tip.style.top = `${Math.max(y(v) - 12, 0)}px`;
+    };
+    r.onmouseleave = hide;
+  });
+}
+window.addEventListener("resize", () => {
+  clearTimeout(PR.chartT);
+  PR.chartT = setTimeout(() => { if ($("pf-chart") && $("pf-chart").offsetParent) pfMonthChart(); }, 150);
+});
 function pfBadges() {
   const ms = (PR.ach || {}).milestones || [];
   $("pf-tab").innerHTML = ms.length ? `<div class="bgrid">${ms.slice().sort((a, b) => b.level - a.level).map(milestoneCard).join("")}</div>
