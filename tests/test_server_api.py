@@ -53,6 +53,7 @@ def api(tmp_path, monkeypatch):
         except urllib.error.HTTPError as e:
             return e.code, e.headers.get("Content-Type", ""), e.read()
 
+    call.base = base
     yield call, app, lb
     srv.shutdown()
 
@@ -246,3 +247,20 @@ def test_missed_endpoint_gives_the_decision_altitude(api):
     d = json.loads(call("/api/missed?icao=EGLL")[2])
     assert d["da_ft"] is not None                  # no runway yet: the airport's elevation
     assert json.loads(call("/api/missed?icao=../../x")[2])["da_ft"] is None
+
+
+def test_delete_with_a_body_leaves_the_connection_usable(api):
+    """Removing an aircraft sent {} with its DELETE: the body was left unread, so the next request on the same
+    connection (reloading the hangar) was read as "{}GET" and failed, and the hangar looked empty."""
+    import http.client
+    call = api[0]
+    a = json.loads(call("/api/hangar", "POST", {"registration": "G-EZAA", "type": "A320"})[2])["aircraft"]
+    call("/api/hangar", "POST", {"registration": "G-EZBB", "type": "A20N"})
+    c = http.client.HTTPConnection(call.base.split("//")[1], timeout=10)
+    c.request("DELETE", f"/api/hangar/{a['id']}", body=b"{}", headers={"X-Flare": "1", "Content-Type": "application/json"})
+    r = c.getresponse()
+    assert r.status == 200 and json.loads(r.read()) == {"deleted": True}
+    c.request("GET", "/api/hangar")
+    r = c.getresponse()
+    assert r.status == 200 and [x["registration"] for x in json.loads(r.read())["aircraft"]] == ["G-EZBB"]
+    c.close()
