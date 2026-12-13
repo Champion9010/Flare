@@ -1227,6 +1227,23 @@ body.view-profile #home, body.view-profile .rview, body.view-profile #badges, bo
 .pf-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .pf-stat { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pf-stat small { color: var(--muted); font-size: 12px; } .pf-stat b { font-size: 22px; } .pf-stat span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-chart { margin-top: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 8px; }
+.pf-ch-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.pf-ch-head b { font-size: 14px; } .pf-ch-head .sub { margin-left: 8px; }
+.pf-ch-yr { display: flex; align-items: center; gap: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pf-ch-yr .btn { padding: 2px 10px; min-width: 0; } .pf-ch-yr .btn:disabled { opacity: .35; cursor: default; }
+.pf-ch-plot { position: relative; } .pf-ch-plot svg { display: block; max-width: 100%; }
+.pf-ch-grid { stroke: var(--line); stroke-width: 1; }
+.pf-ch-ax { fill: var(--muted); font-size: 11px; } .pf-ch-ax.later { opacity: .45; }
+.pf-ch-line { fill: none; stroke: var(--brand); stroke-width: 2; stroke-linejoin: round; }
+.pf-ch-dot { fill: var(--brand); stroke: var(--panel2); stroke-width: 2; }
+.pf-ch-dot.on { r: 6; }
+.pf-ch-cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.pf-ch-hit { fill: transparent; cursor: default; }
+.pf-ch-tip { display: none; position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.pf-ch-none { position: absolute; left: 0; right: 0; top: 40%; text-align: center; pointer-events: none; }
+.pf-ch-tip small { display: block; color: var(--muted); font-size: 11px; }
 .pf-search { display: flex; gap: 8px; } .pf-search input { flex: 1; }
 .pf-count { margin: 8px 0 10px; }
 .pf-flights { display: flex; flex-direction: column; gap: 8px; }
