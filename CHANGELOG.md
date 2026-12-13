@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.12.3] - 2026-12-13
+## [1.12.4] - 2026-12-13
 
 ### Added
 - **Your profile.** The **Profile** button at the bottom of the left rail now opens a profile page instead of Settings. At the top: your name, a few lines about you (your bio), your callsign, your daily streak 🔥 and your Premium badge, over a background picture of your choice, with your own profile picture (which also shows on the Profile button). **✎ Edit profile** changes your name and bio, your picture and your background, and links to your account settings. Your name is the one shown on the leaderboard, the live map and to your friends. Under that, your top screenshots and four tabs:
@@ -16,6 +16,7 @@ All notable changes to Flare. Newest first.
 ### Fixed
 - **Friends on VATSIM are listed and drawn once.** A Flare pilot also flying on VATSIM or IVAO could show up twice on the map and in *Friends flying*: once under their Flare name and once under their VATSIM name. This happened on group flights where several pilots load the same plan (so share its callsign), and when the two feeds' altitudes disagreed by more than 600 ft (common at cruise). Flare now matches each pilot to the nearest aircraft with their callsign, allows for the altitude difference, and, while you're connected to a network, shares your network callsign rather than your plan's.
 - **Removing an aircraft no longer empties the hangar.** After you removed one, the hangar showed no aircraft at all until you opened it again. The others were never gone: the hangar just failed to reload. It now updates straight away.
+- **An aircraft added when you start a flight shows its photo on the map straight away.** When you started a flight in an aircraft that wasn't in your hangar, Flare added it but its photo only appeared on the map's flight card after you'd opened the Hangar and gone back. Planespotters.net often turns Flare's own photo requests away, and only the Hangar page then asked for the photo from Flare's window. The flight card now does that too, and checks for the new aircraft's photo every few seconds until it arrives.
 
 ## [1.11.3] - 2026-12-12
 

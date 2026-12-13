@@ -665,9 +665,22 @@ function renderFlightCard(force) {
        nearArrival && FC.closed.arr !== f.id && sideMissing(f, "arr") ? "arr" : null].filter(Boolean);
   // your aircraft's photo across the top of the card (from the hangar)
   const acPh = f ? (HG.list || []).find((a) => (f.hangar_id && a.id === f.hangar_id) || (f.registration && a.registration === f.registration)) : null;
-  // load the hangar once, then look again every 15 s while the photo is still being fetched
-  if (f && (f.hangar_id || f.registration) && !FC.hgLoading && (!HG.list || (!(acPh && acPh.photo) && Date.now() - HG.at > 15000))) {
-    FC.hgLoading = true; loadHangar(true).then(() => { FC.hgLoading = false; renderFlightCard(); }); }
+  // load the hangar once, then look again while the photo is still being fetched: every 3 s while the aircraft has
+  // only just been added (or Flare hasn't looked it up yet), every 15 s after that
+  const acPending = !acPh || (!acPh.photo && !acPh.photo_note && !acPh.photo_checked);
+  if (f && (f.hangar_id || f.registration) && !FC.hgLoading
+      && (!HG.list || (!(acPh && acPh.photo) && Date.now() - HG.at > (acPending ? 3000 : 15000)))) {
+    FC.hgLoading = true;
+    loadHangar(true).then(async () => {
+      // Planespotters turned Flare away: ask from the window here too, as the hangar page does, so the photo
+      // shows on the map straight away instead of only after a visit to the hangar
+      const a = (HG.list || []).find((x) => (f.hangar_id && x.id === f.hangar_id) || (f.registration && x.registration === f.registration));
+      if (a && !a.photo && !a.image && a.registration && psBlocked(a) && !PS_TRIED.has(a.id)) {
+        const b = await photoFromWindow(a);
+        if (b && b.photo && HG.list) HG.list = HG.list.map((x) => (x.id === b.id ? { ...x, ...b } : x));
+      }
+      FC.hgLoading = false; renderFlightCard();
+    }); }
   const photo = acPh && acPh.photo && !card.classList.contains("mini")
     ? `<div class="fc-photo" style="${hgImage(acPh)}">${photoCredit(acPh)}</div>` : "";
   card.innerHTML = photo + head(title, sub) + `<div class="fc-body">
