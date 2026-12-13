@@ -112,6 +112,7 @@ async function renderProfile() {
     $("pf-name").onkeydown = (e) => { if (e.key === "Enter") $("pf-save").click(); if (e.key === "Escape") $("pf-cancel").click(); };
   }
   ({ stats: pfStats, badges: pfBadges, flights: pfFlights, gallery: pfGallery }[PR.tab] || pfStats)();
+  queueProfileShare();
 }
 
 function profileMenu() {
@@ -286,4 +287,67 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft" && !$("pf-prev").disabled) $("pf-prev").click();
   if (e.key === "ArrowRight" && !$("pf-next").disabled) $("pf-next").click();
 });
-loadGallery();
+// ---- your profile for friends: bio, a few figures and your pictures, made smaller and sent to the Flare service
+// (only friends who've added you back can see it). Runs at start-up and after any change; only changed pictures
+// are uploaded again. Turned off (Friends → Share my profile), what was shared is removed.
+const SHARE_SIZE = { avatar: [256, true], background: [1600, false], shot: [1280, false] };
+async function shareImage(url, max, square) {
+  const img = await createImageBitmap(await (await fetch(url)).blob());
+  for (const [k, q] of [[1, 0.82], [0.8, 0.72], [0.6, 0.65]]) {
+    let sx = 0, sy = 0, sw = img.width, sh = img.height;
+    if (square) { const m = Math.min(sw, sh); sx = (sw - m) / 2; sy = (sh - m) / 2; sw = sh = m; }
+    const f = Math.min(1, (max * k) / Math.max(sw, sh));
+    const c = document.createElement("canvas");
+    c.width = Math.round(sw * f); c.height = Math.round(sh * f);
+    c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    const data = c.toDataURL("image/jpeg", q).split(",")[1];
+    if (data.length < 680 * 1024) return data;
+  }
+  return null;
+}
+let shareTimer = null, shareBusy = false;
+function queueProfileShare(ms = 2000) { clearTimeout(shareTimer); shareTimer = setTimeout(shareProfile, ms); }
+async function shareProfile() {
+  if (shareBusy || !appInfo) return;
+  const st = appInfo.settings || {};
+  const hasFriends = String(st.friends || "").split(/[^0-9]+/).some((x) => x.length === 8);
+  const on = st.share_profile !== false;
+  if (!hasFriends && on) return;                     // nobody to show it to yet
+  shareBusy = true;
+  try {
+    let body = { clear: true };
+    if (on) {
+      const [ach, flights] = await Promise.all([fetch("/api/achievements").then((r) => r.json()).catch(() => ({})),
+        fetch("/api/flights").then((r) => r.json()).catch(() => [])]);
+      const route = (id) => { const f = (flights || []).find((x) => x.id === id);
+        return f ? [f.flight_no, `${f.origin || "?"} → ${f.destination || "?"}`].filter(Boolean).join(" · ") : ""; };
+      const top = PR.shots.filter((x) => x.top).concat(PR.shots.filter((x) => !x.top)).slice(0, 3);
+      const images = [];
+      if (PR.avatar) images.push({ slot: "avatar", ver: PR.avatar, url: `/api/profile/avatar?v=${PR.avatar}`, size: SHARE_SIZE.avatar });
+      if (PR.bg) images.push({ slot: "background", ver: PR.bg, url: `/api/profile/background?v=${PR.bg}`, size: SHARE_SIZE.background });
+      top.forEach((x, i) => images.push({ slot: `shot${i + 1}`, ver: x.id, caption: x.caption || route(x.flight_id), url: shotUrl(x), size: SHARE_SIZE.shot }));
+      const sk = ach.streak || {};
+      const meta = { streak: sk.current || 0, best: sk.best || 0, last_day: sk.last_day || null,
+        badges: (ach.milestones || []).filter((m) => m.level).sort((a, b) => b.level - a.level).slice(0, 6)
+          .map((m) => ({ id: m.id, icon: m.icon, name: m.name, level: m.level, max: m.max_level, tier: m.tier })) };
+      body = { bio: (st.bio || "").trim(), meta, images: images.map(({ slot, ver, caption }) => ({ slot, ver, caption: caption || "" })) };
+      body._urls = images;
+    }
+    // sent again at least once a day, so a lost copy on the service comes back and the streak stays current
+    const sig = JSON.stringify([new Date().toDateString(), body.clear, body.bio, body.meta, body.images]);
+    if (lsGet("flare.pfshare") === sig) return;
+    const urls = body._urls || []; delete body._urls;
+    const r = await post("/api/profile/share", body);
+    if (r.error) return;
+    for (const slot of r.missing || []) {
+      const i = urls.find((x) => x.slot === slot); if (!i) continue;
+      const data = await shareImage(i.url, i.size[0], i.size[1]).catch(() => null);
+      if (!data) continue;
+      const u = await post("/api/profile/share/image", { slot, ver: i.ver, caption: i.caption || "", data });
+      if (u.error) return;                            // try again next time
+    }
+    lsSet("flare.pfshare", sig);
+  } catch (e) { /* the service is unreachable: try again next time */ }
+  finally { shareBusy = false; }
+}
+loadGallery().then(() => queueProfileShare(8000));

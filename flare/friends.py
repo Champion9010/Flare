@@ -15,6 +15,7 @@ counted on the Friends button until you open the page. You can ignore a request,
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import threading
@@ -124,6 +125,7 @@ class Friends:
         self._lock = threading.Lock()
         self._kick = threading.Event()
         self._cache: dict = {}
+        self._images: dict = {}
 
     def ids(self) -> list[int]:
         """Flare IDs on your friend list (the list also holds VATSIM/IVAO CIDs, which are shorter)."""
@@ -303,6 +305,60 @@ class Friends:
             self._call("/v1/friends/unshare", {"uid": flight_uid(row_id, rep)})
         except (OSError, ValueError) as e:
             log.debug("Couldn't unshare a deleted flight: %s", e)
+
+    # ------------------------------------------------------------------ your profile, for friends (profile.js sends it)
+    def profile_put(self, body: dict) -> dict:
+        """Your bio, a few figures and which pictures to show; answers which pictures still have to be uploaded."""
+        if not self.settings.get("share_profile") is not False or body.get("clear"):
+            body = {"clear": True}
+        else:
+            body = {k: body.get(k) for k in ("bio", "meta", "images")}
+        try:
+            return self._call("/v1/friends/profile/put", body)
+        except (OSError, ValueError) as e:
+            return {"error": str(e) if "available" in str(e) else "Flare service unreachable"}
+
+    def profile_image(self, body: dict) -> dict:
+        if not self.settings.get("share_profile") is not False:
+            return {"error": "Your profile isn't shared"}
+        try:
+            return self._call("/v1/friends/profile/image", {k: body.get(k) for k in ("slot", "ver", "caption", "data")})
+        except (OSError, ValueError) as e:
+            return {"error": str(e) if "available" in str(e) else "Flare service unreachable"}
+
+    # ------------------------------------------------------------------ a friend's profile
+    def friend_profile(self, fid: int) -> dict:
+        k = ("profile", fid)
+        hit = self._cache.get(k)
+        if hit and time.time() - hit[0] < CACHE_S:
+            return hit[1]
+        try:
+            d = self._call("/v1/friends/profile/get", {"fid": int(fid)})
+        except (OSError, ValueError) as e:
+            return {"error": str(e) if "available" in str(e) else "Flare service unreachable", "images": []}
+        if d.get("error") == "not found":                       # a service from before profiles
+            return {"fid": fid, "shared": False, "images": []}
+        if not d.get("error"):
+            self._cache[k] = (time.time(), d)
+        return d
+
+    def friend_image(self, fid: int, slot: str, ver: str) -> Optional[bytes]:
+        """One of a friend's pictures (kept in memory by version: a new picture has a new version)."""
+        k = ("img", fid, slot, ver)
+        if k in self._images:
+            return self._images[k]
+        try:
+            d = self._call("/v1/friends/profile/img", {"fid": int(fid), "slot": str(slot)})
+            raw = base64.b64decode(str(d.get("data") or ""), validate=False) if not d.get("error") else b""
+        except (OSError, ValueError) as e:
+            log.debug("Couldn't fetch a friend's picture: %s", e)
+            return None
+        if not raw:
+            return None
+        if len(self._images) > 60:
+            self._images.clear()
+        self._images[("img", fid, slot, str(d.get("ver") or ver))] = raw
+        return raw
 
     # ------------------------------------------------------------------ a friend's flights
     def flights(self, fid: int, offset: int = 0, limit: int = 50) -> dict:

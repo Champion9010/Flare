@@ -21,6 +21,9 @@
 //   POST   /v1/friends {key, friends?: [flare id], share?}   -> {share, friends: [{fid, name, mutual, ...}], requests}
 //   POST   /v1/friends/share {key, flights: [{uid, ended, summary, data}]} · /v1/friends/unshare {key, uid}
 //   POST   /v1/friends/flights {key, fid, offset} · /v1/friends/flight {key, fid, uid}   (mutual friends only)
+//   POST   /v1/friends/profile/put {key, bio, meta, images: [{slot, ver, caption}] | clear} -> {missing: [slot]}
+//   POST   /v1/friends/profile/image {key, slot, ver, caption, data}   one picture (base64 JPEG/PNG/WebP)
+//   POST   /v1/friends/profile/get {key, fid} · /v1/friends/profile/img {key, fid, slot}   (mutual friends only)
 //   POST   /v1/teams {key} -> {teams: [{id, name, tag, color, role, members, fids}]}
 //   POST   /v1/teams/create|join|leave|get|update|kick|role|delete {key, team, ...}   (see teams.js)
 //   GET    /v1/leaderboard?board=teams&period=&sort=        public team rankings
@@ -31,6 +34,7 @@ import { Board, clean } from "./presence.js";
 import * as stats from "./stats.js";
 import * as premium from "./premium.js";
 import * as friends from "./friends.js";
+import * as friendprofile from "./friendprofile.js";
 import * as teams from "./teams.js";
 import { profilePage } from "./pages.js";
 export { Tracks } from "./tracks.js";
@@ -55,6 +59,7 @@ export class Presence {
     stats.migrate(this.sql);
     premium.migrate(this.sql);
     friends.migrate(this.sql);
+    friendprofile.migrate(this.sql);
     teams.migrate(this.sql);
     // Live positions and paths are kept in storage too: Cloudflare restarts Durable Objects now and then, and
     // with them only in memory everyone vanished from the map until their next report.
@@ -257,6 +262,13 @@ export class Presence {
       const r = friends.flight(this.sql, fid, b.fid, b.uid);
       return json(r, r.error ? (r.error.startsWith("That flight") ? 404 : 403) : 200);
     }
+    if (path === "/v1/friends/profile/put") { const r = friendprofile.put(this.sql, fid, b); return json(r, r.error ? 400 : 200); }
+    if (path === "/v1/friends/profile/image") { const r = friendprofile.putImage(this.sql, fid, b); return json(r, r.error ? 400 : 200); }
+    if (path === "/v1/friends/profile/get") { const r = friendprofile.get(this.sql, fid, b.fid); return json(r, r.error ? 403 : 200); }
+    if (path === "/v1/friends/profile/img") {
+      const r = friendprofile.image(this.sql, fid, b.fid, b.slot);
+      return json(r, r.error ? (r.error === "not found" ? 404 : 403) : 200);
+    }
     if (path === "/v1/teams") return json(teams.mine(this.sql, fid));
     if (path.startsWith("/v1/teams/")) {
       const action = path.slice("/v1/teams/".length);
@@ -291,6 +303,7 @@ export class Presence {
       const r = premium.deleteAccount(this.sql, fid);
       if (r.error) return json(r, 409);
       friends.forget(this.sql, fid);
+      friendprofile.forget(this.sql, fid);
       teams.forget(this.sql, fid);
       this.board.leave(id);
       for (const [pid, e] of this.board.pilots) if (e.pilot && e.pilot.fid === fid) this.board.leave(pid);

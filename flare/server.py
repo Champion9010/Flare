@@ -583,6 +583,18 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 fid = q.get("fid", "")
                 if not (fid.isdigit() and len(fid) == 8):
                     return self._json({"error": "bad Flare ID"}, 400)
+                if path == "/api/friends/profile":
+                    return self._json(engine.friends.friend_profile(int(fid)))
+                if path == "/api/friends/profile/img":
+                    slot, ver = q.get("slot", ""), q.get("v", "")
+                    if slot not in ("avatar", "background", "shot1", "shot2", "shot3") or not re.fullmatch(r"[a-z0-9]{1,24}", ver):
+                        return self._json({"error": "not found"}, 404)
+                    raw = engine.friends.friend_image(int(fid), slot, ver)
+                    from .gallery import CTYPE, MAGIC
+                    ext = next((e for e, heads in MAGIC.items() if raw and any(raw.startswith(h) for h in heads)), None)
+                    if not ext:
+                        return self._json({"error": "not found"}, 404)
+                    return self._send(200, raw, CTYPE[ext], {"Cache-Control": "private, max-age=86400"})
                 if path == "/api/friends/flights":
                     try:
                         offset = max(0, int(q.get("offset", 0)))
@@ -1032,7 +1044,7 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     return self._json({"error": "bad json"}, 400)
                 return self._json(engine.hangar.save(data))
             m = re.fullmatch(r"/api/(gallery|profile)(?:/([a-z0-9]{1,24}))?", path)
-            if m:
+            if m and path != "/api/profile/share":
                 if gallery is None:
                     return self._json({"error": "not available"}, 404)
                 try:
@@ -1098,6 +1110,17 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 except (ValueError, TypeError):
                     return self._json({"error": "bad Flare ID"}, 400)
                 return self._json(engine.friends.ignore(fid))
+            if path in ("/api/profile/share", "/api/profile/share/image"):
+                if engine.friends is None:
+                    return self._json({"error": "not available"}, 404)
+                try:
+                    b = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                if not isinstance(b, dict):
+                    return self._json({"error": "bad request"}, 400)
+                r = engine.friends.profile_put(b) if path.endswith("/share") else engine.friends.profile_image(b)
+                return self._json(r, 400 if r.get("error") else 200)
             if path == "/api/friends/share":
                 if engine.friends is None:
                     return self._json({"error": "not available"}, 404)

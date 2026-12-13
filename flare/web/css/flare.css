@@ -1254,3 +1254,11 @@ body.view-profile #home, body.view-profile .rview, body.view-profile #badges, bo
 .pf-x { top: 12px; right: 12px; font-size: 16px; }
 .pf-edit { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 700px) { .pf-top { grid-template-columns: repeat(2, 1fr); } .pf-av { width: 76px; height: 76px; font-size: 26px; } .pf-name { font-size: 22px; } }
+/* a friend's shared profile */
+.fr-av.pic { background-size: cover !important; background-position: center !important; }
+.fr-banner.has-bg::after { display: none; }
+.fr-pmeta { margin: 14px 2px 0; display: flex; flex-direction: column; gap: 8px; }
+.fr-pbio { white-space: pre-wrap; max-width: 760px; }
+.fr-pchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fr-pchips .fr-chip[style*="--tier"] { border-left: 3px solid var(--tier); }
+#fr-prof .pf-top { margin-bottom: 14px; }

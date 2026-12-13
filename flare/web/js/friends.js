@@ -43,6 +43,7 @@ async function renderFriends() {
   try { d = await (await fetch("/api/friends?seen=1")).json(); } catch (e) { d = { error: "Flare service unreachable", friends: [], requests: [] }; }
   FR.list = d;
   $("fr-share").checked = d.share !== false;
+  $("fr-profile").checked = ((appInfo && appInfo.settings) || {}).share_profile !== false;
   $("fr-notes").checked = !!d.share_notes; $("fr-notes").disabled = d.share === false;
   $("fr-notes").closest(".fr-switch").classList.toggle("off", d.share === false);
   $("fr-error").textContent = d.error ? t(d.error) : "";
@@ -117,16 +118,60 @@ function openFriend(fid, name) {
 }
 
 function frBanner() {
-  const h = frHue(FR.fid);
-  $("fr-banner").style.background = FR.color
-    ? `linear-gradient(120deg, ${FR.color}, color-mix(in srgb, ${FR.color} 45%, #111))`
-    : `linear-gradient(120deg, hsl(${h} 60% 45%), hsl(${(h + 50) % 360} 55% 28%))`;
-  $("fr-bav").innerHTML = frAvatar({ fid: FR.fid, name: FR.name, color: FR.color }, "xl");
+  const h = frHue(FR.fid), p = FR.profile && FR.profile.fid === FR.fid ? FR.profile : null;
+  const img = (slot) => p && (p.images || []).find((i) => i.slot === slot);
+  const url = (i) => `/api/friends/profile/img?fid=${FR.fid}&slot=${i.slot}&v=${i.ver}`;
+  const bg = img("background"), av = img("avatar");
+  $("fr-banner").style.background = bg
+    ? `linear-gradient(180deg, rgba(0,0,0,.1), rgba(0,0,0,.7)), url(${url(bg)}) center / cover`
+    : FR.color ? `linear-gradient(120deg, ${FR.color}, color-mix(in srgb, ${FR.color} 45%, #111))`
+      : `linear-gradient(120deg, hsl(${h} 60% 45%), hsl(${(h + 50) % 360} 55% 28%))`;
+  $("fr-banner").classList.toggle("has-bg", !!bg);
+  $("fr-bav").innerHTML = av ? `<div class="fr-av xl pic" style="background-image:url(${url(av)})"></div>`
+    : frAvatar({ fid: FR.fid, name: FR.name, color: FR.color }, "xl");
   $("fr-title").textContent = FR.name || `${t("Flare pilot")} ${FR.fid}`;
+}
+/** A friend's profile: their bio, streak, best badges and top screenshots (if they share it). */
+function frStreakAlive(m) {
+  if (!m || !m.streak || !m.last_day) return 0;
+  const last = new Date(m.last_day + "T00:00:00Z"), now = new Date(), today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return today - last.getTime() <= 86400000 ? m.streak : 0;           // landed today or yesterday
+}
+async function renderFriendProfile() {
+  const fid = FR.fid, box = $("fr-prof");
+  box.innerHTML = "";
+  let p;
+  try { p = await (await fetch(`/api/friends/profile?fid=${fid}`)).json(); } catch (e) { return; }
+  if (FR.fid !== fid || !p || p.error || !p.shared) return;
+  FR.profile = p;
+  frBanner();
+  const m = p.meta || {}, streak = frStreakAlive(m);
+  const shots = (p.images || []).filter((i) => i.slot.startsWith("shot"));
+  const url = (i) => `/api/friends/profile/img?fid=${fid}&slot=${i.slot}&v=${i.ver}`;
+  box.innerHTML = `${p.bio || streak || (m.badges || []).length ? `<div class="fr-pmeta">
+      ${p.bio ? `<div class="fr-pbio">${esc(p.bio)}</div>` : ""}
+      <div class="fr-pchips">${streak ? `<span class="fr-chip strong" title="${t("Daily streak")}">🔥 ${streak} ${t("days in a row")}</span>` : ""}
+        ${(m.badges || []).map((b) => `<span class="fr-chip" style="--tier:${TIER[b.tier] || "#888"}" title="${esc(t(b.name))} · ${t("Level")} ${b.level}/${b.max}">${esc(b.icon)} ${esc(t(b.name))} <b>${b.level}</b></span>`).join("")}</div></div>` : ""}
+    ${shots.length ? `<div class="pf-cap" style="margin-top:14px">${t("Top screenshots")}</div>
+      <div class="pf-top">${shots.map((i, n) => `<button class="pf-shot" data-n="${n}" style="background-image:url(${url(i)})" title="${esc(i.caption || "")}">
+        ${i.caption ? `<span class="pf-gcap">${esc(i.caption)}</span>` : ""}</button>`).join("")}</div>` : ""}`;
+  box.querySelectorAll("[data-n]").forEach((b) => b.onclick = () => frShot(shots, +b.dataset.n, url));
+}
+function frShot(shots, n, url) {
+  const i = shots[n];
+  $("pf-shot-sheet").innerHTML = `<div class="pf-big" style="background-image:url(${url(i)})">
+      <button class="pf-nav l" id="pf-prev" ${n > 0 ? "" : "disabled"}>‹</button><button class="pf-nav r" id="pf-next" ${n < shots.length - 1 ? "" : "disabled"}>›</button>
+      <button class="pf-x" id="pf-x" title="${t("Close")}">✕</button></div>
+    ${i.caption ? `<div class="pf-edit"><b>${esc(i.caption)}</b></div>` : ""}`;
+  $("pf-shot-modal").classList.add("show");
+  $("pf-prev").onclick = () => frShot(shots, n - 1, url);
+  $("pf-next").onclick = () => frShot(shots, n + 1, url);
+  $("pf-x").onclick = () => $("pf-shot-modal").classList.remove("show");
 }
 
 async function renderFriendFlights() {
   $("fr-main").style.display = "none"; $("fr-detail").style.display = "";
+  if (!FR.profile || FR.profile.fid !== FR.fid) { FR.profile = null; renderFriendProfile(); }
   frBanner();
   $("fr-bsub").textContent = `${t("Flare ID")} ${FR.fid}`;
   const live = typeof MAP !== "undefined" && MAP.friendsOnline && MAP.friendsOnline.get(String(FR.fid));
@@ -220,6 +265,12 @@ $("fr-share").onchange = async () => {
   if (!on && !confirm(t("Stop sharing your flights with friends? What you've shared so far is removed."))) { $("fr-share").checked = true; return; }
   await post("/api/friends/share", { share: on });
   renderFriends();
+};
+$("fr-profile").onchange = async () => {
+  const on = $("fr-profile").checked;
+  if (!on && !confirm(t("Stop showing your profile to friends? Your pictures and bio are removed from the Flare service."))) { $("fr-profile").checked = true; return; }
+  renderApp(await post("/api/settings", { share_profile: on }));
+  if (typeof queueProfileShare === "function") queueProfileShare(0);
 };
 $("fr-notes").onchange = async () => {
   await post("/api/friends/share", { share: $("fr-share").checked, notes: $("fr-notes").checked });
