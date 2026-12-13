@@ -52,7 +52,7 @@ def test_background_and_picture(tmp_path):
 
 
 
-def test_profile_endpoints(api):
+def test_profile_endpoints(api):  # noqa: F811  (the fixture imported above)
     call, app, lb = api
     code, _, body = call("/api/gallery", "POST", {"data": url(PNG), "caption": "Hi"})
     shot = json.loads(body)["shot"]
