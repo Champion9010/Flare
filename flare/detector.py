@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from collections import deque
-from typing import Optional
+from typing import Any, Optional
 
 from .analysis import TAXI_SPEED_KT, analyze
 from .departure import CLIMB_END_FT, analyze_departure
@@ -47,7 +47,7 @@ class LandingDetector:
         self._lift_idx: Optional[int] = None
         self._prelim_sent = False
         self._slow_t: Optional[float] = None    # when the rollout slowed to taxi speed
-        self._rwy = None                        # runway matched at touchdown (for the turn-off), False if none
+        self._rwy: Any = None                   # runway matched at touchdown (for the turn-off), False if none
         self.last: Optional[Sample] = None
         self.dep: Optional[dict] = None        # departure being captured
 
@@ -182,6 +182,7 @@ class LandingDetector:
 
     def _turned_off(self, s: Sample) -> bool:
         """Slowed to taxi speed: has the aircraft left the runway, stopped, or been at it too long?"""
+        assert self._slow_t is not None                  # set when the rollout slowed, before this is asked
         if s.gs_kt < self.STOPPED_KT or s.t - self._slow_t > self.max_turnoff_s:
             return True
         td = self.win[self.td_idx]

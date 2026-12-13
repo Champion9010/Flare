@@ -15,6 +15,7 @@ class Command:
         self.kind, self.args = kind, args
         self.done = threading.Event()
         self.result: dict = {}
+        self.deferred = False                     # answered later by the source (not when the queue is drained)
 
     def finish(self, **result) -> None:
         self.result = result
