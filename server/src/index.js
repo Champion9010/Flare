@@ -10,6 +10,7 @@
 //   POST   /v1/profile      {key, name?, hidden?}           -> profile
 //   POST   /v1/me           {key, period, sort}             -> own totals, rank, premium
 //   GET    /v1/leaderboard?board=users|airports|aircraft&period=&sort=&limit=&offset=
+//   GET    /v1/airport?icao=                               -> {top, month, week, today}  (Flare flights there)
 //   POST   /v1/account/delete {key, confirm: "DELETE"}  -> {ok, deleted}   (wipes the account)
 //   POST   /v1/admin/premium  {fid, premium, until}  (Authorization: Bearer <ADMIN_TOKEN secret>)
 //   POST   /v1/billing/lemonsqueezy     Lemon Squeezy webhook (X-Signature, LS_WEBHOOK_SECRET)
@@ -169,6 +170,15 @@ export class Presence {
       return json({ ok: true, fid });
     }
 
+    if (path === "/v1/airport" && method === "GET") {
+      const icao = String(url.searchParams.get("icao") || "").toUpperCase();
+      const ck = "airport:" + icao, hit = this._boardCache.get(ck);
+      if (hit && Date.now() - hit.at < 60_000) return json(hit.data);
+      const data = stats.airport(this.sql, icao);
+      if (this._boardCache.size > 200) this._boardCache.clear();
+      this._boardCache.set(ck, { at: Date.now(), data });
+      return json(data);
+    }
     if (path === "/v1/leaderboard" && method === "GET") {
       const q = Object.fromEntries(url.searchParams);
       const ck = JSON.stringify([q.board, q.period, q.sort, q.limit, q.offset]);

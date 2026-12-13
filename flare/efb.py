@@ -78,7 +78,7 @@ class Metars:
                     icao = (m.get("icaoId") or "").upper()
                     if icao:
                         raw = m.get("rawOb") or ""
-                        self._cache[icao] = (now, {"raw": raw, "time": m.get("reportTime"),
+                        self._cache[icao] = (now, {"raw": raw, "time": m.get("reportTime"), "station": m.get("name") or "",
                                                    "category": m.get("fltCat") or "", **decode_metar(raw)})
                 for i in want:                                   # no report: remember that too, briefly
                     self._cache.setdefault(i, (now, {"raw": "", "time": None, "category": ""}))

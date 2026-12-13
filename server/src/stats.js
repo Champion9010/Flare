@@ -126,6 +126,22 @@ export function board(sql, { board: kind = "users", period = "month", sort = "ti
     value: Math.round(r.value * 10) / 10, flights: r.flights })) };
 }
 
+/** Flare flights at one airport (to or from it): this month's top pilots there, and the counts this month, week and today. */
+export function airport(sql, icao, now = Date.now()) {
+  icao = String(icao ?? "").toUpperCase();
+  if (!AIRPORT.test(icao)) return { error: "unknown airport", top: [] };
+  const since = (p) => periodStart(p, now);
+  const count = (p) => sql.exec(`SELECT COUNT(*) AS n FROM flights f JOIN users u USING (fid)
+      WHERE f.ended >= ? AND (f.dep = ? OR f.arr = ?) AND u.hidden = 0`, since(p), icao, icao).one().n;
+  const top = sql.exec(`SELECT f.fid AS fid, u.name AS name, u.premium AS premium, u.premium_until AS premium_until,
+      u.paid_until AS paid_until, u.color AS color, COUNT(*) AS flights FROM flights f JOIN users u USING (fid)
+      WHERE f.ended >= ? AND (f.dep = ? OR f.arr = ?) AND u.hidden = 0
+      GROUP BY f.fid ORDER BY flights DESC, MAX(f.ended) DESC LIMIT 10`, since("month"), icao, icao).toArray();
+  return { icao, month: count("month"), week: count("week"), today: count("today"),
+    top: top.map((r, i) => ({ rank: i + 1, fid: r.fid, name: r.name || "", flights: r.flights, premium: isPremium(r, now),
+      color: isPremium(r, now) ? r.color || null : null })) };
+}
+
 /** A user's own totals and rank on the users board. */
 export function me(sql, fid, { period = "month", sort = "time" }, now = Date.now()) {
   const since = periodStart(PERIODS.includes(period) ? period : "month", now);

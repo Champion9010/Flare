@@ -57,3 +57,26 @@ test("boards, ranks, hidden users and premium", { skip: !DatabaseSync }, () => {
   stats.setPremium(sql, 11111111, true, now - 1, now);                                              // expired
   assert.equal(stats.premiumSet(sql, now).has(11111111), false);
 });
+
+test("an airport's Flare flights: top pilots this month, counts this week and today", { skip: !DatabaseSync }, () => {
+  const sql = fakeSql();
+  stats.migrate(sql);
+  premium.migrate(sql);
+  const now = Date.UTC(2026, 11, 13, 20, 0);                       // Sunday 13 Dec 2026
+  const day = 86400000;
+  stats.upsertUser(sql, 11111111, { name: "Ace" }, now);
+  stats.addFlights(sql, 11111111, [
+    { uid: "1", ended: now - 3600000, block_min: 600, distance_nm: 3800, dep: "EGLL", arr: "KMCO" },   // today
+    { uid: "2", ended: now - 3 * day, block_min: 60, distance_nm: 300, dep: "KMCO", arr: "KJFK" },     // this week
+    { uid: "3", ended: now - 10 * day, block_min: 60, distance_nm: 300, dep: "KJFK", arr: "KMCO" }],  // this month
+    now);
+  stats.upsertUser(sql, 22222222, { name: "Bea" }, now);
+  stats.addFlights(sql, 22222222, [{ uid: "a", ended: now - 2 * day, block_min: 60, distance_nm: 300, dep: "KMCO", arr: "KTPA" },
+    { uid: "b", ended: now - 40 * day, block_min: 60, distance_nm: 300, dep: "KMCO", arr: "KTPA" }], now);   // last month
+  stats.upsertUser(sql, 33333333, { name: "Hid", hidden: true }, now);
+  stats.addFlights(sql, 33333333, [{ uid: "h", ended: now - day, block_min: 60, distance_nm: 300, dep: "KMCO", arr: "KTPA" }], now);
+  const a = stats.airport(sql, "kmco", now);
+  assert.deepEqual(a.top.map((r) => [r.rank, r.name, r.flights]), [[1, "Ace", 3], [2, "Bea", 1]]);   // hidden pilot left out
+  assert.deepEqual([a.month, a.week, a.today], [4, 3, 1]);
+  assert.equal(stats.airport(sql, "<x>", now).error, "unknown airport");
+});

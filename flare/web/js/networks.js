@@ -1032,6 +1032,13 @@ function wireAptPop() {
   box.addEventListener("mouseout", (e) => { if (e.target.closest && e.target.closest("[data-apt], #apt-pop")) hide(); });
   box.addEventListener("mouseleave", () => showInbound(null));
   box.addEventListener("click", (e) => {
+    const lab = e.target.closest && e.target.closest(".apt-l > b");
+    if (lab) {                                         // the ICAO opens the airport panel (airport.js)
+      L.DomEvent.stop(e);
+      const apt = lab.closest(".apt[data-icao]");
+      if (apt) openAirport(apt.dataset.icao);
+      return;
+    }
     const el = e.target.closest && e.target.closest("[data-apt]");
     if (el) {                                          // the ATC letters open the controllers' details
       L.DomEvent.stop(e);

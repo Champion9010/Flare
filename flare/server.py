@@ -639,6 +639,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     return self._json(engine.ground.tile(int(parts[0]), int(parts[1])))
                 except ValueError:
                     return self._json({"error": "bad tile"}, 400)
+            if path.startswith("/api/airport/") and path.endswith("/details"):
+                from .airportinfo import details
+                icao = re.sub(r"[^A-Z0-9]", "", urllib.parse.unquote(path.split("/")[3]).upper())[:4]
+                return self._json(details(engine, icao))
             if path.startswith("/api/airport/") and path.endswith("/runways"):
                 icao = re.sub(r"[^A-Z0-9]", "", urllib.parse.unquote(path.split("/")[3]).upper())[:4]
                 ends = [e for e in engine.detector.runways.ends if e.airport == icao] if icao else []

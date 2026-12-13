@@ -65,6 +65,7 @@ class VatSpy:
 
     def __init__(self, dat_text: str = "", geojson: Optional[dict] = None, tracon: Optional[dict] = None):
         self.airports: dict[str, tuple[float, float, str]] = {}
+        self.iata: dict[str, str] = {}                 # ICAO -> IATA (or FAA) code, where VATSpy gives one
         self._grid: Optional[dict] = None              # airports by 1-degree square (airport_traffic)
         self.fir_prefix: dict[str, str] = {}          # callsign prefix -> boundary id
         self.fir_name: dict[str, str] = {}
@@ -104,6 +105,8 @@ class VatSpy:
                 lat, lon = _num(parts[2]), _num(parts[3])
                 if lat is not None and lon is not None:
                     self.airports[parts[0].upper()] = (lat, lon, parts[1])
+                    if len(parts) >= 5 and re.fullmatch(r"[A-Z0-9]{3}", parts[4].strip().upper()):
+                        self.iata[parts[0].upper()] = parts[4].strip().upper()
             elif section == "firs" and len(parts) >= 4:
                 icao, name, prefix, boundary = (p.strip().upper() if i != 1 else p.strip() for i, p in enumerate(parts[:4]))
                 bid = boundary or icao
