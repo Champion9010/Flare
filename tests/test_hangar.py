@@ -328,3 +328,13 @@ def test_photo_from_the_window_when_planespotters_turns_flare_away():
     assert a["photo"] == "https://t.plnspttrs.net/123_280.jpg" and a["photo_by"]["name"] == "C. Spotter"
     b = h.save({"registration": "G-ABCD"})["aircraft"]
     assert h.photo_failed(b["id"], "TypeError: Failed to fetch")["photo_note"] == "Couldn't reach Planespotters.net (TypeError: Failed to fetch)"
+
+
+def test_map_flight_card_fetches_a_blocked_photo_itself():
+    """An aircraft added when a flight starts shows its photo on the map straight away: the flight card looks again
+    soon while the photo is pending, and asks Planespotters from the window itself, not only on the hangar page."""
+    import pathlib
+    js = (pathlib.Path(__file__).resolve().parents[1] / "flare" / "web" / "js" / "map.js").read_text(encoding="utf-8")
+    card = js[js.index("function renderFlightCard"):js.index("// ---- aircraft picker")]
+    assert "photoFromWindow(" in card and "psBlocked(" in card
+    assert "acPending ? 3000 : 15000" in card
