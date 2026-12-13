@@ -176,3 +176,13 @@ def test_network_callsign_used_when_none_is_set(tmp_path):
     assert p.report()["callsign"] == "ANZ1DC"
     settings.update({"callsign": "DAVE1"})
     assert p.report()["callsign"] == "DAVE1"                # your own choice wins
+
+
+def test_network_callsign_comes_before_the_plans(tmp_path):
+    """On a group flight the plan's callsign can be someone else's: flying online, the network one is used."""
+    p, eng, settings, calls = make(tmp_path)
+    p.flight = lambda: {"aircraft": "B772", "callsign": "BAW43C"}
+    eng.last_sample, eng.last_sample_wall = sample(), time.time()
+    assert p.report()["callsign"] == "BAW43C"
+    eng.online = type("O", (), {"session": {"network": "vatsim", "callsign": "BAW1DC"}})()
+    assert p.report()["callsign"] == "BAW1DC"

@@ -550,29 +550,39 @@ async function setFriend(id, on) {
 // A Flare pilot flying online shows up twice: in Flare's own feed and on VATSIM/IVAO. They're the same aircraft when the
 // callsign matches and the two positions are close (the feeds update at different moments, so allow a few miles).
 const TWIN_DEG = 0.25;
-const TWIN_NEAR_DEG = 0.08;                            // ~5 nm, for pilots matched by position alone
+const TWIN_NEAR_DEG = 0.12;                            // ~7 nm, for pilots matched by position alone
+// Heights can disagree by more than you'd think: the feeds update at different moments (a climbing aircraft moves
+// hundreds of feet in 15 s), and the network clients report a different altitude from the sim's (by 1,000 ft or more
+// at cruise on a cold day). Allow 5% of the height, and at least 600 ft.
+function twinAltOk(f, p) { return Math.abs(f.alt - p.alt) < Math.max(600, 0.05 * Math.max(f.alt, p.alt)); }
 function linkTwins(flarePilots, netPilots) {
-  const byCs = new Map();
-  for (const f of flarePilots) if (f.callsign && f.callsign !== "FLARE") byCs.set(f.callsign.toUpperCase(), f);
+  const byCs = new Map();                              // callsign -> Flare pilots (a group flight can share one)
+  for (const f of flarePilots) if (f.callsign && f.callsign !== "FLARE") {
+    const cs = f.callsign.toUpperCase();
+    (byCs.get(cs) || byCs.set(cs, []).get(cs)).push(f);
+  }
   const twins = new Map();                             // network pilot -> Flare pilot, and back
-  for (const [net, p] of netPilots) {
-    const f = byCs.get(String(p.callsign || "").toUpperCase());
-    if (!f || twins.has(f) || Math.abs(f.lat - p.lat) > TWIN_DEG || Math.abs(f.lon - p.lon) > TWIN_DEG) continue;
+  const link = (net, p, f) => {
     twins.set(p, { net: "flare", id: String(f.fid || ""), p: f });
     twins.set(f, { net, id: String(p.cid || ""), p });
+  };
+  for (const [net, p] of netPilots) {
+    const d = (f) => Math.hypot(f.lat - p.lat, f.lon - p.lon);
+    const f = (byCs.get(String(p.callsign || "").toUpperCase()) || [])
+      .filter((f) => !twins.has(f) && Math.abs(f.lat - p.lat) <= TWIN_DEG && Math.abs(f.lon - p.lon) <= TWIN_DEG)
+      .sort((a, b) => d(a) - d(b))[0];
+    if (f) link(net, p, f);
   }
   // a Flare pilot with no callsign set (shown as FLARE), or a different one: the same aircraft when it's the only
-  // network pilot in the air right next to it, at the same height and speed
+  // network pilot in the air right next to it, at about the same height and speed
   for (const f of flarePilots) {
     if (twins.has(f) || f.on_ground || !isFinite(f.lat) || !isFinite(f.lon)) continue;
     const near = netPilots.filter(([, p]) => !twins.has(p) && !p.on_ground && Math.abs(f.lat - p.lat) < TWIN_NEAR_DEG
       && Math.abs(f.lon - p.lon) < TWIN_NEAR_DEG / Math.max(0.2, Math.cos(f.lat * Math.PI / 180))
       && [f.alt, p.alt, f.gs, p.gs].every((v) => typeof v === "number" && isFinite(v))
-      && Math.abs(f.alt - p.alt) < 600 && Math.abs(f.gs - p.gs) < 40);
+      && twinAltOk(f, p) && Math.abs(f.gs - p.gs) < 40);
     if (near.length !== 1) continue;
-    const [net, p] = near[0];
-    twins.set(p, { net: "flare", id: String(f.fid || ""), p: f });
-    twins.set(f, { net, id: String(p.cid || ""), p });
+    link(near[0][0], near[0][1], f);
   }
   return twins;
 }

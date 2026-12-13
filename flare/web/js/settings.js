@@ -119,6 +119,9 @@ function renderApp(info) {
   $("pause-tod").checked = !!info.settings.pause_tod;
   $("discord-on").checked = info.settings.discord !== false;
   $("hold-end").checked = info.settings.hold_to_end !== false;
+  $("autosave-on").checked = info.settings.autosave !== false;
+  $("autosave-every").value = String(info.settings.autosave_every || 5);
+  $("autosave-every").disabled = info.settings.autosave === false;
   $("discord-on").disabled = !info.discord_available;
   $("discord-msg").textContent = info.discord_available ? t("Shows your route, aircraft and flight phase on your Discord profile while the Discord app is running.")
     + (info.discord_status ? ` ${t("Status")}: ${info.discord_status}` : "")
@@ -270,6 +273,8 @@ $("vis-toggle").onclick = () => setVisible(!(appInfo && appInfo.settings && appI
 $("private-pill").onclick = () => setVisible(true);
 $("pause-tod").onchange = async () => renderApp(await post("/api/settings", { pause_tod: $("pause-tod").checked }));
 $("hold-end").onchange = async () => renderApp(await post("/api/settings", { hold_to_end: $("hold-end").checked }));
+$("autosave-on").onchange = async () => renderApp(await post("/api/settings", { autosave: $("autosave-on").checked }));
+$("autosave-every").onchange = async () => renderApp(await post("/api/settings", { autosave_every: Number($("autosave-every").value) }));
 $("discord-on").onchange = async () => renderApp(await post("/api/settings", { discord: $("discord-on").checked }));
 $("share-position").onchange = async () => renderApp(await post("/api/settings", { share_position: $("share-position").checked }));
 $("weight-units").onchange = async () => { renderApp(await post("/api/settings", { weight_units: $("weight-units").value }));

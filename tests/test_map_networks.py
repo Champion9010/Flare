@@ -402,6 +402,29 @@ console.log(JSON.stringify([tw.get(dave) && tw.get(dave).id, tw.get(anz) && tw.g
 
 
 @pytest.mark.skipif(not __import__("shutil").which("node"), reason="node not installed")
+def test_group_flight_sharing_a_callsign_links_each_pilot(tmp_path):
+    """Two Flare pilots on one group flight both show BAW43C; one flies on VATSIM as BAW43C, the other as BAW1DC,
+    and the heights disagree by 600-1,100 ft at cruise. Each is linked to their own VATSIM aircraft."""
+    import re
+    import subprocess
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "flare/web/js/networks.js").read_text(encoding="utf-8")
+    fn = re.search(r"const TWIN_DEG.*?\n}\n", src, re.S).group(0)
+    script = fn + """
+const alex = {callsign: "BAW43C", fid: 11111111, lat: 52.00, lon: -20.00, alt: 28233, gs: 409};
+const dave = {callsign: "BAW43C", fid: 22222222, lat: 52.60, lon: -24.00, alt: 37449, gs: 446};
+const vAlex = {callsign: "BAW43C", cid: 1000001, lat: 52.02, lon: -19.96, alt: 27602, gs: 408};
+const vDave = {callsign: "BAW1DC", cid: 1000002, lat: 52.61, lon: -23.95, alt: 36361, gs: 446};
+const tw = linkTwins([alex, dave], [["vatsim", vAlex], ["vatsim", vDave]]);
+console.log(JSON.stringify([tw.get(vAlex) && tw.get(vAlex).id, tw.get(vDave) && tw.get(vDave).id,
+  tw.get(alex) && tw.get(alex).id, tw.get(dave) && tw.get(dave).id]));"""
+    f = tmp_path / "group.js"
+    f.write_text(script, encoding="utf-8")
+    out = subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == ["11111111", "22222222", "1000001", "1000002"]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="node not installed")
 def test_your_own_vatsim_aircraft_is_not_drawn_twice(tmp_path):
     """Flare draws you already: your VATSIM copy is found by your CID, or your callsign close to you."""
     import re
