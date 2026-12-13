@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.12.2] - 2026-12-13
+## [1.12.3] - 2026-12-13
 
 ### Added
 - **Your profile.** The **Profile** button at the bottom of the left rail now opens a profile page instead of Settings. At the top: your name, a few lines about you (your bio), your callsign, your daily streak 🔥 and your Premium badge, over a background picture of your choice, with your own profile picture (which also shows on the Profile button). **✎ Edit profile** changes your name and bio, your picture and your background, and links to your account settings. Your name is the one shown on the leaderboard, the live map and to your friends. Under that, your top screenshots and four tabs:
@@ -10,6 +10,7 @@ All notable changes to Flare. Newest first.
   - **Badges**: your milestone badges and their levels.
   - **Flights**: every flight, newest or oldest first, with a search box: type a route such as *EGKK-KMCO* (either way round), an airport, aircraft, registration or flight number. Click a route to see every flight on it, and **📷＋** to add screenshots to that flight.
   - **Gallery**: your screenshots. Add them with the button or drop them on the page. Click one to see it full size, give it a caption, link it to a flight, **★ star** it to show it among your top screenshots, or use it as your background. Pictures stay on this PC and are made smaller as they're added (2,560 px at most).
+- **Friends see your profile.** On a friend's page you now see their profile picture, their background, their bio, their daily streak 🔥, their best badges and their top screenshots (click one to see it full size, with its caption). Only friends who've added you back can see yours. Your pictures are sent to the Flare service made smaller (screenshots 1,280 px, background 1,600 px, picture 256 px), and only when they change. To keep your profile to yourself, turn off **Share my profile** on the Friends page: what was shared is removed from the service straight away.
 - **Turn autosave on or off in Settings.** ⚙ Settings → *In flight* now has **Autosave my flight every … min**: untick it if you don't want Flare saving your MSFS flight, or pick how often it saves (2 to 30 minutes).
 
 ### Fixed

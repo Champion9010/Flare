@@ -213,3 +213,26 @@ def test_edited_flight_is_shared_again_with_its_new_times(tmp_path):
     n = len(calls)
     fr.reshare(fid)                                            # not sharing: nothing sent
     assert len(calls) == n
+
+
+def test_profile_is_relayed_and_cleared_when_not_shared(tmp_path):
+    import base64
+    jpg = b"\xff\xd8\xff\xe0" + b"x" * 20
+    fr, s, _, calls = make(tmp_path, {"friends/profile/put": {"ok": True, "missing": ["avatar"]},
+                                   "friends/profile/get": {"fid": 22222222, "shared": True, "bio": "Hi", "images": []},
+                                   "friends/profile/img": {"ver": "a1", "data": base64.b64encode(jpg).decode()}})
+    assert fr.profile_put({"bio": "Hi", "meta": {"streak": 2}, "images": [{"slot": "avatar", "ver": "a1"}], "extra": 1})["missing"] == ["avatar"]
+    assert calls[-1][1]["bio"] == "Hi" and "extra" not in calls[-1][1]
+    fr.profile_image({"slot": "avatar", "ver": "a1", "data": "abc"})
+    assert calls[-1][0] == "friends/profile/image" and calls[-1][1]["slot"] == "avatar"
+    assert fr.friend_profile(22222222)["bio"] == "Hi"
+    n = len(calls)
+    fr.friend_profile(22222222)
+    assert len(calls) == n                                        # cached for a little while
+    assert fr.friend_image(22222222, "avatar", "a1") == jpg
+    fr.friend_image(22222222, "avatar", "a1")
+    assert len(calls) == n + 1                                    # each picture version is fetched once
+    s.update({"share_profile": False})
+    fr.profile_put({"bio": "Hi", "images": [{"slot": "avatar", "ver": "a1"}]})
+    assert calls[-1][1] == {"key": calls[-1][1]["key"], "clear": True}          # turned off: what was shared goes
+    assert "error" in fr.profile_image({"slot": "avatar", "ver": "a1", "data": "abc"})
