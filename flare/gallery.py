@@ -3,6 +3,9 @@
 Everything stays on this PC, in a `gallery` folder beside the logbook. The page shrinks a picture before sending it
 here (screenshots to 2560 px, the profile picture to 512 px), so the folder stays small. A screenshot can belong to a
 flight in the logbook, have a caption, and be starred to show among your top screenshots.
+
+A screenshot posted from the map (mapshots.py) also keeps where it was taken ("pos": lat, lon, alt, callsign, type and
+airports), its id on the map ("map_id") and how many likes it has there ("likes").
 """
 from __future__ import annotations
 
@@ -19,6 +22,7 @@ MAX_CAPTION = 200
 KINDS = ("background", "avatar")
 # what a picture starts with, by type: only these are kept (and served back as that type)
 MAGIC = {"jpg": (b"\xff\xd8\xff",), "png": (b"\x89PNG\r\n\x1a\n",), "webp": (b"RIFF",)}
+POS_KEYS = ("lat", "lon", "alt", "on_ground", "callsign", "type", "dep", "arr")
 CTYPE = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 
 
@@ -69,13 +73,15 @@ class Gallery:
         return {"shots": self.list(), **{k: (prof.get(k) or {}).get("v") for k in KINDS}}
 
     # ------------------------------------------------------------------ screenshots
-    def add(self, data: str, flight_id=None, caption: str = "") -> dict:
+    def add(self, data: str, flight_id=None, caption: str = "", pos: Optional[dict] = None) -> dict:
         raw, ext = decode(data)
         if raw is None:
             return {"error": ext}
         sid = secrets.token_hex(6)
         shot: dict[str, Any] = {"id": sid, "file": f"{sid}.{ext}", "created": int(time.time() * 1000),
                 "flight_id": _fid(flight_id), "caption": str(caption or "").strip()[:MAX_CAPTION], "top": False}
+        if pos:
+            shot["pos"] = {k: pos.get(k) for k in POS_KEYS if pos.get(k) not in (None, "")}
         with self._lock:
             self.dir.mkdir(parents=True, exist_ok=True)
             (self.dir / shot["file"]).write_bytes(raw)
@@ -109,6 +115,34 @@ class Gallery:
             self._save(d)
             (self.dir / shot["file"]).unlink(missing_ok=True)
         return True
+
+    def get(self, sid: str) -> Optional[dict]:
+        return next((s for s in self._index().get("shots", []) if s.get("id") == sid), None)
+
+    def set_map(self, sid: str, map_id: Optional[str]) -> None:
+        """The screenshot is on the map with this id (None: taken off the map)."""
+        with self._lock:
+            d = self._index()
+            shot = next((s for s in d.get("shots", []) if s.get("id") == sid), None)
+            if not shot:
+                return
+            if map_id:
+                shot["map_id"], shot["likes"] = map_id, int(shot.get("likes") or 0)
+            else:
+                shot.pop("map_id", None)
+            self._save(d)
+
+    def set_likes(self, likes: dict) -> None:
+        """{map id: likes} from the Flare service: kept with each screenshot that's on the map."""
+        with self._lock:
+            d = self._index()
+            changed = False
+            for s in d.get("shots", []):
+                n = likes.get(s.get("map_id") or "")
+                if n is not None and s.get("likes") != n:
+                    s["likes"], changed = n, True
+            if changed:
+                self._save(d)
 
     def forget_flight(self, flight_id: int) -> None:
         """A flight was deleted: its screenshots stay in the gallery, no longer linked to it."""

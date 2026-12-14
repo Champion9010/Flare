@@ -2,13 +2,20 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.13] - 2026-12-14
+## [1.13.1] - 2026-12-14
+
+### Added
+- **Screenshots on the map, with likes.** Click **📷 Post a screenshot** at the top right of the map, or just paste one (Ctrl+V) anywhere on the map, drop one on the window or pick a file. Add a caption if you like and click **Post**. The screenshot is pinned where your aircraft is at that moment and shows as a camera on every Flare pilot's map for a week. It's also added to your profile's gallery, with where it was taken. Hover a camera to see a preview, who posted it and how long ago; click it to see it full size with the flight's callsign, route and aircraft, step through the others with **‹ ›**, and give it a **♥**. Your own are orange; you can take one off the map from there (it stays in your gallery), and deleting it from your gallery takes it off the map too. Untick **Show it on the map for other Flare pilots** to only add it to your gallery; that's the default in private mode, and without the simulator connected it can only go to your gallery. Turn the cameras off with **Screenshots** under the map's Layers.
+- **Your most liked screenshots lead your profile.** Each screenshot on the map shows its likes on your profile (♥), and your top screenshots are now the ones you've starred, then the most liked, then the newest. Your friends see your total likes with your profile.
 
 ### Changed
 - **A new look for profiles.** Your profile and your friends' pages share a fresh design. At the top, your background picture (or your colour) with a frosted name card on it: your picture in an orange ring (gold with Premium), your name, your streak 🔥, callsign, Flare ID and badges as small tags, and your bio. Under the cover, one bar with your headline numbers: flights, flight time, distance, average score and streak (a friend's shows their flights, block time, distance, average landing and smoothest landing). Your top screenshots are now a mosaic, the first one large and the next two beside it, each with its caption; **See all ›** opens your gallery. The Statistics, Badges, Flights and Gallery tabs are underlined tabs, and each statistic has its own icon.
 
 ### Fixed
 - **A friend's numbers no longer sit over their banner.** On a friend's page the Flights, Block time, Distance, Avg landing and Smoothest cards overlapped the bottom of the coloured banner. They're now in their own bar under it.
+
+### Notes
+- The Flare service keeps a smaller copy of each posted screenshot (1,600 px and a 420 px preview), your aircraft's position, altitude, callsign, type and planned airports, and your pilot name, for 30 days; after that the pictures are deleted and only the like count stays. You can post up to 30 screenshots a day.
 
 ## [1.12.6] - 2026-12-13
 

@@ -88,6 +88,7 @@ class Engine:
         self.premium: Any = None             # Flare Premium (status, cloud logbook, parties), set by the app
         self.friends: Any = None             # friends' flights (friends.py), set by the app
         self.teams: Any = None               # teams you're in (teams.py), set by the app
+        self.mapshots: Any = None            # screenshots on the map (mapshots.py), set by the app
         self.autosaver: Any = None           # flight autosave / crash recovery, set by the app
         self.take_notes: Any = None          # returns (and clears) the pilot's notes for the flight just finished
         self.metars: Any = None              # live METAR cache for the EFB
@@ -746,7 +747,29 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
             if path == "/api/gallery":
                 if gallery is None:
                     return self._json({"shots": [], "background": None, "avatar": None})
+                if engine.mapshots is not None and any(x.get("map_id") for x in gallery.list()):
+                    def likes():                         # your screenshots' likes on the map, for next time
+                        got = engine.mapshots.likes()
+                        if got:
+                            gallery.set_likes(got)
+                    threading.Thread(target=likes, daemon=True).start()
                 return self._json(gallery.info())
+            if path == "/api/map/shots":
+                if engine.mapshots is None:
+                    return self._json({"shots": [], "error": "not available"})
+                return self._json(engine.mapshots.list())
+            if path == "/api/map/here":
+                pos = engine.mapshots.position() if engine.mapshots is not None else None
+                return self._json({"pos": pos, "available": engine.mapshots is not None and engine.mapshots.enabled,
+                                   "sharing": bool(app.settings.get("share_position")) if app is not None else False})
+            m = re.fullmatch(r"/api/map/shot/([0-9a-f]{12})/(thumb|full)", path)
+            if m:
+                raw = engine.mapshots.image(m[1], m[2]) if engine.mapshots is not None else None
+                from .gallery import CTYPE, MAGIC
+                ext = next((e for e, heads in MAGIC.items() if raw and any(raw.startswith(h) for h in heads)), None)
+                if not ext or raw is None:
+                    return self._json({"error": "not found"}, 404)
+                return self._send(200, raw, CTYPE[ext], {"Cache-Control": "private, max-age=86400"})
             m = re.fullmatch(r"/api/(gallery|profile)/([a-z0-9]{1,24})", path)
             if m and gallery is not None:
                 f = gallery.shot_file(m[2]) if m[1] == "gallery" else gallery.image_file(m[2])
@@ -1047,6 +1070,47 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 except ValueError:
                     return self._json({"error": "bad json"}, 400)
                 return self._json(engine.hangar.save(data))
+            if path == "/api/map/shot":
+                # a screenshot from the map: into your gallery, tagged with where your aircraft is, and (share) onto
+                # the map for other Flare pilots
+                if gallery is None:
+                    return self._json({"error": "not available"}, 404)
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                if not isinstance(data, dict):
+                    return self._json({"error": "bad request"}, 400)
+                pos = engine.mapshots.position() if engine.mapshots is not None else None
+                caption = str(data.get("caption") or "")
+                r = gallery.add(data.get("data"), data.get("flight_id"), caption, pos=pos)
+                if r.get("error"):
+                    return self._json(r, 400)
+                out = {"ok": True, "shot": r["shot"], "on_map": None}
+                if data.get("share"):
+                    if pos is None:
+                        out["map_error"] = "Your aircraft's position isn't known (is the simulator connected?)"
+                    elif engine.mapshots is None:
+                        out["map_error"] = "Screenshots on the map aren't available here"
+                    else:
+                        m2 = engine.mapshots.share(pos, str(data.get("thumb") or ""), str(data.get("web") or ""), caption)
+                        if m2.get("ok"):
+                            gallery.set_map(r["shot"]["id"], m2["id"])
+                            out["on_map"] = m2.get("shot") or {"id": m2["id"]}
+                            out["shot"] = gallery.get(r["shot"]["id"]) or out["shot"]
+                        else:
+                            out["map_error"] = m2.get("error") or "Couldn't put it on the map"
+                return self._json(out)
+            m = re.fullmatch(r"/api/map/shot/([0-9a-f]{12})/like", path)
+            if m:
+                if engine.mapshots is None:
+                    return self._json({"error": "not available"}, 404)
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                r = engine.mapshots.like(m[1], bool((data or {}).get("like", True)))
+                return self._json(r, 400 if r.get("error") else 200)
             m = re.fullmatch(r"/api/(gallery|profile)(?:/([a-z0-9]{1,24}))?", path)
             if m and path != "/api/profile/share":
                 if gallery is None:
@@ -1394,8 +1458,21 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 ok = engine.hangar.delete(int(tail))
                 return self._json({"deleted": ok}, 200 if ok else 404)
             if self.path.startswith("/api/gallery/") and gallery is not None and re.fullmatch(r"[a-z0-9]{1,24}", tail):
+                shot = gallery.get(tail) or {}
                 ok = gallery.delete(tail)
+                if ok and shot.get("map_id") and engine.mapshots is not None:      # off the map too
+                    threading.Thread(target=engine.mapshots.remove, args=(shot["map_id"],), daemon=True).start()
                 return self._json({"deleted": ok}, 200 if ok else 404)
+            if self.path.startswith("/api/map/shot/") and re.fullmatch(r"[0-9a-f]{12}", tail):
+                # take your screenshot off the map; it stays in your gallery
+                if engine.mapshots is None:
+                    return self._json({"error": "not available"}, 404)
+                r = engine.mapshots.remove(tail)
+                if r.get("ok") and gallery is not None:
+                    for x in gallery.list():
+                        if x.get("map_id") == tail:
+                            gallery.set_map(x["id"], None)
+                return self._json(r, 400 if r.get("error") else 200)
             self._json({"error": "not found"}, 404)
 
         def _sse(self):
