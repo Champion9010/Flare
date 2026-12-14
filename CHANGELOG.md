@@ -12,6 +12,7 @@ All notable changes to Flare. Newest first.
 - **A new look for profiles.** Your profile and your friends' pages share a fresh design. At the top, your background picture (or your colour) with a frosted name card on it: your picture in an orange ring (gold with Premium), your name, your streak 🔥, callsign, Flare ID and badges as small tags, and your bio. Under the cover, one bar with your headline numbers: flights, flight time, distance, average score and streak (a friend's shows their flights, block time, distance, average landing and smoothest landing). Your top screenshots are now a mosaic, the first one large and the next two beside it, each with its caption; **See all ›** opens your gallery. The Statistics, Badges, Flights and Gallery tabs are underlined tabs, and each statistic has its own icon.
 
 ### Fixed
+- **Top screenshots show the whole picture.** With only one top screenshot, it was stretched across the whole page and cut down to a thin strip. Top screenshots now keep their shape: one is shown as a single picture, two side by side, and three as one large picture with two smaller ones beside it.
 - **A friend's numbers no longer sit over their banner.** On a friend's page the Flights, Block time, Distance, Avg landing and Smoothest cards overlapped the bottom of the coloured banner. They're now in their own bar under it.
 
 ### Notes

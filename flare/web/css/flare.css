@@ -1247,10 +1247,13 @@ div.pf-ring { cursor: default; }
 .pf-link { background: none; border: 0; color: var(--brand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 0; }
 .pf-link:hover { text-decoration: underline; }
 /* top screenshots: one large, two stacked beside it */
-.pf-mosaic { display: grid; gap: 10px; height: clamp(200px, 22vw, 330px); grid-template-columns: 1.9fr 1fr; grid-template-rows: 1fr 1fr; }
-.pf-mosaic.n1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
-.pf-mosaic.n2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
-.pf-mosaic.n3 .pf-tile:first-child { grid-row: span 2; }
+/* every tile keeps a screenshot's 16:9 shape, so a picture is never cut down to a strip: one shot is one 16:9 tile,
+   two sit side by side, three are one big tile with two half-size ones stacked beside it */
+.pf-mosaic { display: grid; gap: 10px; max-width: 1040px; grid-template-columns: 2fr 1fr; grid-template-rows: auto auto; }
+.pf-mosaic .pf-tile { aspect-ratio: 16 / 9; }
+.pf-mosaic.n1 { grid-template-columns: minmax(0, 640px); grid-template-rows: auto; }
+.pf-mosaic.n2 { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
+.pf-mosaic.n3 .pf-tile:first-child { grid-row: span 2; aspect-ratio: auto; }
 .pf-tile { position: relative; overflow: hidden; border-radius: 16px; border: 1px solid var(--line); padding: 0; cursor: pointer; background: var(--panel2); min-height: 0; }
 .pf-tile i { position: absolute; inset: 0; background: center / cover; transition: transform .5s cubic-bezier(.2,.7,.2,1); }
 .pf-tile:hover i { transform: scale(1.045); }
@@ -1323,7 +1326,7 @@ div.pf-ring { cursor: default; }
 .pf-nav { top: 50%; transform: translateY(-50%); } .pf-nav.l { left: 12px; } .pf-nav.r { right: 12px; } .pf-nav:disabled { opacity: 0; pointer-events: none; }
 .pf-x { top: 12px; right: 12px; font-size: 16px; }
 .pf-edit { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
-@media (max-width: 700px) { .pf-av { width: 70px; height: 70px; font-size: 24px; } #friends-view .pf-name, .pf-name { font-size: 22px; } .pf-mosaic { height: 200px; } }
+@media (max-width: 700px) { .pf-av { width: 70px; height: 70px; font-size: 24px; } #friends-view .pf-name, .pf-name { font-size: 22px; } .pf-mosaic.n3 { grid-template-columns: 1fr 1fr; } .pf-mosaic.n3 .pf-tile:first-child { grid-row: auto; grid-column: span 2; aspect-ratio: 16 / 9; } }
 /* a friend's shared profile */
 .fr-av.pic { background-size: cover !important; background-position: center !important; }
 
