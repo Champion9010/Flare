@@ -1946,3 +1946,6 @@ Object.assign(I18N.es, {"A Flare pilot": "Un piloto de Flare", "Add a caption (o
 Object.assign(I18N.de, {"See all": "Alle ansehen", "Likes": "Likes"});
 Object.assign(I18N.fr, {"See all": "Tout voir", "Likes": "J'aime"});
 Object.assign(I18N.es, {"See all": "Ver todo", "Likes": "Me gusta"});
+Object.assign(I18N.de, {"Show it on the map (connect the simulator first)": "Auf der Karte zeigen (zuerst den Simulator verbinden)"});
+Object.assign(I18N.fr, {"Show it on the map (connect the simulator first)": "L'afficher sur la carte (connectez d'abord le simulateur)"});
+Object.assign(I18N.es, {"Show it on the map (connect the simulator first)": "Mostrarla en el mapa (conecta primero el simulador)"});
