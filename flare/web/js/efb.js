@@ -308,10 +308,40 @@ function avatar(name, seed, color) {
   return `<div class="lb-av" style="background:${color ? esc(color) : `hsl(${hue} 32% 38%)`}">${esc(ini)}</div>`;
 }
 function pilotName(r) { return r.name || `${t("Flare pilot")} ${r.fid}`; }
+// worst landings: a light-hearted word for how it went
+function roughQuip(r, sort) {
+  if (sort === "unstable") return r.value >= 10 ? t("Go-arounds are free, you know") : r.value >= 4 ? t("Wrestling it down") : t("A bit of a handful");
+  if (sort === "bounces") return r.bounces >= 3 ? t("Full kangaroo 🦘") : r.bounces === 2 ? t("Skipping stones") : t("A little hop");
+  const v = Math.abs(r.fpm || 0);
+  return v >= 1000 ? t("Call the engineers 🔧") : v >= 700 ? t("Passengers applauded… nervously") : v >= 450 ? t("Firm. Very firm.")
+    : v >= 250 ? t("Positive landing") : t("Honestly, not bad");
+}
+function roughRow(r, sort, mine, fr) {
+  const rank = r.rank === 1 ? `<span title="${t("Wooden spoon")}">🥄</span>` : r.rank;
+  const top = r.rank <= 3 ? ` rtop${r.rank}` : "";
+  const who = `<span class="nm"${r.color ? ` style="color:${esc(r.color)}"` : ""}>${esc(pilotName(r))}</span>${r.premium ? premiumBadge() : ""}${fr ? '<span style="color:#22c55e">★</span>' : ""}${mine ? `<small>(${t("you")})</small>` : ""}`;
+  let sub, val;
+  if (sort === "unstable") {
+    sub = `<small>${r.value}/${r.flights} ${t("approaches unstable at 1,000 or 500 ft")}</small>`;
+    val = `${r.value}<small>${t(r.value === 1 ? "unstable approach" : "unstable approaches")}</small>`;
+  } else {
+    const where = [r.type, r.arr ? `${t("into")} ${r.arr}` : "", r.ended ? ago(r.ended) : ""].filter(Boolean).map(esc).join(" · ");
+    const tags = [sort === "bounces" && r.fpm ? `${r.fpm} fpm` : "",
+      sort === "hard" && r.bounces ? `${r.bounces} ${t(r.bounces === 1 ? "bounce" : "bounces")}` : "",
+      r.unstable ? t("Unstable approach") : ""].filter(Boolean).map((x) => `<span class="lb-tag">${esc(x)}</span>`).join("");
+    sub = `<small>${where}</small>${tags ? `<div class="lb-tags">${tags}</div>` : ""}`;
+    val = sort === "bounces" ? `${r.bounces}<small>${t(r.bounces === 1 ? "bounce" : "bounces")}</small>` : `${r.fpm}<small>fpm</small>`;
+  }
+  return `<div class="lb-row rough${top}${mine ? " me" : ""}"><div class="lb-rank">${rank}</div>${avatar(pilotName(r), r.fid, r.color)}
+    <div class="lb-name"><div><div class="lb-who">${who}</div>${sub}</div></div>
+    <div class="lb-val rough"><div>${val}</div><em>${esc(roughQuip(r, sort))}</em></div></div>`;
+}
 async function renderLeaderboard() {
   if (LB.board === "teams" && ["score", "smooth"].includes($("lb-sort").value)) $("lb-sort").value = "time";
-  const period = $("lb-period").value, sort = $("lb-sort").value, limit = Number($("lb-limit").value);
+  const rough = LB.board === "rough";
+  const period = $("lb-period").value, sort = rough ? $("lb-rough").value : $("lb-sort").value, limit = Number($("lb-limit").value);
   $("lb-sort-wrap").style.display = LB.board === "users" || LB.board === "teams" ? "" : "none";
+  $("lb-rough-wrap").hidden = $("lb-rough-note").hidden = !rough;
   document.querySelectorAll('#lb-sort option[value="score"], #lb-sort option[value="smooth"]').forEach((o) => o.hidden = LB.board === "teams");
   document.querySelectorAll("#lb-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.board === LB.board));
   $("lb-list").innerHTML = `<div class="lb-empty">${t("Loading…")}</div>`;
@@ -335,8 +365,10 @@ async function renderLeaderboard() {
         <div><b>${me.totals.score ?? "—"}</b><small>${t("Avg landing")}</small></div></div></div>`;
   } else $("lb-me").innerHTML = "";
   if (d.error && !(d.rows || []).length) { $("lb-list").innerHTML = `<div class="lb-empty">${esc(t(d.error))}</div>`; }
-  else if (!(d.rows || []).length) { $("lb-list").innerHTML = `<div class="lb-empty">${t("No flights in this period yet — be the first!")}</div>`; }
+  else if (!(d.rows || []).length) { $("lb-list").innerHTML = `<div class="lb-empty">${rough ? t("No rough landings in this period. Smooth operators, all of you.")
+    : t("No flights in this period yet — be the first!")}</div>`; }
   else $("lb-list").innerHTML = d.rows.map((r) => {
+    if (rough) return roughRow(r, sort, myFid && r.fid === myFid, friends.has(String(r.fid)));
     const top = r.rank <= 3 ? ` top${r.rank}` : "";
     const rank = r.rank <= 3 ? medal(r.rank) : r.rank;
     if (LB.board === "users") {
@@ -362,6 +394,6 @@ async function renderLeaderboard() {
   $("lb-page").textContent = n ? `${LB.offset + 1}–${LB.offset + n}` : "";
 }
 document.querySelectorAll("#lb-tabs button").forEach((b) => b.onclick = () => { LB.board = b.dataset.board; LB.offset = 0; renderLeaderboard(); });
-["lb-period", "lb-sort", "lb-limit"].forEach((id) => $(id).onchange = () => { LB.offset = 0; renderLeaderboard(); });
+["lb-period", "lb-sort", "lb-rough", "lb-limit"].forEach((id) => $(id).onchange = () => { LB.offset = 0; renderLeaderboard(); });
 $("lb-prev").onclick = () => { LB.offset = Math.max(0, LB.offset - Number($("lb-limit").value)); renderLeaderboard(); };
 $("lb-next").onclick = () => { LB.offset += Number($("lb-limit").value); renderLeaderboard(); };

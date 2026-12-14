@@ -2,11 +2,12 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.13.2] - 2026-12-14
+## [1.13.3] - 2026-12-14
 
 ### Added
 - **Screenshots on the map, with likes.** While the simulator is connected, click **📷 Post a screenshot** at the top right of the map, or just paste one (Ctrl+V) anywhere on the map, drop one on the window or pick a file. Add a caption if you like and click **Post**. The screenshot is pinned where your aircraft is at that moment and shows as a camera on every Flare pilot's map for a week. It's also added to your profile's gallery, with where it was taken. Hover a camera to see a preview, who posted it and how long ago; click it to see it full size with the flight's callsign, route and aircraft, step through the others with **‹ ›**, and give it a **♥**. Your own are orange; you can take one off the map from there (it stays in your gallery), and deleting it from your gallery takes it off the map too. Untick **Show it on the map for other Flare pilots** to only add it to your gallery; that's the default in private mode. (The button only shows while the simulator is connected, because the pin goes where your aircraft is; to add pictures any time, use your profile's Gallery.) Turn the cameras off with **Screenshots** under the map's Layers.
 - **Your most liked screenshots lead your profile.** Each screenshot on the map shows its likes on your profile (♥), and your top screenshots are now the ones you've starred, then the most liked, then the newest. Your friends see your total likes with your profile.
+- **Worst landings on Ranks.** A new **Worst landings** tab on the Ranks page, all in good fun. Pick what to show: the **hardest touchdowns** and the **most bounces** (each row one landing, with the pilot, aircraft, airport, how long ago, and tags for its bounces and an unstable approach), or the pilots with the most **unstable approaches** (unstable at the 1,000 or 500 ft gate). The worst gets the wooden spoon 🥄, and each comes with a word on how it went, from *Honestly, not bad* to *Call the engineers 🔧*. It counts the flights you fly from this version on; pilots hidden from the leaderboard aren't shown.
 
 ### Changed
 - **A new look for profiles.** Your profile and your friends' pages share a fresh design. At the top, your background picture (or your colour) with a frosted name card on it: your picture in an orange ring (gold with Premium), your name, your streak 🔥, callsign, Flare ID and badges as small tags, and your bio. Under the cover, one bar with your headline numbers: flights, flight time, distance, average score and streak (a friend's shows their flights, block time, distance, average landing and smoothest landing). Your top screenshots are now a mosaic, the first one large and the next two beside it, each with its caption; **See all ›** opens your gallery. The Statistics, Badges, Flights and Gallery tabs are underlined tabs, and each statistic has its own icon.
@@ -16,6 +17,7 @@ All notable changes to Flare. Newest first.
 - **A friend's numbers no longer sit over their banner.** On a friend's page the Flights, Block time, Distance, Avg landing and Smoothest cards overlapped the bottom of the coloured banner. They're now in their own bar under it.
 
 ### Notes
+- With each flight uploaded for the leaderboard, Flare now also sends how many times the landing bounced and whether the approach was unstable. Flights already uploaded aren't sent again, so the Worst landings board fills up from the flights you fly from now on.
 - The Flare service keeps a smaller copy of each posted screenshot (1,600 px and a 420 px preview), your aircraft's position, altitude, callsign, type and planned airports, and your pilot name, for 30 days; after that the pictures are deleted and only the like count stays. You can post up to 30 screenshots a day.
 
 ## [1.12.6] - 2026-12-13

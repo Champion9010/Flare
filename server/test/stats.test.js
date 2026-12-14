@@ -80,3 +80,29 @@ test("an airport's Flare flights: top pilots this month, counts this week and to
   assert.deepEqual([a.month, a.week, a.today], [4, 3, 1]);
   assert.equal(stats.airport(sql, "<x>", now).error, "unknown airport");
 });
+
+test("worst landings: hardest touchdowns, most bounces and unstable approaches", { skip: !DatabaseSync }, () => {
+  const sql = fakeSql();
+  stats.migrate(sql);
+  stats.migrate(sql);                                              // adding the columns twice is harmless
+  premium.migrate(sql);
+  const now = Date.UTC(2026, 11, 14, 20, 0);
+  const fl = (uid, fpm, bounces, unstable, extra = {}) => ({ uid, ended: now - 3600000, block_min: 60, distance_nm: 300,
+    fpm, bounces, unstable, type: "A20N", arr: "EGLL", ...extra });
+  stats.upsertUser(sql, 11111111, { name: "Ace" }, now);
+  stats.addFlights(sql, 11111111, [fl("1", -850, 1, true), fl("2", -120, 0, false), fl("3", -300, 3, true)], now);
+  stats.upsertUser(sql, 22222222, { name: "Bea" }, now);
+  stats.addFlights(sql, 22222222, [fl("a", -620, 2, false), fl("b", -900), fl("old", -1500, 5, true, { ended: now - 40 * 86400000 })], now);
+  stats.upsertUser(sql, 33333333, { name: "Hid", hidden: true }, now);
+  stats.addFlights(sql, 33333333, [fl("h", -2000, 6, true)], now);
+
+  const hard = stats.board(sql, { board: "rough", sort: "hard", period: "month" }, now).rows;
+  assert.deepEqual(hard.map((r) => [r.name, r.fpm]), [["Bea", -900], ["Ace", -850], ["Bea", -620], ["Ace", -300], ["Ace", -120]]);
+  assert.equal(hard[1].bounces, 1); assert.equal(hard[1].unstable, true); assert.equal(hard[0].bounces, null);   // older app: unknown
+  const bouncy = stats.board(sql, { board: "rough", sort: "bounces", period: "month" }, now).rows;
+  assert.deepEqual(bouncy.map((r) => [r.name, r.bounces]), [["Ace", 3], ["Bea", 2], ["Ace", 1]]);
+  const shaky = stats.board(sql, { board: "rough", sort: "unstable", period: "month" }, now).rows;
+  assert.deepEqual(shaky.map((r) => [r.name, r.value, r.flights]), [["Ace", 2, 3]]);              // Bea: stable or unknown
+  assert.equal(stats.board(sql, { board: "rough", sort: "hard", period: "all" }, now).rows[0].fpm, -1500);
+
+});

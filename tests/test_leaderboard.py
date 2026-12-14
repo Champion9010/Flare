@@ -2,6 +2,7 @@
 import pytest
 
 from flare.app import Settings
+from flare.flights import landing_details
 from flare.leaderboard import Leaderboard, flight_entry
 from flare.storage import Logbook
 
@@ -27,6 +28,19 @@ def test_flight_entry():
     assert flight_entry(1, rep(slewed=True)) is None                 # teleported: doesn't count
     assert flight_entry(1, rep(landing_id=None)) is None             # never landed
     assert flight_entry(1, rep(flight={"aircraft": "B738", "route_matches": False}))["type"] == "Airbus A320neo"
+
+
+def test_landing_details_for_the_worst_landings_board():
+    gates = lambda *st: {"approach": {"gates": [{"gate_ft": g, "reached": s is not None, "stable": s} for g, s in zip((1000, 500), st)]}}
+    assert landing_details(None) == {"bounces": None, "unstable": None}
+    assert landing_details({"bounces": [{}, {}], **gates(True, False)}) == {"bounces": 2, "unstable": True}
+    assert landing_details({"bounces": [], **gates(True, True)}) == {"bounces": 0, "unstable": False}
+    assert landing_details({**gates(None, None)}) == {"bounces": 0, "unstable": None}     # no gate flown through
+    # newer flights keep them in the summary; older ones read them from the landing report
+    assert flight_entry(1, rep(landing_bounces=1, landing_unstable=False))["bounces"] == 1
+    e = flight_entry(1, rep(), {"bounces": [{}], **gates(False, True)})
+    assert (e["bounces"], e["unstable"]) == (1, True)
+    assert flight_entry(1, rep())["bounces"] is None
 
 
 def make(tmp_path):

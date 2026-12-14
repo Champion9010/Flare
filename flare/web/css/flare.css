@@ -312,6 +312,23 @@ body.view-lb #home, body.view-lb .rview, body.view-lb #badges, body.view-lb #sta
 .lb-me .stats b { display: block; font-size: 15px; }
 .lb-me .stats small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
 .lb-empty { text-align: center; color: var(--muted); padding: 30px; }
+/* worst landings board: the same rows, in Flare orange instead of medals */
+.lb-rough-note { display: flex; gap: 8px; align-items: center; margin: -4px 0 12px; padding: 10px 14px; border-radius: 10px; font-size: 13px;
+  background: color-mix(in srgb, var(--brand) 12%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--line)); }
+.lb-rough-note[hidden], .lb-filters label[hidden] { display: none; }
+.lb-row.rough { padding-top: 6px; padding-bottom: 6px; }
+.lb-row.rough .lb-rank span { font-size: 20px; }
+.lb-row.rtop1 { border-left: 3px solid var(--brand); } .lb-row.rtop2 { border-left: 3px solid var(--brand2); }
+.lb-row.rtop3 { border-left: 3px solid color-mix(in srgb, var(--brand2) 55%, var(--line)); }
+.lb-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lb-who small { display: inline; }
+.lb-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+.lb-tag { font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 99px; color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, transparent); }
+.lb-val.rough { width: 240px; flex: none; gap: 1px; align-content: center; text-align: center; }
+.lb-val.rough > div { font-size: 17px; color: var(--brand); }
+.lb-val.rough small { margin-left: 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.lb-val.rough em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--muted); }
 .prem { display: inline-flex; vertical-align: middle; flex: none; }
 /* flight deck: the card on the live map for starting and following a flight */
 .flight-card { position: absolute; top: 14px; left: 14px; z-index: 600; width: 370px; max-height: calc(100% - 28px); overflow: auto;

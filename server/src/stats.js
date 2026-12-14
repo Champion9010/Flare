@@ -16,6 +16,12 @@ export function migrate(sql) {
     fid INTEGER, uid TEXT, ended INTEGER, block_min REAL, distance_nm REAL, score INTEGER, fpm INTEGER,
     type TEXT, dep TEXT, arr TEXT, sim TEXT, PRIMARY KEY (fid, uid))`);
   sql.exec(`CREATE INDEX IF NOT EXISTS flights_ended ON flights (ended)`);
+  // landing details for the worst landings board (null for flights uploaded before 1.14)
+  for (const col of ["bounces", "unstable"]) {
+    if (!sql.exec("PRAGMA table_info(flights)").toArray().some((c) => c.name === col)) {
+      sql.exec(`ALTER TABLE flights ADD COLUMN ${col} INTEGER`);
+    }
+  }
 }
 
 export function periodStart(period, now = Date.now()) {
@@ -68,9 +74,12 @@ export function cleanFlight(f, now = Date.now()) {
   if (ended < now - 5 * 365 * 86400000) return null;
   const score = Number.isFinite(Number(f.score)) && f.score !== null ? Math.max(0, Math.min(100, Math.round(f.score))) : null;
   const fpm = Number.isFinite(Number(f.fpm)) && f.fpm !== null && Math.abs(f.fpm) <= 3000 ? Math.round(f.fpm) : null;
+  const bounces = f.bounces === null || f.bounces === undefined || !Number.isFinite(Number(f.bounces)) ? null
+    : Math.max(0, Math.min(20, Math.round(f.bounces)));
+  const unstable = f.unstable === null || f.unstable === undefined ? null : f.unstable ? 1 : 0;
   const ap = (v) => { const s = String(v ?? "").toUpperCase(); return AIRPORT.test(s) ? s : ""; };
   return { uid, ended: Math.round(ended), block_min: Math.round(block * 10) / 10, distance_nm: Math.round(dist * 10) / 10,
-    score, fpm, type: String(f.type ?? "").replace(/[^\p{L}\p{N} \-_./()]/gu, "").trim().slice(0, 40),
+    score, fpm, bounces, unstable, type: String(f.type ?? "").replace(/[^\p{L}\p{N} \-_./()]/gu, "").trim().slice(0, 40),
     dep: ap(f.dep), arr: ap(f.arr), sim: ["msfs", "xplane"].includes(f.sim) ? f.sim : "other" };
 }
 
@@ -81,9 +90,9 @@ export function addFlights(sql, fid, flights, now = Date.now()) {
     if (!f) continue;
     const exists = sql.exec("SELECT 1 FROM flights WHERE fid = ? AND uid = ?", fid, f.uid).toArray().length;
     if (exists) { accepted++; continue; }
-    sql.exec(`INSERT INTO flights (fid, uid, ended, block_min, distance_nm, score, fpm, type, dep, arr, sim)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, fid, f.uid, f.ended, f.block_min, f.distance_nm, f.score, f.fpm,
-      f.type, f.dep, f.arr, f.sim);
+    sql.exec(`INSERT INTO flights (fid, uid, ended, block_min, distance_nm, score, fpm, bounces, unstable, type, dep, arr, sim)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, fid, f.uid, f.ended, f.block_min, f.distance_nm, f.score, f.fpm,
+      f.bounces, f.unstable, f.type, f.dep, f.arr, f.sim);
     accepted++;
   }
   return accepted;
@@ -115,6 +124,7 @@ export function board(sql, { board: kind = "users", period = "month", sort = "ti
       since, limit, offset).toArray();
     return { rows: rows.map((r, i) => ({ rank: offset + i + 1, name: r.type, value: r.flights, flights: r.flights, minutes: Math.round(r.minutes) })) };
   }
+  if (kind === "rough") return roughBoard(sql, sort, since, limit, offset, now);
   const q = userQuery(sort);
   const rows = sql.exec(`SELECT f.fid AS fid, u.name AS name, u.premium AS premium, u.premium_until AS premium_until,
       u.paid_until AS paid_until, u.color AS color,
@@ -124,6 +134,31 @@ export function board(sql, { board: kind = "users", period = "month", sort = "ti
   return { rows: rows.map((r, i) => ({ rank: offset + i + 1, fid: r.fid, name: r.name || "", premium: isPremium(r, now),
     color: isPremium(r, now) ? r.color || null : null,
     value: Math.round(r.value * 10) / 10, flights: r.flights })) };
+}
+
+export const ROUGH_SORTS = ["hard", "bounces", "unstable"];
+
+/** The worst landings board, all in good fun. `hard`: the hardest touchdowns; `bounces`: the bounciest landings
+ *  (each row one landing); `unstable`: the pilots with the most unstable approaches. */
+function roughBoard(sql, sort, since, limit, offset, now) {
+  const who = (r) => ({ fid: r.fid, name: r.name || "", premium: isPremium(r, now), color: isPremium(r, now) ? r.color || null : null });
+  const pilot = `f.fid AS fid, u.name AS name, u.premium AS premium, u.premium_until AS premium_until,
+      u.paid_until AS paid_until, u.color AS color`;
+  if (sort === "unstable") {
+    const rows = sql.exec(`SELECT ${pilot}, SUM(f.unstable) AS value, COUNT(*) AS checked FROM flights f JOIN users u USING (fid)
+        WHERE f.ended >= ? AND u.hidden = 0 AND f.unstable IS NOT NULL GROUP BY f.fid HAVING SUM(f.unstable) > 0
+        ORDER BY value DESC, value * 1.0 / checked DESC, f.fid LIMIT ? OFFSET ?`, since, limit, offset).toArray();
+    return { rows: rows.map((r, i) => ({ rank: offset + i + 1, ...who(r), value: r.value, flights: r.checked })) };
+  }
+  const bouncy = sort === "bounces";
+  const rows = sql.exec(`SELECT ${pilot}, f.uid AS uid, f.ended AS ended, f.fpm AS fpm, f.bounces AS bounces, f.unstable AS unstable,
+      f.score AS score, f.type AS type, f.arr AS arr FROM flights f JOIN users u USING (fid)
+      WHERE f.ended >= ? AND u.hidden = 0 AND ${bouncy ? "f.bounces > 0" : "f.fpm IS NOT NULL AND f.fpm < 0"}
+      ORDER BY ${bouncy ? "f.bounces DESC, ABS(COALESCE(f.fpm, 0)) DESC" : "ABS(f.fpm) DESC, f.bounces DESC"}, f.ended DESC
+      LIMIT ? OFFSET ?`, since, limit, offset).toArray();
+  return { rows: rows.map((r, i) => ({ rank: offset + i + 1, ...who(r), value: bouncy ? r.bounces : Math.abs(r.fpm),
+    fpm: r.fpm, bounces: r.bounces, unstable: r.unstable === null ? null : !!r.unstable, score: r.score,
+    type: r.type, arr: r.arr, ended: r.ended })) };
 }
 
 /** Flare flights at one airport (to or from it): this month's top pilots there, and the counts this month, week and today. */
