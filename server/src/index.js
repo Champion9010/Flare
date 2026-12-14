@@ -25,6 +25,9 @@
 //   POST   /v1/friends/profile/put {key, bio, meta, images: [{slot, ver, caption}] | clear} -> {missing: [slot]}
 //   POST   /v1/friends/profile/image {key, slot, ver, caption, data}   one picture (base64 JPEG/PNG/WebP)
 //   POST   /v1/friends/profile/get {key, fid} · /v1/friends/profile/img {key, fid, slot}   (mutual friends only)
+//   POST   /v1/shots/post {key, name?, lat, lon, alt, caption, meta, thumb, data} -> {id, shot}   a screenshot on the map
+//   POST   /v1/shots/list {key} -> {shots}  ·  /v1/shots/img {key, id, size: thumb|full} -> {data}
+//   POST   /v1/shots/like {key, id, like} -> {likes, liked}  ·  /v1/shots/mine {key}  ·  /v1/shots/delete {key, id}
 //   POST   /v1/teams {key} -> {teams: [{id, name, tag, color, role, members, fids}]}
 //   POST   /v1/teams/create|join|leave|get|update|kick|role|delete {key, team, ...}   (see teams.js)
 //   GET    /v1/leaderboard?board=teams&period=&sort=        public team rankings
@@ -37,6 +40,7 @@ import * as premium from "./premium.js";
 import * as friends from "./friends.js";
 import * as friendprofile from "./friendprofile.js";
 import * as teams from "./teams.js";
+import * as mapshots from "./mapshots.js";
 import { profilePage } from "./pages.js";
 export { Tracks } from "./tracks.js";
 
@@ -62,6 +66,7 @@ export class Presence {
     friends.migrate(this.sql);
     friendprofile.migrate(this.sql);
     teams.migrate(this.sql);
+    mapshots.migrate(this.sql);
     // Live positions and paths are kept in storage too: Cloudflare restarts Durable Objects now and then, and
     // with them only in memory everyone vanished from the map until their next report.
     this.started = Date.now();
@@ -279,6 +284,20 @@ export class Presence {
       const r = friendprofile.image(this.sql, fid, b.fid, b.slot);
       return json(r, r.error ? (r.error === "not found" ? 404 : 403) : 200);
     }
+    if (path.startsWith("/v1/shots/")) {
+      const action = path.slice("/v1/shots/".length);
+      let r;
+      if (action === "post") {
+        if (b.name !== undefined) stats.upsertUser(this.sql, fid, { name: b.name });
+        r = mapshots.post(this.sql, fid, b);
+      } else if (action === "list") return json(mapshots.list(this.sql, fid));
+      else if (action === "img") r = mapshots.image(this.sql, b.id, b.size);
+      else if (action === "like") r = mapshots.like(this.sql, fid, b.id, b.like !== false);
+      else if (action === "mine") return json(mapshots.mine(this.sql, fid));
+      else if (action === "delete") r = mapshots.remove(this.sql, fid, b.id);
+      else return json({ error: "not found" }, 404);
+      return json(r, r.error ? (r.error === "not found" ? 404 : 400) : 200);
+    }
     if (path === "/v1/teams") return json(teams.mine(this.sql, fid));
     if (path.startsWith("/v1/teams/")) {
       const action = path.slice("/v1/teams/".length);
@@ -314,6 +333,7 @@ export class Presence {
       if (r.error) return json(r, 409);
       friends.forget(this.sql, fid);
       friendprofile.forget(this.sql, fid);
+      mapshots.forget(this.sql, fid);
       teams.forget(this.sql, fid);
       this.board.leave(id);
       for (const [pid, e] of this.board.pilots) if (e.pilot && e.pilot.fid === fid) this.board.leave(pid);

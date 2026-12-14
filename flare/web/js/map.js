@@ -304,11 +304,13 @@ async function openMap() {
     document.querySelectorAll("[data-net]").forEach((cb) => cb.onchange = () => { saveLayers(); pollNetworks(true); });
     $("mp-live").onclick = () => { MAP.flight = null; stopPlayback(); liveMode(); };
     restoreLayers();
+    wireShots();
   }
   $("map-style").value = ((appInfo && appInfo.settings) || {}).map_style || "auto";
   fitMapHeight();
   setTimeout(() => { MAP.map.invalidateSize(); fitMinZoom(); }, 50);
   loadPremium().then(() => pollNetworks(true));
+  if (typeof loadShots === "function") loadShots();
   if (MAP.flight) showFlightOnMap(MAP.flight); else liveMode();
 }
 function saveLayers() {
@@ -316,7 +318,7 @@ function saveLayers() {
   post("/api/settings", { map_layers: on.join(",") });
 }
 // the Layers boxes, kept in Flare's settings so they come back after a restart ("Follow my aircraft" always starts on)
-const MAP_OPTS = ["ml-plan", "ml-procs", "ml-ground", "ml-trails", "ml-radar", "ml-routes", "ml-busy", "ml-scenery"];
+const MAP_OPTS = ["ml-plan", "ml-procs", "ml-ground", "ml-trails", "ml-radar", "ml-routes", "ml-busy", "ml-scenery", "ml-shots"];
 const MAP_OPTS_OLD = { "ml-procs": "flare.procs", "ml-ground": "flare.ground", "ml-trails": "flare.trails", "ml-radar": "flare.radar",
   "ml-routes": "flare.ml-routes", "ml-busy": "flare.ml-busy" };        // where older versions kept them (browser storage)
 function saveMapOptions() {
@@ -338,6 +340,7 @@ function restoreLayers() {
   MAP.traffic.trails = $("ml-trails").checked; MAP.traffic._redraw();
   radarLayer(); drawMyRoutes(); drawGround(); pollNetworks(true);
   redrawPlan(); sceneryLayerSync();
+  if (typeof drawShots === "function") { drawShots(); loadShots(); }
 }
 // ---- live
 function liveMode() {

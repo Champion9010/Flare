@@ -163,6 +163,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     from .friends import Friends
     engine.friends = Friends(settings, logbook, key=engine.presence.key, enabled=not a.demo, publish=hub.publish)
     engine.friends.start()
+    from .mapshots import MapShots
+    engine.mapshots = MapShots(settings, engine, key=engine.presence.key, flight=lambda: app.flight, enabled=not a.demo)
     from .teams import Teams
     engine.teams = Teams(settings, key=engine.presence.key, enabled=not a.demo,
                          on_joined=lambda: engine.leaderboard.kick() if engine.leaderboard is not None else None)

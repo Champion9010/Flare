@@ -9,6 +9,11 @@ async function loadGallery() {
   paintMeAvatar();
 }
 const shotUrl = (s) => `/api/gallery/${s.id}`;
+/** Your top screenshots: the ones you starred, then the most liked on the map, then the newest. */
+function topShots(n = 3) {
+  return [...PR.shots].sort((a, b) => (!!b.top - !!a.top) || ((b.likes || 0) - (a.likes || 0)) || (b.created - a.created)).slice(0, n);
+}
+const likesBadge = (s) => s.likes ? `<span class="pf-likes" title="${t("Likes on the map")}"><i>♥</i>${s.likes}</span>` : "";
 const pfInitials = (name) => name ? name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() : "✈";
 /** The Profile button at the bottom of the rail shows your picture once you've set one. */
 function paintMeAvatar() {
@@ -70,7 +75,7 @@ async function renderProfile() {
   const name = (st.pilot_name || "").trim(), bio = (st.bio || "").trim();
   const streak = (ach.streak || {}).current || 0;
   const prem = typeof PREM !== "undefined" && PREM && PREM.active;
-  const top = PR.shots.filter((s) => s.top).concat(PR.shots.filter((s) => !s.top)).slice(0, 3);
+  const top = topShots();
   const v = $("profile-view");
   v.innerHTML = `<div class="pf-hero ${PR.bg ? "has-bg" : ""}" style="${PR.bg ? `background-image:url(/api/profile/background?v=${PR.bg})` : ""}">
       <div class="pf-shade"></div>
@@ -93,7 +98,7 @@ async function renderProfile() {
     <div class="pf-body">
       ${top.length ? `<div class="pf-cap">${t("Top screenshots")}</div>
         <div class="pf-top">${top.map((s) => `<button class="pf-shot" data-shot="${s.id}" style="background-image:url(${shotUrl(s)})">
-          ${s.top ? `<span class="pf-star">★</span>` : ""}</button>`).join("")}</div>` : ""}
+          ${s.top ? `<span class="pf-star">★</span>` : ""}${likesBadge(s)}</button>`).join("")}</div>` : ""}
       <div class="lb-tabs pf-tabs">${[["stats", "Statistics"], ["badges", "Badges"], ["flights", "Flights"], ["gallery", "Gallery"]]
         .map(([k, l]) => `<button data-tab="${k}" class="${PR.tab === k ? "on" : ""}">${t(l)}${k === "gallery" && PR.shots.length ? ` <small>${PR.shots.length}</small>` : ""}</button>`).join("")}</div>
       <div id="pf-tab"></div>
@@ -113,6 +118,18 @@ async function renderProfile() {
   }
   ({ stats: pfStats, badges: pfBadges, flights: pfFlights, gallery: pfGallery }[PR.tab] || pfStats)();
   queueProfileShare();
+  refreshLikes();
+}
+/** Likes on your screenshots from the map are fetched in the background: look again shortly, and redraw if they changed. */
+function refreshLikes() {
+  if (!PR.shots.some((s) => s.map_id) || Date.now() - (PR.likesAt || 0) < 60000) return;
+  PR.likesAt = Date.now();
+  const before = JSON.stringify(PR.shots.map((s) => s.likes || 0));
+  setTimeout(async () => {
+    await loadGallery();
+    if (JSON.stringify(PR.shots.map((s) => s.likes || 0)) !== before && document.body.classList.contains("view-profile")
+        && !$("pf-shot-modal").classList.contains("show") && !PR.editing) renderProfile();
+  }, 2500);
 }
 
 function profileMenu() {
@@ -312,7 +329,7 @@ function pfGallery() {
       <button class="btn primary" id="pf-up">＋ ${t("Add screenshots")}</button>
       <span class="sub">${t("or drop pictures here. They stay on this PC.")}</span><span class="sub" id="pf-upmsg"></span></div>
     <div class="pf-grid">${PR.shots.map((s) => `<button class="pf-gi" data-shot="${s.id}" style="background-image:url(${shotUrl(s)})">
-        ${s.top ? `<span class="pf-star">★</span>` : ""}
+        ${s.top ? `<span class="pf-star">★</span>` : ""}${likesBadge(s)}
         <span class="pf-gcap">${esc(s.caption || flightLabel(s.flight_id) || "")}</span></button>`).join("")
       || `<div class="empty" style="grid-column:1/-1">${t("No screenshots yet. Add your best shots from your flights; star them to show them at the top of your profile.")}</div>`}</div>`;
   $("pf-up").onclick = async () => { const fs = await pickFiles(true); if (fs.length) uploadShots(fs); };
@@ -342,7 +359,9 @@ function openShot(id) {
         <button class="btn" id="ps-bg">🖼 ${t("Use as background")}</button>
         ${s.flight_id ? `<button class="btn" id="ps-open">📒 ${t("Open the flight")}</button>` : ""}
         <span style="flex:1"></span><button class="btn" id="ps-del" style="color:var(--bad)">${t("Delete")}</button></div>
-      <div class="sub">${t("Added")} ${new Date(s.created).toLocaleString()}</div></div>`;
+      <div class="sub">${t("Added")} ${new Date(s.created).toLocaleString()}${s.pos && s.pos.lat != null ? ` · 📍 ${esc([s.pos.callsign,
+        s.pos.dep || s.pos.arr ? `${s.pos.dep || "?"} → ${s.pos.arr || "?"}` : "", `${(+s.pos.lat).toFixed(3)}, ${(+s.pos.lon).toFixed(3)}`].filter(Boolean).join(" · "))}` : ""}
+        ${s.map_id ? ` · ${t("On the map")} · <b style="color:#ec4899">♥</b> ${s.likes || 0}` : ""}</div></div>`;
   $("pf-shot-modal").classList.add("show");
   const save = async (ch) => { const r = await post(`/api/gallery/${s.id}`, ch); if (r.shot) Object.assign(s, r.shot); };
   $("ps-cap").onchange = () => save({ caption: $("ps-cap").value });
@@ -351,7 +370,7 @@ function openShot(id) {
   $("ps-bg").onclick = async () => { await post("/api/profile/background", { shot: s.id }); closeShot(); };
   if ($("ps-open")) $("ps-open").onclick = () => { $("pf-shot-modal").classList.remove("show"); openFlight(s.flight_id); };
   $("ps-del").onclick = async () => {
-    if (!confirm(t("Delete this screenshot?"))) return;
+    if (!confirm(s.map_id ? t("Delete this screenshot? It comes off the map too.") : t("Delete this screenshot?"))) return;
     await post(`/api/gallery/${s.id}`, null, "DELETE"); closeShot();
   };
   $("pf-prev").onclick = () => openShot(PR.shots[i - 1].id);
@@ -403,13 +422,14 @@ async function shareProfile() {
         fetch("/api/flights").then((r) => r.json()).catch(() => [])]);
       const route = (id) => { const f = (flights || []).find((x) => x.id === id);
         return f ? [f.flight_no, `${f.origin || "?"} → ${f.destination || "?"}`].filter(Boolean).join(" · ") : ""; };
-      const top = PR.shots.filter((x) => x.top).concat(PR.shots.filter((x) => !x.top)).slice(0, 3);
+      const top = topShots();
       const images = [];
       if (PR.avatar) images.push({ slot: "avatar", ver: PR.avatar, url: `/api/profile/avatar?v=${PR.avatar}`, size: SHARE_SIZE.avatar });
       if (PR.bg) images.push({ slot: "background", ver: PR.bg, url: `/api/profile/background?v=${PR.bg}`, size: SHARE_SIZE.background });
       top.forEach((x, i) => images.push({ slot: `shot${i + 1}`, ver: x.id, caption: x.caption || route(x.flight_id), url: shotUrl(x), size: SHARE_SIZE.shot }));
       const sk = ach.streak || {};
       const meta = { streak: sk.current || 0, best: sk.best || 0, last_day: sk.last_day || null,
+        likes: PR.shots.reduce((n, x) => n + (x.likes || 0), 0),
         badges: (ach.milestones || []).filter((m) => m.level).sort((a, b) => b.level - a.level).slice(0, 6)
           .map((m) => ({ id: m.id, icon: m.icon, name: m.name, level: m.level, max: m.max_level, tier: m.tier })) };
       body = { bio: (st.bio || "").trim(), meta, images: images.map(({ slot, ver, caption }) => ({ slot, ver, caption: caption || "" })) };

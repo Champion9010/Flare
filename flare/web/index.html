@@ -165,6 +165,9 @@
     <div id="atc-card" class="atc-card"></div>
     <div class="flight-card" id="flight-card"></div>
     <div class="map-right">          <!-- Layers, and under it ATC on your route -->
+      <button class="mf-btn shot-btn" id="shot-btn" title="Post a screenshot from your flight: it's pinned where your aircraft is, for other Flare pilots to see and like">
+        <span class="mf-ic shot-ic"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9.2 4.5h5.6l1.4 2H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2h2.8l1.4-2zM12 8.6a3.9 3.9 0 1 0 0 7.8 3.9 3.9 0 0 0 0-7.8zm0 1.8a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2z"/></svg></span>
+        <span class="mf-label">Post a screenshot</span></button>
       <button class="mf-btn ofp-btn" id="ofp-btn" style="display:none" title="Your SimBrief OFP: the full plan, times, weights, nav log, winds, weather and NOTAMs">
         <span class="mf-ic">📄</span><span class="mf-label">SimBrief OFP</span><b class="ofp-btn-id" id="ofp-btn-id"></b></button>
       <div class="map-friends" id="map-friends" style="display:none">
@@ -194,6 +197,7 @@
           <label class="mrow"><input type="checkbox" id="ml-routes"> My routes</label>
           <label class="mrow"><input type="checkbox" id="ml-scenery" checked> My add-on scenery <i class="ndot" style="background:#4ade80;margin-left:auto"></i></label>
           <label class="mrow"><input type="checkbox" id="ml-busy" checked> Busy airports</label>
+          <label class="mrow"><input type="checkbox" id="ml-shots" checked> Screenshots <i class="ndot" style="background:#fff;margin-left:auto;box-shadow:0 0 0 1px #888"></i></label>
           <div class="map-h">Online networks</div>
           <label class="mrow"><input type="checkbox" data-net="flare" data-what="pilots"><i class="ndot" data-dot="flare"></i> <span>Flare pilots</span><b class="cnt" data-cnt="flare:pilots"></b></label>
           <label class="mrow"><input type="checkbox" data-net="vatsim" data-what="pilots"><i class="ndot" data-dot="vatsim"></i> <span>VATSIM traffic</span><b class="cnt" data-cnt="vatsim:pilots"></b></label>
@@ -236,6 +240,7 @@
       <button class="btn" id="taxi-undo" title="Remove the last taxiway">↶</button><button class="btn" id="taxi-clear">Clear</button>
       <div class="taxi-msg" id="taxi-msg"></div>
     </div>
+    <div class="shot-toast" id="shot-toast"></div>
     <div class="map-gnd-loading" id="map-gnd-loading" style="display:none"><span class="spin"></span><span id="map-gnd-loading-text">Loading airport layout…</span></div>
     <div class="map-play" id="map-play" style="display:none">
       <button class="btn primary" id="mp-play">▶</button>
@@ -351,6 +356,8 @@
   <div class="flex"><h2 class="grow" id="saves-title">Flight saves</h2><button class="btn" id="saves-close">Close</button></div>
   <div id="saves-body"><div class="msg">Loading…</div></div>
 </div></div>
+<div class="modal shot-post-modal" id="shot-post-modal"><div class="sheet shot-post" role="dialog" id="shot-post"></div></div>
+<div class="modal shot-view-modal" id="shot-view-modal"><div class="shot-view" role="dialog" id="shot-view"></div></div>
 <div class="modal pf-shot-modal" id="pf-shot-modal"><div class="sheet pf-shot-sheet" role="dialog" id="pf-shot-sheet"></div></div>
 <div class="modal" id="hangar-modal"><div class="sheet hg-sheet" role="dialog" aria-labelledby="hg-title" id="hg-sheet"></div></div>
 <div class="modal" id="times-modal"><div class="sheet" role="dialog" aria-labelledby="ft-title" style="max-width:520px">
@@ -558,6 +565,7 @@
 <script src="/js/friends.js"></script>
 <script src="/js/teams.js"></script>
 <script src="/js/profile.js"></script>
+<script src="/js/shots.js"></script>
 <script src="/js/start.js"></script>
 </body>
 </html>
