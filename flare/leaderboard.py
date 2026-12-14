@@ -1,7 +1,7 @@
 """Leaderboard: upload completed flights to the Flare live service and fetch the rankings.
 
 Only finished flights count (a landing, no slew/teleport). Each flight is uploaded once, with its
-block time, distance flown, landing score and touchdown rate, aircraft type and airports. Pilots can
+block time, distance flown, landing score and touchdown rate, bounces and approach stability, aircraft type and airports. Pilots can
 opt out (they're then hidden from every board) and choose the name shown. Pilots in a team upload their
 flights even when they've opted out, so their teams see them; they stay hidden from the public boards.
 """
@@ -15,6 +15,7 @@ import urllib.parse
 from datetime import datetime
 from typing import Callable, Optional
 
+from .flights import landing_details
 from .presence import _get, _post, server_url
 
 log = logging.getLogger(__name__)
@@ -29,8 +30,9 @@ def flight_uid(row_id: int, rep: dict) -> str:
     return rep.get("cloud_uid") or f"{row_id}:{rep.get('created_at', '')}"
 
 
-def flight_entry(row_id: int, rep: dict) -> Optional[dict]:
-    """What gets uploaded for one logged flight, or None if it doesn't count."""
+def flight_entry(row_id: int, rep: dict, landing: Optional[dict] = None) -> Optional[dict]:
+    """What gets uploaded for one logged flight, or None if it doesn't count. `landing` is the flight's landing
+    report, for flights logged before the flight summary kept its bounces and approach stability."""
     if rep.get("slewed") or not rep.get("landing_id"):
         return None
     times, dist = rep.get("times") or {}, rep.get("distance") or {}
@@ -43,7 +45,9 @@ def flight_entry(row_id: int, rep: dict) -> Optional[dict]:
     except ValueError:
         ended = None
     plan = rep.get("flight") or {}
-    return {"uid": flight_uid(row_id, rep), "ended": ended, "block_min": block,
+    rough = ({"bounces": rep.get("landing_bounces"), "unstable": rep.get("landing_unstable")}
+             if "landing_bounces" in rep else landing_details(landing))
+    return {**rough, "uid": flight_uid(row_id, rep), "ended": ended, "block_min": block,
             "distance_nm": dist.get("flown_nm") or dist.get("great_circle_nm") or 0,
             "score": rep.get("landing_score"), "fpm": rep.get("landing_vs_fpm"),
             "type": (plan.get("aircraft") if plan.get("route_matches", True) else "") or rep.get("aircraft") or "",
@@ -91,7 +95,10 @@ class Leaderboard:
                 batch = []
                 for r in rows:
                     try:
-                        e = flight_entry(r["id"], json.loads(r["report"]))
+                        rep = json.loads(r["report"])
+                        land = (self.logbook.get(rep["landing_id"])
+                                if rep.get("landing_id") and "landing_bounces" not in rep else None)
+                        e = flight_entry(r["id"], rep, land)
                     except (ValueError, TypeError):
                         e = None
                     if e:

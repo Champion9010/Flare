@@ -83,7 +83,7 @@
     <div class="lb-head"><div class="hello">Leaderboard</div>
       <div class="muted">Rankings across Flare pilots, airports and aircraft.</div></div>
     <div class="lb-tabs" id="lb-tabs">
-      <button data-board="users" class="on">Pilots</button><button data-board="airports">Airports</button><button data-board="aircraft">Aircraft</button><button data-board="teams">Teams</button></div>
+      <button data-board="users" class="on">Pilots</button><button data-board="airports">Airports</button><button data-board="aircraft">Aircraft</button><button data-board="teams">Teams</button><button data-board="rough">Worst landings</button></div>
     <div class="lb-filters">
       <label><span>Time period</span><select id="lb-period">
         <option value="today">Today</option><option value="week">This week</option><option value="month" selected>This month</option>
@@ -91,8 +91,12 @@
       <label id="lb-sort-wrap"><span>Sort by</span><select id="lb-sort">
         <option value="time">Flight time</option><option value="flights">Flights</option><option value="distance">Distance</option>
         <option value="score">Landing score (average)</option><option value="smooth">Smoothest landing</option></select></label>
+      <label id="lb-rough-wrap" hidden><span>Show</span><select id="lb-rough">
+        <option value="hard">Hardest touchdowns</option><option value="bounces">Most bounces</option>
+        <option value="unstable">Unstable approaches</option></select></label>
       <label><span>Per page</span><select id="lb-limit"><option>25</option><option>50</option><option>100</option></select></label>
     </div>
+    <div id="lb-rough-note" class="lb-rough-note" hidden>🙈 <span>The landings we'd rather forget. All in good fun: everyone has an arrival like this now and then.</span></div>
     <div id="lb-me"></div>
     <div id="lb-list" class="lb-list"></div>
     <div class="lb-pager"><button class="btn" id="lb-prev">‹ Previous</button><span id="lb-page"></span><button class="btn" id="lb-next">Next ›</button></div>

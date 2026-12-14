@@ -218,6 +218,16 @@ def _fuel(a: Optional[dict], b: Optional[dict]) -> Optional[float]:
     return round(a["fuel_lb"] - b["fuel_lb"])
 
 
+def landing_details(land: Optional[dict]) -> dict:
+    """From a landing report: how many times it bounced, and whether the approach was unstable at a gate
+    (1,000 or 500 ft). None where it isn't known (no report, or no gate was flown through)."""
+    if not land:
+        return {"bounces": None, "unstable": None}
+    gates = [g for g in (land.get("approach") or {}).get("gates") or [] if g.get("reached") and g.get("stable") is not None]
+    return {"bounces": len(land.get("bounces") or []),
+            "unstable": any(g["stable"] is False for g in gates) if gates else None}
+
+
 def summarise(f: dict) -> dict:
     dep, land = f.get("departure"), f.get("landing")
     first = f.get("block_off") or f.get("takeoff")
@@ -232,6 +242,7 @@ def summarise(f: dict) -> dict:
     total = round(sum(w * v for w, v in scores) / sum(w for w, _ in scores)) if scores else 0
     origin = ((dep or {}).get("runway") or {}).get("airport")
     dest = ((land or {}).get("runway") or {}).get("airport")
+    rough = landing_details(land)
     return {
         "created_at": f["created_at"],
         "aircraft": f.get("aircraft") or (land or dep or {}).get("aircraft", ""),
@@ -241,6 +252,7 @@ def summarise(f: dict) -> dict:
         "departure_score": (dep or {}).get("score", {}).get("total"),
         "landing_score": (land or {}).get("score", {}).get("total"),
         "landing_vs_fpm": (land or {}).get("touchdown", {}).get("vs_fpm"),
+        **({"landing_bounces": rough["bounces"], "landing_unstable": rough["unstable"]} if land else {}),
         "air_start": dep is None,
         "touch_and_gos": f["touch_and_gos"], "slewed": f["slewed"],
         "times": {
