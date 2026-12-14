@@ -122,14 +122,29 @@ function frBanner() {
   const img = (slot) => p && (p.images || []).find((i) => i.slot === slot);
   const url = (i) => `/api/friends/profile/img?fid=${FR.fid}&slot=${i.slot}&v=${i.ver}`;
   const bg = img("background"), av = img("avatar");
-  $("fr-banner").style.background = bg
-    ? `linear-gradient(180deg, rgba(0,0,0,.1), rgba(0,0,0,.7)), url(${url(bg)}) center / cover`
-    : FR.color ? `linear-gradient(120deg, ${FR.color}, color-mix(in srgb, ${FR.color} 45%, #111))`
-      : `linear-gradient(120deg, hsl(${h} 60% 45%), hsl(${(h + 50) % 360} 55% 28%))`;
+  // no background picture: their colour, deepened towards the bottom so the name card and the page below sit well on it
+  $("fr-banner").style.background = bg ? `url(${url(bg)}) center / cover`
+    : FR.color ? `radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, ${FR.color} 70%, transparent), transparent 60%), linear-gradient(150deg, color-mix(in srgb, ${FR.color} 55%, #111), #121214 80%)`
+      : `radial-gradient(120% 140% at 100% 0%, hsl(${h} 60% 45% / .75), transparent 60%), linear-gradient(150deg, hsl(${(h + 50) % 360} 45% 24%), #121214 80%)`;
   $("fr-banner").classList.toggle("has-bg", !!bg);
-  $("fr-bav").innerHTML = av ? `<div class="fr-av xl pic" style="background-image:url(${url(av)})"></div>`
-    : frAvatar({ fid: FR.fid, name: FR.name, color: FR.color }, "xl");
+  $("fr-bav").innerHTML = av ? `<span class="pf-av" style="background-image:url(${url(av)})"></span>`
+    : `<span class="pf-av" style="background:${FR.color ? esc(FR.color) : `linear-gradient(135deg, hsl(${h} 55% 52%), hsl(${(h + 40) % 360} 50% 36%))`}">${esc(frInitials(FR.name || ""))}</span>`;
   $("fr-title").textContent = FR.name || `${t("Flare pilot")} ${FR.fid}`;
+  frBannerChips();
+}
+function frInitials(name) {
+  return String(name).replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "✈";
+}
+/** Under the name: their streak, Flare ID, when they last flew and their best badges; then their bio. */
+function frBannerChips() {
+  const p = FR.profile && FR.profile.fid === FR.fid && FR.profile.shared ? FR.profile : null, m = (p && p.meta) || {};
+  const streak = frStreakAlive(m), items = (FR.data && FR.data.fid === FR.fid && FR.data.items) || [];
+  $("fr-bsub").innerHTML = (streak ? `<span class="pf-chip hot" title="${t("Daily streak")}">🔥 ${streak} ${t("days in a row")}</span>` : "")
+    + `<span class="pf-chip">${t("Flare ID")} ${FR.fid}</span>`
+    + (items.length && !FR.offset ? `<span class="pf-chip">${t("last flight")} ${esc(frWhen(items[0].ended))}</span>` : "")
+    + (m.badges || []).map((b) => `<span class="pf-chip tier" style="--tier:${TIER[b.tier] || "#888"}" title="${esc(t(b.name))} · ${t("Level")} ${b.level}/${b.max}">${esc(b.icon)} ${esc(t(b.name))} <b>${b.level}</b></span>`).join("");
+  $("fr-bbio").textContent = (p && p.bio) || "";
+  $("fr-bbio").style.display = p && p.bio ? "" : "none";
 }
 /** A friend's profile: their bio, streak, best badges and top screenshots (if they share it). */
 function frStreakAlive(m) {
@@ -145,16 +160,10 @@ async function renderFriendProfile() {
   if (FR.fid !== fid || !p || p.error || !p.shared) return;
   FR.profile = p;
   frBanner();
-  const m = p.meta || {}, streak = frStreakAlive(m);
   const shots = (p.images || []).filter((i) => i.slot.startsWith("shot"));
   const url = (i) => `/api/friends/profile/img?fid=${fid}&slot=${i.slot}&v=${i.ver}`;
-  box.innerHTML = `${p.bio || streak || (m.badges || []).length ? `<div class="fr-pmeta">
-      ${p.bio ? `<div class="fr-pbio">${esc(p.bio)}</div>` : ""}
-      <div class="fr-pchips">${streak ? `<span class="fr-chip strong" title="${t("Daily streak")}">🔥 ${streak} ${t("days in a row")}</span>` : ""}
-        ${(m.badges || []).map((b) => `<span class="fr-chip" style="--tier:${TIER[b.tier] || "#888"}" title="${esc(t(b.name))} · ${t("Level")} ${b.level}/${b.max}">${esc(b.icon)} ${esc(t(b.name))} <b>${b.level}</b></span>`).join("")}</div></div>` : ""}
-    ${shots.length ? `<div class="pf-cap" style="margin-top:14px">${t("Top screenshots")}</div>
-      <div class="pf-top">${shots.map((i, n) => `<button class="pf-shot" data-n="${n}" style="background-image:url(${url(i)})" title="${esc(i.caption || "")}">
-        ${i.caption ? `<span class="pf-gcap">${esc(i.caption)}</span>` : ""}</button>`).join("")}</div>` : ""}`;
+  box.innerHTML = shots.length ? `<div class="pf-sec"><h3>${t("Top screenshots")}</h3></div>
+    ${pfMosaic(shots.map((i, n) => ({ url: url(i), caption: i.caption, likes: i.likes, key: n })), "n")}` : "";
   box.querySelectorAll("[data-n]").forEach((b) => b.onclick = () => frShot(shots, +b.dataset.n, url));
 }
 function frShot(shots, n, url) {
@@ -173,16 +182,15 @@ async function renderFriendFlights() {
   $("fr-main").style.display = "none"; $("fr-detail").style.display = "";
   if (!FR.profile || FR.profile.fid !== FR.fid) { FR.profile = null; renderFriendProfile(); }
   frBanner();
-  $("fr-bsub").textContent = `${t("Flare ID")} ${FR.fid}`;
   const live = typeof MAP !== "undefined" && MAP.friendsOnline && MAP.friendsOnline.get(String(FR.fid));
   $("fr-bmap").style.display = live ? "" : "none";
   $("fr-bmap").onclick = () => showFriendOnMap(FR.fid);
-  $("fr-totals").innerHTML = frSkeleton(5, "fr-tile");
+  $("fr-totals").innerHTML = `<div class="pf-kpis">${frSkeleton(5, "pf-kpi")}</div>`;
   $("fr-flights").innerHTML = frSkeleton(4, "fr-flight");
   let d;
   try { d = await (await fetch(`/api/friends/flights?fid=${FR.fid}&offset=${FR.offset}`)).json(); } catch (e) { d = { error: "Flare service unreachable" }; }
   if (!FR.fid) return;                                          // went back while loading
-  FR.data = d;
+  FR.data = { ...d, fid: FR.fid };
   if (d.name) FR.name = d.name;
   if (d.color) FR.color = d.color;
   frBanner();
@@ -192,13 +200,11 @@ async function renderFriendFlights() {
     $("fr-pager").style.display = "none"; return;
   }
   const tt = d.totals || {}, items = d.items || [];
-  if (items.length && !FR.offset) $("fr-bsub").textContent = `${t("Flare ID")} ${FR.fid} · ${t("last flight")} ${frWhen(items[0].ended)}`;
-  const tile = (ic, v, l, c) => `<div class="fr-tile"><span class="ic">${ic}</span><b${c ? ` style="color:${c}"` : ""}>${v}</b><small>${t(l)}</small></div>`;
   const smooth = tt.smooth_fpm !== null && tt.smooth_fpm !== undefined;
-  $("fr-totals").innerHTML = tile("✈", (tt.flights ?? 0).toLocaleString(), "Flights") + tile("⏱", hm(tt.minutes || 0), "Block time")
-    + tile("🌍", `${Math.round(tt.distance_nm || 0).toLocaleString()} nm`, "Distance")
-    + tile("🎯", tt.score ?? "—", "Avg landing", tt.score !== null && tt.score !== undefined ? scoreColor(tt.score) : "")
-    + tile("🧈", smooth ? `-${tt.smooth_fpm} fpm` : "—", "Smoothest", smooth ? vsColor(-tt.smooth_fpm) : "");
+  $("fr-totals").innerHTML = pfKpis([["✈", (tt.flights ?? 0).toLocaleString(), "Flights"], ["⏱", hm(tt.minutes || 0), "Block time"],
+    ["🌍", `${Math.round(tt.distance_nm || 0).toLocaleString()} nm`, "Distance"],
+    ["🎯", tt.score ?? "—", "Avg landing", tt.score !== null && tt.score !== undefined ? scoreColor(tt.score) : ""],
+    ["🧈", smooth ? `-${tt.smooth_fpm} fpm` : "—", "Smoothest", smooth ? vsColor(-tt.smooth_fpm) : ""]]);
   const has = (v) => v !== null && v !== undefined;
   $("fr-flights").innerHTML = items.length ? items.map((f) => {
     const day = frDay(f.ended, f.created_at);
