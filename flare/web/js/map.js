@@ -376,6 +376,7 @@ async function pollLive(first) {
   drawLandings(d.landings || []);
   const s = d.sample;
   MAP.lastSample = s; MAP.lastStatus = d.status; MAP.lastDiversion = d.diversion; MAP.lastBlock = d.block || null;
+  if (typeof syncShotBtn === "function") syncShotBtn();
   renderFlightCard();
   if (!MAP.divert) MAP.divert = L.layerGroup().addTo(MAP.map);
   MAP.divert.clearLayers();

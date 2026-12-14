@@ -57,7 +57,11 @@ async function loadShots() {
   } catch (e) { return; }
   drawShots();
 }
+/** Posting needs your aircraft's position, so the button only shows while the simulator is connected. */
+const simConnected = () => !!MAP.lastSample && /^Connected/.test(MAP.lastStatus || "");
+function syncShotBtn() { const b = $("shot-btn"); if (b) b.style.display = simConnected() ? "" : "none"; }
 function wireShots() {
+  syncShotBtn();
   $("ml-shots").onchange = () => { saveMapOptions(); drawShots(); loadShots(); };
   $("shot-btn").onclick = () => openShotPost();
   clearInterval(SHOTS.timer);
@@ -104,6 +108,7 @@ async function openShotPost(file) {
     where.innerHTML = `<span class="sp-pin">📍</span><span>${t("The simulator isn't connected, so it can't be pinned on the map. It'll still go into your profile's gallery.")}</span>`;
   }
   share.disabled = !p || !h.available;
+  if (!p) share.nextElementSibling.textContent = t("Show it on the map (connect the simulator first)");
   share.checked = !!p && !!h.available && h.sharing !== false;
   if (p && h.sharing === false) $("sp-msg").textContent = t("You're in private mode: tick the box if you still want to show it.");
 }
@@ -154,7 +159,7 @@ async function postShot() {
 document.addEventListener("paste", (e) => {
   if (!document.body.classList.contains("view-map") || (e.target && e.target.matches && e.target.matches("input, textarea"))) return;
   const f = [...((e.clipboardData && e.clipboardData.files) || [])].find((x) => /^image\/(jpeg|png|webp)$/.test(x.type));
-  if (!f) return;
+  if (!f || (!simConnected() && !$("shot-post-modal").classList.contains("show"))) return;
   e.preventDefault();
   if ($("shot-post-modal").classList.contains("show")) setShotFile(f); else openShotPost(f);
 });
