@@ -10,6 +10,21 @@ async function loadGallery() {
 }
 const shotUrl = (s) => `/api/gallery/${s.id}`;
 const pfInitials = (name) => name ? name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() : "✈";
+const n0 = (x) => Number(x || 0).toLocaleString();
+/** The headline numbers under a profile's cover: [icon, value, label, colour?] each. Shared with a friend's page. */
+function pfKpis(items, id) {
+  return `<div class="pf-kpis"${id ? ` id="${id}"` : ""}>${items.map(([ic, v, l, c]) => `<div class="pf-kpi"><span class="pf-kpi-ic">${ic}</span>
+    <div><b${c ? ` style="color:${c}"` : ""}>${v}</b><small>${t(l)}</small></div></div>`).join("")}</div>`;
+}
+/** Top screenshots as a mosaic: the first one large, the others stacked beside it, each with its caption and,
+ *  once screenshots can be liked, its ♥ count. Items: {url, caption, likes, star, key}; `attr` names the data attribute. */
+function pfMosaic(items, attr) {
+  if (!items.length) return "";
+  return `<div class="pf-mosaic n${Math.min(items.length, 3)}">${items.slice(0, 3).map((s) => `<button class="pf-tile" data-${attr}="${esc(String(s.key))}"
+      title="${esc(s.caption || "")}"><i style="background-image:url(${s.url})"></i>${s.star ? `<span class="pf-star">★</span>` : ""}
+      <span class="pf-tile-foot"><span class="pf-tile-cap">${esc(s.caption || "")}</span>
+        ${Number.isFinite(s.likes) ? `<span class="pf-heart" title="${t("Likes")}">♥ ${s.likes.toLocaleString()}</span>` : ""}</span></button>`).join("")}</div>`;
+}
 /** The Profile button at the bottom of the rail shows your picture once you've set one. */
 function paintMeAvatar() {
   const av = $("me-av"); if (!av) return;
@@ -71,35 +86,41 @@ async function renderProfile() {
   const streak = (ach.streak || {}).current || 0;
   const prem = typeof PREM !== "undefined" && PREM && PREM.active;
   const top = PR.shots.filter((s) => s.top).concat(PR.shots.filter((s) => !s.top)).slice(0, 3);
+  const fid = appInfo && appInfo.flare_id;
   const v = $("profile-view");
-  v.innerHTML = `<div class="pf-hero ${PR.bg ? "has-bg" : ""}" style="${PR.bg ? `background-image:url(/api/profile/background?v=${PR.bg})` : ""}">
+  v.innerHTML = `<div class="pf-cover ${PR.bg ? "has-bg" : ""}" style="${PR.bg ? `background-image:url(/api/profile/background?v=${PR.bg})` : ""}">
       <div class="pf-shade"></div>
-      <div class="pf-tools"><button class="pf-ib" id="pf-menu-btn" title="${t("Edit your profile")}">✎ ${t("Edit profile")}</button></div>
-      <div class="pf-me">
-        <button class="pf-av ${prem ? "prem-on" : ""}" id="pf-av" title="${t("Change your profile picture")}"
-          style="${PR.avatar ? `background-image:url(/api/profile/avatar?v=${PR.avatar})` : ""}">${PR.avatar ? "" : esc(pfInitials(name))}
-          ${prem ? `<span class="pf-prem">${premiumBadge(20)}</span>` : ""}</button>
+      <div class="pf-topbar"><span></span><button class="pf-ib" id="pf-menu-btn" title="${t("Edit your profile")}">✎ ${t("Edit profile")}</button></div>
+      <div class="pf-glass">
+        <button class="pf-ring ${prem ? "prem" : ""}" id="pf-av" title="${t("Change your profile picture")}"><span class="pf-av"
+          style="${PR.avatar ? `background-image:url(/api/profile/avatar?v=${PR.avatar})` : ""}">${PR.avatar ? "" : esc(pfInitials(name))}</span>
+          ${prem ? `<span class="pf-prem">${premiumBadge(22)}</span>` : ""}</button>
         <div class="pf-id">${PR.editing ? `
           <input id="pf-name" class="wiz-input" maxlength="20" value="${esc(name)}" placeholder="${t("Your name")}">
           <textarea id="pf-bio" class="wiz-input" maxlength="300" rows="2" placeholder="${t("A few words about you: where you fly, your favourite aircraft…")}">${esc(bio)}</textarea>
           <div class="row" style="margin:0;gap:6px"><button class="btn primary" id="pf-save">${t("Save")}</button><button class="btn" id="pf-cancel">${t("Cancel")}</button>
             <span class="sub">${t("Your name is shown on the leaderboard, the live map and to your friends.")}</span></div>`
           : `<div class="pf-name">${esc(name || t("Set your name"))}</div>
-          <div class="pf-sub">${streak ? `<span class="pf-streak" title="${t("Daily streak")}: ${streak} ${t("days in a row")}">🔥 ${streak}d</span>` : ""}
-            ${st.callsign ? `<span>${esc(st.callsign)}</span>` : ""}${prem ? `<span>${t("Flare Premium")}</span>` : ""}</div>
+          <div class="pf-chips">${streak ? `<span class="pf-chip hot" title="${t("Daily streak")}: ${streak} ${t("days in a row")}">🔥 ${streak}d</span>` : ""}
+            ${st.callsign ? `<span class="pf-chip mono">${esc(st.callsign)}</span>` : ""}${prem ? `<span class="pf-chip gold">${t("Flare Premium")}</span>` : ""}
+            ${fid ? `<span class="pf-chip">${t("Flare ID")} ${esc(fid)}</span>` : ""}</div>
           ${bio ? `<div class="pf-bio">${esc(bio)}</div>` : ""}`}</div>
       </div>
     </div>
+    ${pfKpis([["✈", n0(PR.stats.n), "Flights"], ["⏱", fmtHours(PR.stats.block_min), "Flight time"],
+      ["🌍", `${n0(Math.round(PR.stats.distance_nm || 0))} nm`, "Distance"],
+      ["🎯", PR.stats.avg_score != null ? Math.round(PR.stats.avg_score) : "—", "Average score", PR.stats.avg_score != null ? scoreColor(PR.stats.avg_score) : ""],
+      ["🔥", `${streak}`, "Daily streak"]])}
     <div class="pf-body">
-      ${top.length ? `<div class="pf-cap">${t("Top screenshots")}</div>
-        <div class="pf-top">${top.map((s) => `<button class="pf-shot" data-shot="${s.id}" style="background-image:url(${shotUrl(s)})">
-          ${s.top ? `<span class="pf-star">★</span>` : ""}</button>`).join("")}</div>` : ""}
-      <div class="lb-tabs pf-tabs">${[["stats", "Statistics"], ["badges", "Badges"], ["flights", "Flights"], ["gallery", "Gallery"]]
+      ${top.length ? `<div class="pf-sec"><h3>${t("Top screenshots")}</h3><button class="pf-link" id="pf-seeall">${t("See all")} ›</button></div>
+        ${pfMosaic(top.map((s) => ({ url: shotUrl(s), caption: s.caption, likes: s.likes, star: s.top, key: s.id })), "shot")}` : ""}
+      <div class="pf-tabs">${[["stats", "Statistics"], ["badges", "Badges"], ["flights", "Flights"], ["gallery", "Gallery"]]
         .map(([k, l]) => `<button data-tab="${k}" class="${PR.tab === k ? "on" : ""}">${t(l)}${k === "gallery" && PR.shots.length ? ` <small>${PR.shots.length}</small>` : ""}</button>`).join("")}</div>
       <div id="pf-tab"></div>
     </div>`;
+  if ($("pf-seeall")) $("pf-seeall").onclick = () => { PR.tab = "gallery"; lsSet("flare.pftab", PR.tab); renderProfile(); };
   v.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { PR.tab = b.dataset.tab; lsSet("flare.pftab", PR.tab); renderProfile(); });
-  v.querySelectorAll(".pf-top [data-shot]").forEach((b) => b.onclick = () => openShot(b.dataset.shot));
+  v.querySelectorAll(".pf-mosaic [data-shot]").forEach((b) => b.onclick = () => openShot(b.dataset.shot));
   $("pf-menu-btn").onclick = (e) => { e.stopPropagation(); profileMenu(); };
   $("pf-av").onclick = async () => { const [f] = await pickFiles(false); if (f) setProfileImage("avatar", f); };
   if (PR.editing) {
@@ -126,7 +147,7 @@ function profileMenu() {
     ${PR.bg ? `<button data-a="nobg">${t("Remove background")}</button>` : ""}
     <button data-a="shots">${t("Add screenshots")}</button>
     <button data-a="settings">${t("Account settings")}</button>`;
-  document.querySelector("#profile-view .pf-tools").appendChild(m);
+  document.querySelector("#profile-view .pf-topbar").appendChild(m);
   m.querySelectorAll("[data-a]").forEach((b) => b.onclick = async (e) => {
     e.stopPropagation(); closeProfileMenu();
     const a = b.dataset.a;
@@ -145,7 +166,9 @@ document.addEventListener("click", (e) => { if (!e.target.closest("#pf-menu")) c
 function pfStats() {
   const s = PR.stats || {}, ach = PR.ach || {}, vals = Object.fromEntries((ach.milestones || []).map((m) => [m.id, m.value]));
   const streak = ach.streak || {};
-  const tile = (label, v, sub) => `<div class="pf-stat"><small>${t(label)}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+  const IC = { "Flights": "✈", "Flight time": "⏱", "Distance": "🌍", "Landings": "🛬", "Airports": "🛫", "Countries": "🗺", "Aircraft types": "🛩",
+    "Average score": "🎯", "Daily streak": "🔥", "Smooth landings": "🧈", "Days flown": "📅", "Screenshots": "📷" };
+  const tile = (label, v, sub) => `<div class="pf-stat"><i>${IC[label] || ""}</i><small>${t(label)}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
   const n = (x) => Number(x || 0).toLocaleString();
   const top = (s.top_aircraft || [])[0];
   // imported flights have no tracked landing: count their airports and aircraft too
@@ -161,7 +184,7 @@ function pfStats() {
     ${tile("Countries", n(vals.countries))}
     ${tile("Aircraft types", n(types), top ? `${t("Most flown")}: ${esc(top.name)}` : "")}
     ${tile("Average score", s.avg_score != null ? Math.round(s.avg_score) : "—", s.best_score != null ? `${t("Best")}: ${Math.round(s.best_score)}` : "")}
-    ${tile("Daily streak", `🔥 ${streak.current || 0}`, `${t("Best")}: ${streak.best || 0} ${t("days")}`)}
+    ${tile("Daily streak", `${streak.current || 0}`, `${t("Best")}: ${streak.best || 0} ${t("days")}`)}
     ${tile("Smooth landings", n(vals.smooth_count), t("150 fpm or softer"))}
     ${tile("Days flown", n(vals.days))}
     ${tile("Screenshots", n(PR.shots.length))}

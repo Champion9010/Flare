@@ -1940,3 +1940,6 @@ Object.assign(I18N.es, {"Couldn't load this airport": "No se pudo cargar este ae
 Object.assign(I18N.de, {"Flights flown": "Geflogene Flüge", "Previous year": "Vorheriges Jahr", "Next year": "Nächstes Jahr", "No flights this year yet.": "Dieses Jahr noch keine Flüge."});
 Object.assign(I18N.fr, {"Flights flown": "Vols effectués", "Previous year": "Année précédente", "Next year": "Année suivante", "No flights this year yet.": "Pas encore de vol cette année."});
 Object.assign(I18N.es, {"Flights flown": "Vuelos realizados", "Previous year": "Año anterior", "Next year": "Año siguiente", "No flights this year yet.": "Todavía no hay vuelos este año."});
+Object.assign(I18N.de, {"See all": "Alle ansehen", "Likes": "Likes"});
+Object.assign(I18N.fr, {"See all": "Tout voir", "Likes": "J'aime"});
+Object.assign(I18N.es, {"See all": "Ver todo", "Likes": "Me gusta"});
