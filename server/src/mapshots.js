@@ -1,24 +1,29 @@
 // Screenshots on the map: a pilot posts a screenshot from their flight, tagged with where their aircraft was. It shows
-// as a camera on everyone's live map for a week, and anyone can like it with a heart. The pilot's own app asks for its
+// as a camera on everyone's live map until that flight is over (the pilot's app says so when it logs the flight; at
+// most MAP_HOURS if it never does), and anyone can like it with a heart. The pilot's own app asks for its
 // screenshots' like counts, so the most liked ones can lead its profile. Pure SQL helpers over the Durable Object's
 // SQLite handle (like friends.js).
 //
 // Each screenshot comes in one request (at most 1 MB): a small preview for the map and a larger picture for the
 // viewer, both already made smaller by the app. Pictures are dropped after KEEP_DAYS; the row and its likes stay.
 
-export const MAP_DAYS = 7;              // shown on the map this long
+export const MAP_HOURS = 24;            // shown on the map at most this long (a flight that never ended: app closed, crash)
 export const KEEP_DAYS = 30;            // pictures kept this long
 export const PER_DAY = 30;              // screenshots a pilot can post in a day
 const MAX_DATA = 700 * 1024, MAX_THUMB = 90 * 1024;   // base64 characters
 const MAX_CAPTION = 200, LIST_MAX = 500;
 const ID = /^[0-9a-f]{12}$/;
-const DAY = 86400000;
+const HOUR = 3600000, DAY = 24 * HOUR;
 
 export function migrate(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS map_shots (id TEXT PRIMARY KEY, fid INTEGER, created INTEGER, lat REAL, lon REAL,
     alt INTEGER, caption TEXT, meta TEXT, likes INTEGER DEFAULT 0, thumb TEXT, data TEXT)`);
   sql.exec(`CREATE INDEX IF NOT EXISTS map_shots_created ON map_shots (created)`);
   sql.exec(`CREATE INDEX IF NOT EXISTS map_shots_fid ON map_shots (fid)`);
+  // when the flight it was taken on ended (off the map from then on, still on the pilot's profile)
+  if (!sql.exec("PRAGMA table_info(map_shots)").toArray().some((c) => c.name === "ended")) {
+    sql.exec("ALTER TABLE map_shots ADD COLUMN ended INTEGER");
+  }
   sql.exec(`CREATE TABLE IF NOT EXISTS map_shot_likes (id TEXT, fid INTEGER, at INTEGER, PRIMARY KEY (id, fid))`);
 }
 
@@ -74,14 +79,14 @@ function row(sql, me, r) {
     caption: r.caption || "", likes: r.likes || 0, liked: !!r.liked, mine: r.fid === me, ...meta };
 }
 
-/** The screenshots on the map: the last MAP_DAYS days, newest first, with whether you liked each one. */
+/** The screenshots on the map: those from flights still going (posted in the last MAP_HOURS), newest first, with whether you liked each one. */
 export function list(sql, me, now = Date.now()) {
   prune(sql, now);
   return { shots: sql.exec(`SELECT s.id, s.fid, s.created, s.lat, s.lon, s.alt, s.caption, s.meta, s.likes,
       CASE WHEN u.hidden = 1 THEN '' ELSE u.name END AS name,
       EXISTS (SELECT 1 FROM map_shot_likes l WHERE l.id = s.id AND l.fid = ?) AS liked
     FROM map_shots s LEFT JOIN users u ON u.fid = s.fid
-    WHERE s.created > ? AND s.data IS NOT NULL ORDER BY s.created DESC LIMIT ?`, me, now - MAP_DAYS * DAY, LIST_MAX)
+    WHERE s.created > ? AND s.ended IS NULL AND s.data IS NOT NULL ORDER BY s.created DESC LIMIT ?`, me, now - MAP_HOURS * HOUR, LIST_MAX)
     .toArray().map((r) => row(sql, me, r)) };
 }
 
@@ -110,6 +115,13 @@ export function like(sql, me, id, on = true, now = Date.now()) {
 export function mine(sql, me) {
   return { shots: sql.exec("SELECT id, created, likes FROM map_shots WHERE fid = ? ORDER BY created DESC LIMIT 1000", me).toArray()
     .map((r) => ({ id: r.id, created: r.created, likes: r.likes || 0 })) };
+}
+
+/** Your flight is over: its screenshots come off the map. They stay on your profile, with their likes. */
+export function end(sql, me, now = Date.now()) {
+  const n = sql.exec("SELECT COUNT(*) AS n FROM map_shots WHERE fid = ? AND ended IS NULL", me).toArray()[0];
+  sql.exec("UPDATE map_shots SET ended = ? WHERE fid = ? AND ended IS NULL", now, me);
+  return { ok: true, ended: n ? n.n : 0 };
 }
 
 /** Take one of your screenshots off the map (it stays in your gallery). */

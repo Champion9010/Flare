@@ -28,6 +28,7 @@
 //   POST   /v1/shots/post {key, name?, lat, lon, alt, caption, meta, thumb, data} -> {id, shot}   a screenshot on the map
 //   POST   /v1/shots/list {key} -> {shots}  ·  /v1/shots/img {key, id, size: thumb|full} -> {data}
 //   POST   /v1/shots/like {key, id, like} -> {likes, liked}  ·  /v1/shots/mine {key}  ·  /v1/shots/delete {key, id}
+//   POST   /v1/shots/end {key} -> {ended}   your flight is over: its screenshots come off the map
 //   POST   /v1/teams {key} -> {teams: [{id, name, tag, color, role, members, fids}]}
 //   POST   /v1/teams/create|join|leave|get|update|kick|role|delete {key, team, ...}   (see teams.js)
 //   GET    /v1/leaderboard?board=teams&period=&sort=        public team rankings
@@ -299,6 +300,7 @@ export class Presence {
       else if (action === "like") r = mapshots.like(this.sql, fid, b.id, b.like !== false);
       else if (action === "mine") return json(mapshots.mine(this.sql, fid));
       else if (action === "delete") r = mapshots.remove(this.sql, fid, b.id);
+      else if (action === "end") r = mapshots.end(this.sql, fid);
       else return json({ error: "not found" }, 404);
       return json(r, r.error ? (r.error === "not found" ? 404 : 400) : 200);
     }

@@ -3,8 +3,9 @@ where your aircraft was when you posted it. Anyone can open it and like it with 
 
 The screenshot itself always goes into your profile's gallery on this PC (gallery.py). Putting it on the map sends the
 Flare live service a smaller copy (and a preview), your aircraft's position, altitude, callsign, type and planned
-airports, and the name you fly under. The service keeps the pictures for a month and shows them on the map for a week;
-your gallery keeps its like count, so the most liked ones can lead your profile.
+airports, and the name you fly under. It shows on the map until the flight is over: when Flare logs the flight it tells
+the service, and the cameras from that flight come off the map (at most a day if it never hears). The service keeps the
+pictures for a month; your gallery keeps them and their like count, so the most liked ones can lead your profile.
 """
 from __future__ import annotations
 
@@ -133,6 +134,22 @@ class MapShots:
             return self._err(e)
         self._list = (0.0, {})
         return d
+
+    def flight_ended(self, tries: int = 3, wait_s: float = 20) -> bool:
+        """The flight is over: take its screenshots off everyone's map (they stay in your gallery and on your profile)."""
+        for i in range(tries):
+            try:
+                d = self._call("/v1/shots/end")
+                if not d.get("error") or d.get("error") == "not found":     # not found: a service from before this
+                    self._list = (0.0, {})
+                    return True
+            except (OSError, ValueError) as e:
+                if "available" in str(e):
+                    return False
+                log.debug("Couldn't take this flight's screenshots off the map: %s", e)
+            if i < tries - 1:
+                time.sleep(wait_s)
+        return False
 
     def likes(self, force: bool = False) -> Optional[dict]:
         """{map id: likes} for your own screenshots, at most every couple of minutes (None: not asked this time)."""

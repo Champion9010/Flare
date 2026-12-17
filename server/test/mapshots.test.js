@@ -61,9 +61,10 @@ test("bad posts are refused", { skip }, () => {
   assert.match(shots.post(sql, A, shot()).error, /a day/);
 });
 
-test("the map shows a week; pictures go after a month but likes stay; only you can remove yours", { skip }, () => {
+test("the map shows a day at most; pictures go after a month but likes stay; only you can remove yours", { skip }, () => {
   const sql = db(), now = Date.now(), DAY = 86400000;
   const old = shots.post(sql, A, shot(), now - 10 * DAY).id;
+  shots.post(sql, A, shot(), now - 25 * 3600000);
   const older = shots.post(sql, A, shot(), now - 40 * DAY).id;
   shots.like(sql, B, older);
   const fresh = shots.post(sql, A, shot(), now).id;
@@ -75,6 +76,28 @@ test("the map shows a week; pictures go after a month but likes stay; only you c
   assert.equal(shots.remove(sql, B, fresh).error, "not found");
   assert.ok(shots.remove(sql, A, fresh).ok);
   assert.equal(shots.list(sql, B, now).shots.length, 0);
+});
+
+test("when the flight is over its screenshots come off the map but stay on the profile, with their likes", { skip }, () => {
+  const sql = db(), now = Date.now();
+  const a1 = shots.post(sql, A, shot(), now - 3600000).id, a2 = shots.post(sql, A, shot(), now - 60000).id;
+  const b1 = shots.post(sql, B, shot(), now - 60000).id;
+  shots.like(sql, B, a1);
+  assert.equal(shots.list(sql, C, now).shots.length, 3);
+  assert.deepEqual(shots.end(sql, A, now), { ok: true, ended: 2 });
+  assert.deepEqual(shots.list(sql, C, now).shots.map((s) => s.id), [b1], "the other pilot's flight is still going");
+  assert.deepEqual(shots.mine(sql, A).shots.map((s) => [s.id, s.likes]).sort(), [[a1, 1], [a2, 0]].sort());
+  assert.equal(shots.image(sql, a2, "full").data, JPG, "the picture is still there for the profile");
+  const a3 = shots.post(sql, A, shot(), now).id;                         // the next flight starts afresh
+  assert.deepEqual(shots.list(sql, C, now).shots.map((s) => s.id).sort(), [a3, b1].sort());
+  assert.equal(shots.end(sql, A, now).ended, 1);
+  assert.equal(shots.end(sql, A, now).ended, 0);
+});
+
+test("a table from before flights ended gets the column", { skip }, () => {
+  const sql = db();
+  shots.migrate(sql);                                                    // twice is fine
+  assert.ok(sql.exec("PRAGMA table_info(map_shots)").toArray().some((c) => c.name === "ended"));
 });
 
 test("deleting an account removes its screenshots and its likes", { skip }, () => {
