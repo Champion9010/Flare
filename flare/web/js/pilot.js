@@ -2,7 +2,7 @@
 // Hover an aircraft for a card: a photo of the airframe, the Flare pilot's name and badge, callsign, route, type,
 // altitude and network. Click a Flare pilot for their flight panel: who's flying (their name leads to their Flare
 // profile), the photo, callsign, flight number, type and registration, off and on blocks times, and tabs for the
-// flight plan (both airports with their weather), the flight's statistics and the screenshots they posted this week.
+// flight plan (both airports with their weather), the flight's statistics and the screenshots they posted on this flight.
 // Classic script: shares globals with the other files in js/ (networks.js draws the traffic and calls in here).
 const PF = { p: null, key: null, tab: "plan", collapsed: false, photos: {}, apts: {}, trail: null, trailKey: null, shots: null,
   layer: null, addFriend: false };
@@ -207,7 +207,7 @@ function pfStatsHtml(p) {
 function pfShotsHtml(p) {
   const list = pfShots(p);
   if (!PF.shots) return `<div class="empty">${t("Loading…")}</div>`;
-  if (!list.length) return `<div class="empty">${esc(pfName(p))} ${t("hasn't posted any screenshots on the map this week.")}</div>`;
+  if (!list.length) return `<div class="empty">${esc(pfName(p))} ${t("hasn't posted any screenshots on this flight.")}</div>`;
   const items = list.map((s) => ({ url: `/api/map/shot/${s.id}/full`, caption: s.caption, likes: s.likes || 0, key: s.id }));
   const rest = list.slice(3);
   return `${pfMosaic(items, "pf-shot")}${rest.length ? `<div class="pfc-more">${rest.map((s) => `<button data-pf-shot="${esc(s.id)}"

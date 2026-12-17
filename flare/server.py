@@ -196,6 +196,8 @@ class Engine:
         log.info("Flight #%s logged: %s -> %s, %s min block, grade %s", rep["id"], rep.get("origin"),
                  rep.get("destination"), rep["times"]["block_min"], rep["score"]["grade"])
         self.live.flight_ended()
+        if self.mapshots is not None:                   # the flight's screenshots come off the map (kept on the profile)
+            threading.Thread(target=self.mapshots.flight_ended, daemon=True, name="flare-shots-end").start()
         if self.flight_done is not None:
             try:
                 self.flight_done(rep)

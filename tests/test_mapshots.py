@@ -50,6 +50,11 @@ class FakeService:
             return {"ok": True, "likes": s["likes"], "liked": body["like"]}
         if path == "mine":
             return {"shots": [{"id": k, "likes": s["likes"]} for k, s in self.shots.items()]}
+        if path == "end":
+            n = len(self.shots)
+            self.ended = getattr(self, "ended", 0) + 1
+            self.shots.clear()
+            return {"ok": True, "ended": n}
         if path == "delete":
             return {"ok": True} if self.shots.pop(body["id"], None) else {"error": "not found"}
         return {"error": "not found"}
@@ -156,6 +161,43 @@ def test_likes_reach_your_gallery_and_deleting_takes_it_off_the_map(api, monkeyp
             break
         time.sleep(0.05)
     assert not service.shots
+
+
+def test_when_the_flight_is_logged_its_screenshots_come_off_the_map_but_stay_in_the_gallery(api, monkeypatch):
+    call, eng, service, _ = api
+    connected(eng, monkeypatch)
+    st, r = call("/api/map/shot", "POST", {"data": "data:image/jpeg;base64," + B64, "web": B64, "thumb": B64, "share": True})
+    assert st == 200 and r["on_map"]
+    assert len(call("/api/map/shots")[1]["shots"]) == 1
+    assert eng.mapshots.flight_ended(wait_s=0)
+    assert ("end", {"key": "ab" * 16}) in service.calls
+    assert call("/api/map/shots")[1]["shots"] == []
+    gallery = call("/api/gallery")[1]
+    assert len(gallery["shots"] if isinstance(gallery, dict) else gallery) == 1
+
+
+def test_logging_a_flight_takes_its_screenshots_off_the_map(tmp_path, monkeypatch):
+    from tests.test_flights import gate_to_gate, run_engine
+
+    class Shots:
+        ended = threading.Event()
+        def flight_ended(self):
+            self.ended.set()
+    shots = Shots()
+    orig = Engine.__init__
+
+    def init(self, *a, **k):
+        orig(self, *a, **k)
+        self.mapshots = shots
+    monkeypatch.setattr(Engine, "__init__", init)
+    run_engine(gate_to_gate(), Logbook(tmp_path / "l.db"))
+    assert shots.ended.wait(5)
+
+
+def test_ending_keeps_trying_while_the_service_is_down(api):
+    _, eng, service, _ = api
+    service.down = True
+    assert eng.mapshots.flight_ended(tries=2, wait_s=0) is False
 
 
 def test_gallery_keeps_position_and_likes(tmp_path):
