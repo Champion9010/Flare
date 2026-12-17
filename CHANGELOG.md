@@ -2,6 +2,20 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.14] - 2026-12-17
+
+### Added
+- **See who's flying when you hover an aircraft on the map.** Hovering an aircraft now shows a card with a photo of the airframe (from Planespotters.net, when the pilot has a registration in their plan), the Flare pilot's name with their Premium badge, their callsign, route, aircraft type, altitude and network. VATSIM and IVAO pilots get the same card, without the Flare name.
+- **Click a Flare pilot for their flight.** Clicking a Flare pilot's aircraft (or a VATSIM/IVAO pilot who's also flying with Flare) opens a flight panel: the pilot's name at the top (click it to open their Flare profile if they're your friend, or to add them), the aircraft photo with the photographer's credit, the callsign, flight number, type and registration, and the off and on blocks times, actual or estimated, against the schedule, with **Early**, **On time** or **Late**. Three tabs:
+  - **Flight plan**: the departure and arrival airports with their names and live weather (QNH, temperature, wind and VFR/MVFR/IFR). Click one to open its airport panel.
+  - **Statistics**: how far they've flown and how far is left, with a progress bar, plus altitude, ground speed, heading, time since off blocks, simulator, network and Flare ID.
+  - **Screenshots**: the screenshots they've posted on the map this week, the most recent large; click one to see it full size and give it a ♥.
+
+  While it's open, the panel keeps up with the flight, their path so far is drawn on the map with a dashed line to where they're going, **⌖** flies the map to them, **▴** folds the panel away, and **‹ Back** or Esc closes it.
+
+### Notes
+- To fill in the flight card, Flare now also sends your registration, flight number, off blocks time and scheduled block times with your position on the live map, when your plan has them. Your pilot name shows on the card unless you're hidden from the leaderboard. The live service needs a deploy for this (`cd server && npm run deploy`); until then the card shows what it already has.
+
 ## [1.13.3] - 2026-12-14
 
 ### Added

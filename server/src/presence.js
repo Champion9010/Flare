@@ -10,6 +10,13 @@ const CALLSIGN = /^[A-Z0-9-]{2,10}$/;
 const ICAO_TYPE = /^[A-Z0-9]{2,4}$/;
 const AIRPORT = /^[A-Z0-9]{3,4}$/;
 const KEY = /^[0-9a-f]{32,64}$/;
+const REG = /^[A-Z0-9-]{2,10}$/;
+
+/** A Unix time in seconds (block times), or 0 when missing or nonsense. */
+function when(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 1.5e9 && n < 4.2e9 ? Math.round(n) : 0;
+}
 
 function num(v, lo, hi) {
   const n = Number(v);
@@ -51,6 +58,12 @@ export function clean(body) {
     sim: SIMS.has(String(body.sim)) ? String(body.sim) : "other",
     on_ground: !!body.on_ground,
     version: String(body.version ?? "").slice(0, 16).replace(/[^0-9A-Za-z.+-]/g, ""),
+    // for the flight card other pilots see when they hover or click this aircraft (all optional)
+    reg: str(body.reg, REG),
+    flight: str(body.flight, CALLSIGN),
+    off: when(body.off),
+    sched_out: when(body.sched_out),
+    sched_in: when(body.sched_in),
   }, null];
 }
 

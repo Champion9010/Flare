@@ -691,28 +691,27 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
     for (const [x, y, p] of this._pts) { const d = (x - cp.x) ** 2 + (y - cp.y) ** 2; if (d <= bd) { bd = d; best = p; } }
     return best;
   },
-  _hideTip() { if (this._tip && this._map) this._map.removeLayer(this._tip); this._tip = null; hoverTrail(null); },
+  _hideTip() { if (this._tip && this._map) this._map.removeLayer(this._tip); this._tip = null; this._tipKey = null; hoverTrail(null); },
   _hover(e) {
     const over = e.originalEvent && e.originalEvent.target;          // an airport's counts or its list are on top
     const p = over && over.closest && over.closest("[data-apt], #apt-pop, .sector-name") ? null : this.find(e.containerPoint);
     this._map.getContainer().style.cursor = p ? "pointer" : "";
     hoverTrail(p);
     if (!p) return this._hideTip();
-    if (!this._tip) this._tip = L.tooltip({ direction: "top", offset: [0, -10] });
-    this._tip.setLatLng([p.lat, p.lon]).setContent(pilotTip(p));
+    if (!this._tip) this._tip = L.tooltip({ direction: "top", offset: [0, -12], className: "ptip", opacity: 1 });
+    const k = trailKey(p);
+    if (k !== this._tipKey || !this._map.hasLayer(this._tip)) { this._tipKey = k; this._tip.setContent(pilotTip(p)); }
+    this._tip.setLatLng([p.lat, p.lon]);
     if (!this._map.hasLayer(this._tip)) this._tip.addTo(this._map);
   },
-  _click(e) { const p = this.find(e.containerPoint); if (p) showPilot(p); },
+  _click(e) { const p = this.find(e.containerPoint); if (p) openPilotFlight(p); },
 })); }
 function clickTraffic(ev) {
   const p = MAP.traffic && MAP.traffic.find(ev.containerPoint);
-  if (p) showPilot(p);
+  if (p) openPilotFlight(p);
   return !!p;
 }
-function pilotTip(p) {
-  return `<b>${esc(p.callsign)}</b>${p.premium ? " " + premiumBadge(14) : ""} ${esc(p.type || "")}${p.friend ? " ★" : ""}<br>${Math.round(p.alt || 0).toLocaleString()} ft · ${Math.round(p.gs || 0)} kt` +
-    `${p.dep || p.arr ? `<br>${esc(p.dep || "?")} → ${esc(p.arr || "?")}` : ""}<br><small>${NET_NAMES[p.net] || p.net}${p.sim ? " · " + esc(SIM_NAMES[p.sim] || p.sim) : ""}</small>`;
-}
+// pilotTip (the hover card) and the flight panel are in pilot.js
 // full trails of other traffic, cached briefly so hovering back and forth doesn't refetch
 const TRAILS = new Map();
 const trailKey = (p) => { const who = p.net === "flare" ? p.uid : p.callsign; return who ? `${p.net}:${who}` : null; };
@@ -815,6 +814,7 @@ async function pollNetworks() {
   }));
   const results = fetched.filter(([net]) => nets.includes(net));
   const flareFeed = (fetched.find(([net]) => net === "flare") || [, {}])[1].pilots || [];
+  MAP.flareFeed = flareFeed.map((p) => ({ ...p, net: "flare" }));     // a VATSIM/IVAO pilot's Flare side (pilot.js)
   const netFeeds = fetched.filter(([net, d]) => net !== "flare" && !d.error);
   const twins = linkTwins(flareFeed, netFeeds.flatMap(([net, d]) => (d.pilots || []).map((p) => [net, p])));
   MAP.netsChecked = netFeeds.map(([net]) => net);
@@ -936,6 +936,7 @@ async function pollNetworks() {
   // friends on top, then Flare pilots, then the rest
   traffic.sort((a, b) => (a.friend - b.friend) || (!!a.inParty - !!b.inParty) || (!!a.team - !!b.team) || ((a.net === "flare") - (b.net === "flare")));
   if (MAP.traffic) MAP.traffic.setData(traffic);
+  if (typeof pfRefresh === "function") pfRefresh(traffic.concat(hidden));
   $("net-total").textContent = nets.length ? `${t("Showing")}: ${nP.toLocaleString()} ${t("pilots")} · ${nA.toLocaleString()} ATC` +
     (nF ? ` · ${nF} ${t(nF === 1 ? "friend" : "friends")}` : "") : "";
   $("net-status").innerHTML = status.join("<br>");
