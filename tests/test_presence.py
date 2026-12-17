@@ -186,3 +186,35 @@ def test_network_callsign_comes_before_the_plans(tmp_path):
     assert p.report()["callsign"] == "BAW43C"
     eng.online = type("O", (), {"session": {"network": "vatsim", "callsign": "BAW1DC"}})()
     assert p.report()["callsign"] == "BAW1DC"
+
+
+def test_flight_card_extras_are_sent_when_known(tmp_path):
+    """Registration, flight number, off blocks and the schedule go with your position, for other pilots' flight card."""
+    p, eng, settings, calls = make(tmp_path)
+    p.flight = lambda: {"callsign": "BAW9918", "flight": "BA9918", "aircraft": "A388", "registration": "G-XLEL",
+                        "origin": "YSSY", "destination": "NZAA", "sched_out": 1781000000.0, "sched_in": 1781012000.0}
+    eng.last_sample, eng.last_sample_wall = sample(), time.time()
+    eng.flights = type("F", (), {"flight": None, "taxi_start": None, "taxi_start_wall": None})()
+    r = p.report()
+    assert (r["reg"], r["flight"], r["sched_out"], r["sched_in"]) == ("G-XLEL", "BA9918", 1781000000, 1781012000)
+    assert "off" not in r                                          # still at the gate
+    eng.flights.taxi_start, eng.flights.taxi_start_wall = 1.0, 1781000300.4
+    assert p.report()["off"] == 1781000300
+    eng.flights.flight = {"block_off_wall": 1781000300.0, "block_on_wall": 1781012100.0}
+    assert "off" not in p.report()                                 # on blocks: the flight is over
+
+
+def test_other_pilots_photo_is_looked_up_once(tmp_path):
+    p, *_ = make(tmp_path)
+    asked = []
+
+    def fetch(reg):
+        asked.append(reg)
+        return {"photo_auto": "https://t.plnspttrs.net/1.jpg", "photo_credit": "Yihao Qin",
+                "photo_link": "https://www.planespotters.net/photo/1"} if reg == "G-XLEL" else None
+    assert p.photo("g-xlel", fetch) == {"src": "https://t.plnspttrs.net/1.jpg", "credit": "Yihao Qin",
+                                        "link": "https://www.planespotters.net/photo/1"}
+    assert p.photo("G-XLEL", fetch)["credit"] == "Yihao Qin"
+    assert p.photo("N1", fetch) is None and p.photo("N1", fetch) is None
+    assert asked == ["G-XLEL", "N1"]                              # cached, found or not
+    assert p.photo("", fetch) is None and p.photo("<>", fetch) is None and len(asked) == 2

@@ -101,6 +101,9 @@ export class Presence {
     if (!this._premium || Date.now() - this._premiumAt > 120_000) {
       this._premium = premium.premiumStyles(this.sql);
       this._parties = premium.partyMap(this.sql);
+      // pilot names for the map's flight card (not for pilots hidden from the leaderboard)
+      this._names = new Map(this.sql.exec("SELECT fid, name FROM users WHERE hidden = 0 AND name IS NOT NULL AND name != ''")
+        .toArray().map((r) => [r.fid, r.name]));
       this._premiumAt = Date.now();
     }
     return this._premium;
@@ -121,10 +124,11 @@ export class Presence {
   dirty() { this._premium = null; this._boardCache.clear(); }
 
   traffic() {
-    const prem = this.premium(), parties = this._parties;
+    const prem = this.premium(), parties = this._parties, names = this._names;
     return this.board.snapshot().map((p) => {
-      const st = prem.get(p.fid), party = parties.get(p.fid);
-      return st || party ? { ...p, ...(st ? { premium: true, color: st.color } : {}), ...(party ? { party } : {}) } : p;
+      const st = prem.get(p.fid), party = parties.get(p.fid), name = names.get(p.fid);
+      return st || party || name ? { ...p, ...(st ? { premium: true, color: st.color } : {}), ...(party ? { party } : {}),
+        ...(name ? { name } : {}) } : p;
     });
   }
 

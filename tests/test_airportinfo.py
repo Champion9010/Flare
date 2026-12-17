@@ -2,7 +2,7 @@
 import json
 from types import SimpleNamespace
 
-from flare.airportinfo import atc_at, details, rank, traffic_at, your_flights
+from flare.airportinfo import atc_at, brief, details, rank, traffic_at, your_flights
 from flare.efb import Metars
 from flare.networks import VatSpy
 from flare.runways import RunwayDB
@@ -122,3 +122,14 @@ def test_details_without_networks_or_leaderboard(tmp_path):
     d = details(eng, "EGLL")
     assert d["name"] == "" and d["tz"] == "Europe/London" and d["atc"] == {} and d["traffic"] == {"arrivals": [], "departures": []}
     assert d["flare"]["error"] and d["metar"]["raw"] == ""
+
+
+def test_brief_is_just_the_header():
+    """Another pilot's flight plan on the map only needs each airport's name, codes, position and weather."""
+    metar = [{"icaoId": "KMCO", "rawOb": "KMCO 132253Z 11011KT 10SM FEW040 23/17 A3003", "fltCat": "VFR"}]
+    eng = SimpleNamespace(networks=FakeNetworks(), detector=SimpleNamespace(runways=RunwayDB()),
+                          metars=Metars(fetch=lambda url: json.dumps(metar).encode()))
+    d = brief(eng, "kmco")
+    assert (d["icao"], d["iata"], d["name"]) == ("KMCO", "MCO", "Orlando International Airport")
+    assert d["metar"]["category"] == "VFR" and isinstance(d["lat"], float) and "traffic" not in d
+    assert brief(eng, "!!")["error"] == "unknown airport"

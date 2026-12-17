@@ -15,6 +15,15 @@ test("clean validates and normalises", () => {
   assert.equal(clean({ key: KEY, lat: 1, lon: 1, callsign: "x y" })[0].callsign, "FLARE");
 });
 
+test("clean keeps the flight card's extras, and drops bad ones", () => {
+  const [p] = clean({ key: KEY, lat: 1, lon: 1, reg: "g-xlel", flight: "ba9918", off: 1781000000, sched_out: "1781000100",
+    sched_in: 1781030000 });
+  assert.equal(p.reg, "G-XLEL"); assert.equal(p.flight, "BA9918");
+  assert.equal(p.off, 1781000000); assert.equal(p.sched_out, 1781000100); assert.equal(p.sched_in, 1781030000);
+  const [q] = clean({ key: KEY, lat: 1, lon: 1, reg: "<b>", flight: "x y", off: 12, sched_out: "soon", sched_in: 1e12 });
+  assert.equal(q.reg, ""); assert.equal(q.flight, ""); assert.equal(q.off, 0); assert.equal(q.sched_out, 0); assert.equal(q.sched_in, 0);
+});
+
 test("public id hides the key", async () => {
   const id = await publicId(KEY);
   assert.match(id, /^[0-9a-f]{16}$/);

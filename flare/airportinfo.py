@@ -114,6 +114,29 @@ def traffic_at(feeds: dict, spy: VatSpy, icao: str) -> dict:
     return {"arrivals": arrivals, "departures": departures}
 
 
+def brief(engine: Any, icao: str) -> dict:
+    """Just the header of the panel (codes, name, position and METAR), for another pilot's flight plan on the map."""
+    from .efb import Metars, airport_position
+    icao = (icao or "").upper()
+    if not ICAO.match(icao):
+        return {"error": "unknown airport"}
+    spy: Optional[VatSpy] = None
+    if engine.networks is not None:
+        try:
+            spy = engine.networks.vatspy()
+        except Exception as e:
+            log.debug("VATSpy unavailable: %s", e)
+    pos = airport_position(engine.detector.runways, icao, spy)
+    name = spy.airports[icao][2] if spy is not None and icao in spy.airports else ""
+    if engine.metars is None:
+        engine.metars = Metars()
+    metar = (engine.metars.get([icao]).get("metars") or {}).get(icao)
+    if not name and metar and metar.get("station"):
+        name = metar["station"].split(",")[0].strip()
+    return {"icao": icao, "iata": spy.iata.get(icao, "") if spy is not None else "", "name": name,
+            "lat": pos[0] if pos else None, "lon": pos[1] if pos else None, "metar": metar}
+
+
 def details(engine: Any, icao: str) -> dict:
     """The whole panel for one airport. Each part is left empty (with an error) when its source is unavailable."""
     from .efb import Metars, airport_position

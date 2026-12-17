@@ -644,6 +644,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 from .airportinfo import details
                 icao = re.sub(r"[^A-Z0-9]", "", urllib.parse.unquote(path.split("/")[3]).upper())[:4]
                 return self._json(details(engine, icao))
+            if path.startswith("/api/airport/") and path.endswith("/brief"):
+                from .airportinfo import brief
+                icao = re.sub(r"[^A-Z0-9]", "", urllib.parse.unquote(path.split("/")[3]).upper())[:4]
+                return self._json(brief(engine, icao))
             if path.startswith("/api/airport/") and path.endswith("/runways"):
                 icao = re.sub(r"[^A-Z0-9]", "", urllib.parse.unquote(path.split("/")[3]).upper())[:4]
                 ends = [e for e in engine.detector.runways.ends if e.airport == icao] if icao else []
@@ -695,6 +699,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 except Exception:
                     log.exception("Route ATC failed")
                     return self._json({"items": [], "network": net, "error": "Couldn't work out the ATC on your route"})
+            if path == "/api/net/photo":                  # another pilot's aircraft, for their flight card
+                q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                ph = engine.presence.photo((q.get("reg") or [""])[0]) if engine.presence else None
+                return self._json({"photo": ph})
             if path.startswith("/api/net/"):
                 net = path.rsplit("/", 1)[1]
                 parts = path.split("/")                   # /api/net/<net>[/trail/<callsign or id>]

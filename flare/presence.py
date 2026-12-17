@@ -75,6 +75,7 @@ class Presence:
         self.wanted_until = 0.0                # someone has the map open (traffic is fetched even if not sharing)
         self._lock = threading.Lock()
         self._kick = threading.Event()
+        self._photos: dict = {}                # registration -> (when looked up, photo or None)
         self._was_sharing = False
         from .trails import TrailStore
         self.trails = TrailStore()
@@ -109,13 +110,34 @@ class Presence:
         sess = getattr(getattr(self.engine, "online", None), "session", None)
         net_cs = str((sess or {}).get("callsign") or "") if isinstance(sess, dict) else ""
         callsign = (self.settings.get("callsign") or net_cs or plan.get("callsign") or plan.get("flight") or "").strip()
-        return {
+        out = {
             "key": self.key(), "lat": round(s.lat, 5), "lon": round(s.lon, 5), "alt": round(s.alt_ft),
             "hdg": round(s.heading_deg) % 360, "gs": round(s.gs_kt), "on_ground": bool(s.on_ground),
             "callsign": callsign.upper().replace(" ", "")[:10], "type": plan.get("aircraft") or "",
             "dep": plan.get("origin") or "", "arr": plan.get("destination") or "",
             "sim": "xplane" if "X-Plane" in status else "msfs", "version": __version__,
         }
+        # what other pilots see on your flight card when they hover or click you: registration, flight number,
+        # when you left the gate and your scheduled block times (each only when known)
+        extra = {"reg": str(plan.get("registration") or "").upper().replace(" ", "")[:10],
+                 "flight": str(plan.get("flight") or "").upper().replace(" ", "")[:10],
+                 "off": self._off_blocks(), "sched_out": plan.get("sched_out"), "sched_in": plan.get("sched_in")}
+        for k, v in extra.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                v = round(v) if v > 0 else None
+            if v:
+                out[k] = v
+        return out
+
+    def _off_blocks(self) -> Optional[float]:
+        """When the flight in progress left the gate (Unix seconds), or None before that."""
+        fb = getattr(self.engine, "flights", None)
+        if fb is None:
+            return None
+        f = getattr(fb, "flight", None) or {}
+        off = f.get("block_off_wall") if f else (getattr(fb, "taxi_start_wall", None)
+                                                  if getattr(fb, "taxi_start", None) is not None else None)
+        return off if isinstance(off, (int, float)) and off > 0 and not f.get("block_on_wall") else None
 
     def cycle(self) -> None:
         base = server_url()
@@ -164,7 +186,9 @@ class Presence:
                                 "type": p.get("type") or "", "dep": p.get("dep") or "", "arr": p.get("arr") or "",
                                 "sim": p.get("sim") or "", "on_ground": bool(p.get("on_ground")),
                                 "fid": p.get("fid"), "premium": bool(p.get("premium")),
-                                "color": p.get("color"), "party": p.get("party")}
+                                "color": p.get("color"), "party": p.get("party"), "name": p.get("name") or "",
+                                "reg": p.get("reg") or "", "flight": p.get("flight") or "", "off": p.get("off") or None,
+                                "sched_out": p.get("sched_out") or None, "sched_in": p.get("sched_in") or None}
                                for p in pilots if p.get("lat") is not None and p.get("lon") is not None],
                     "atc": [], "sectors": {}, "error": self.error, "sharing": self.sharing}
 
@@ -181,6 +205,28 @@ class Presence:
             except (OSError, ValueError) as e:
                 log.debug("Couldn't load %s's track from the Flare service: %s", uid, e)
         return local or None
+
+    def photo(self, reg: str, fetch: Optional[Callable] = None) -> Optional[dict]:
+        """A photo of another pilot's airframe for their flight card (Planespotters.net, with the credit), cached:
+        {src, credit, link} or None. Looked up again after an hour when there was none."""
+        import re
+        from .hangar import fetch_photo
+        reg = re.sub(r"[^A-Z0-9-]", "", str(reg or "").upper())[:10]
+        if len(reg) < 2:
+            return None
+        hit = self._photos.get(reg)
+        if hit and (hit[1] or time.time() - hit[0] < 3600):
+            return hit[1]
+        try:
+            ph = (fetch or fetch_photo)(reg)
+        except (OSError, ValueError) as e:
+            log.debug("No photo for %s: %s", reg, e)
+            ph = None
+        out = {"src": ph["photo_auto"], "credit": ph.get("photo_credit") or "", "link": ph.get("photo_link") or ""} if ph else None
+        if len(self._photos) > 500:
+            self._photos.clear()
+        self._photos[reg] = (time.time(), out)
+        return out
 
     def kick(self) -> None:
         """Settings changed (e.g. private mode): report or leave the map now, not at the next cycle."""
