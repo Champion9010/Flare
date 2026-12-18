@@ -158,3 +158,43 @@ def test_setting_the_arrival_draws_it(tmp_path):
     # a STAR the navdata hasn't got: kept as typed, and the approach still drawn
     procs = app.set_procedures({"star": "ZZZZ1", "via": "", "trans": ""}, airac=svc)["flight"]["procedures"]
     assert procs[0] == {"kind": "star", "name": "ZZZZ1", "points": [], "manual": True} and procs[1]["name"] == "ILS 12"
+
+
+def dfd(tmp_path):
+    """A tiny Navigraph DFD database (the same tables and columns as the real one)."""
+    import sqlite3
+    path = tmp_path / "navdata-active.db3"
+    con = sqlite3.connect(path)
+    cols = ("route_type, procedure_identifier, transition_identifier, waypoint_identifier, waypoint_latitude, "
+            "waypoint_longitude, waypoint_description_code, seqno, airport_identifier")
+    for t in ("tbl_pe_stars", "tbl_pf_iaps"):
+        con.execute(f"CREATE TABLE {t} ({cols})")
+    con.execute("CREATE TABLE tbl_hdr_header (provider, cycle, data_provider)")
+    con.execute("INSERT INTO tbl_hdr_header VALUES ('Navigraph', '2612', 'JEPPESEN')")
+    stars = [("4", "BNFSH3", "FIROL", "FIROL", 26.64, -77.0, "E   ", 10), ("4", "BNFSH3", "FIROL", "BNFSH", 26.25, -80.02, "EE  ", 20),
+             ("6", "BNFSH3", "RW12", "BNFSH", 26.25, -80.02, "E   ", 10), ("6", "BNFSH3", "RW12", "CHUUM", 25.95, -80.5, "E   ", 20),
+             ("5", "ALES1H", "ALL", "ALESO", 51.0, 1.0, "E   ", 10)]
+    apps = [("A", "I12", "DHP", "DHP", 25.8, -80.35, "V   ", 10), ("A", "I12", "DHP", "PIANA", 25.87, -80.45, "EE  ", 20),
+            ("I", "I12", None, "PIANA", 25.87, -80.45, "E  I", 10), ("I", "I12", None, "RW12", 25.799, -80.302, "G  M", 20),
+            ("I", "I12", None, None, None, None, "  M ", 30), ("I", "I12", None, "VKZ", 25.9, -80.2, "V   ", 40)]
+    con.executemany(f"INSERT INTO tbl_pe_stars ({cols}) VALUES (?,?,?,?,?,?,?,?,'KMIA')", stars)
+    con.executemany(f"INSERT INTO tbl_pf_iaps ({cols}) VALUES (?,?,?,?,?,?,?,?,'KMIA')", apps)
+    con.commit()
+    con.close()
+    return path
+
+
+def test_navigraph_dfd_first(tmp_path):
+    path = dfd(tmp_path)
+    assert procedures.dfd_info(path) == {"cycle": "2612", "provider": "Navigraph"}
+    assert procedures.dfd_info(tmp_path / "nope.db3") is None
+    assert procedures.find_dfd([tmp_path / "nope.db3", path])[0] == path
+    data = procedures.from_dfd(path, "KMIA")
+    star, app = procedures.build(data, "BNFSH3", "FIROL", "12", "DHP")
+    assert [p[0] for p in star["points"]] == ["FIROL", "BNFSH", "CHUUM"]
+    assert app["name"] == "ILS 12 via DHP" and [p[0] for p in app["points"]] == ["DHP", "PIANA", "RW12"]   # stops at the MAP
+    asked = []
+    svc = procedures.Procedures(lambda *a, **k: asked.append(a) or {}, lambda: "msfs", xplane_roots=lambda: [],
+                                dfd_files=lambda: [path])
+    r = svc.get("KMIA")
+    assert r["source"] == "Navigraph" and r["cycle"] == "2612" and not asked        # MSFS not asked

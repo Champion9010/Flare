@@ -1,6 +1,8 @@
 """STARs, their transitions and approach transitions (VIA) from the AIRAC navdata, to draw on the map.
 
-Where they come from, in order (like missed.py):
+Where they come from, in order:
+- Navigraph: the Navigraph database (DFD, SQLite) that add-ons such as the Fenix A320 keep current through
+  Navigraph Hub, read straight from disk (see DFD_FILES).
 - MSFS: the sim's own navdata (its AIRAC, or Navigraph's when that's installed), asked for over SimConnect
   (see sources/simconnect.py, "procedures"). Every leg comes with its fix's position.
 - X-Plane: the CIFP files X-Plane ships (Custom Data/CIFP when Navigraph's data is installed, else
@@ -246,6 +248,90 @@ def from_cifp(cifp: Path, icao: str) -> dict:
     return place(parsed, icao, fixes)
 
 
+# --------------------------------------------------------------------------------------------- Navigraph (DFD)
+# Navigraph's own database (Digital Flight Data, SQLite) that add-ons keep up to date through Navigraph Hub. Each
+# leg carries its fix's position. Newest cycle first when there are several.
+DFD_FILES = [r"C:\ProgramData\Fenix\NavdataDFD\navdata-active.db3", r"C:\ProgramData\Fenix\Navdata\nd.db3"]
+
+
+def _dfd_connect(path: Path):
+    import sqlite3
+    return sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+
+
+def dfd_info(path: Path) -> Optional[dict]:
+    """{cycle, provider} of a Navigraph DFD database, or None when it isn't one (or can't be opened)."""
+    try:
+        con = _dfd_connect(path)
+        try:
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"tbl_pe_stars", "tbl_pf_iaps"} <= tables:
+                return None
+            hdr = con.execute("SELECT * FROM tbl_hdr_header").fetchone() if "tbl_hdr_header" in tables else None
+        finally:
+            con.close()
+    except Exception:
+        return None
+    cycle = next((str(x) for x in (hdr or ()) if re.fullmatch(r"\d{4}", str(x or ""))), "")
+    return {"cycle": cycle, "provider": str(hdr[0]) if hdr else "Navigraph"}
+
+
+def find_dfd(candidates: Optional[Iterable] = None) -> Optional[tuple[Path, dict]]:
+    """The newest Navigraph DFD database on this PC: (path, info)."""
+    found = []
+    for c in candidates if candidates is not None else DFD_FILES:
+        p = Path(c)
+        if p.is_file():
+            info = dfd_info(p)
+            if info:
+                found.append((p, info))
+    return max(found, key=lambda x: x[1]["cycle"]) if found else None
+
+
+def from_dfd(path: Path, icao: str) -> dict:
+    """An airport's STARs and approaches from a Navigraph DFD database, in get()'s shape."""
+    con = _dfd_connect(path)
+    try:
+        cols = "route_type, procedure_identifier, transition_identifier, waypoint_identifier, waypoint_latitude, " \
+               "waypoint_longitude, waypoint_description_code"
+        stars_rows = con.execute(f"SELECT {cols} FROM tbl_pe_stars WHERE airport_identifier = ? "
+                                 "ORDER BY procedure_identifier, route_type, transition_identifier, seqno", (icao,)).fetchall()
+        app_rows = con.execute(f"SELECT {cols} FROM tbl_pf_iaps WHERE airport_identifier = ? "
+                               "ORDER BY procedure_identifier, route_type, transition_identifier, seqno", (icao,)).fetchall()
+    finally:
+        con.close()
+    stars: dict = {}
+    for rtype, pid, trans, ident, la, lo, _desc in stars_rows:
+        st = stars.setdefault(pid, {"name": pid, "common": [], "runways": {}, "trans": {}})
+        trans = (trans or "").strip()
+        m = RWY_TRANS.match(trans)
+        legs = st["common"] if not trans or trans == "ALL" else \
+            st["runways"].setdefault(m.group(1) + m.group(2), []) if m else st["trans"].setdefault(trans, [])
+        _push(legs, (ident or "").strip(), la, lo)
+    apps: dict = {}
+    for rtype, pid, trans, ident, la, lo, desc in app_rows:
+        ap = apps.setdefault(pid, {"pid": pid, "kind": rtype, "final": [], "vias": {}, "done": False})
+        if rtype == "A":
+            if trans:
+                _push(ap["vias"].setdefault(trans.strip(), []), (ident or "").strip(), la, lo)
+            continue
+        ap["kind"] = rtype
+        if not ap["done"]:                               # the final approach, up to the missed approach point
+            _push(ap["final"], (ident or "").strip(), la, lo)
+            ap["done"] = len(desc or "") >= 4 and desc[3] == "M"
+    out_apps = []
+    for ap in apps.values():
+        if not ap["final"]:
+            continue
+        m = re.match(r"^[A-Z](\d{2}[LRC]?)-?([A-Z])?$", ap["pid"])
+        rwy = m.group(1) if m else None
+        kind = CIFP_KIND.get(ap["kind"], ap["kind"])
+        name = kind + (f" {m.group(2)}" if m and m.group(2) else "")
+        out_apps.append({"name": f"{name} {rwy}" if rwy else f"{name} ({ap['pid']})", "kind": kind, "runway": rwy,
+                         "final": ap["final"], "vias": ap["vias"]})
+    return {"stars": list(stars.values()), "approaches": out_apps}
+
+
 # ------------------------------------------------------------------------------------------------ picking & drawing
 def _runway_key(table: dict, rwy: str) -> Optional[str]:
     """The runway transition for a runway: 12L, else 12B (both parallels), else 12."""
@@ -302,8 +388,9 @@ class Procedures:
     """Each airport's STARs and approaches, kept once found."""
 
     def __init__(self, sim_command: Callable[..., dict], sim_name: Callable[[], str],
-                 xplane_roots: Optional[Callable[[], list]] = None):
+                 xplane_roots: Optional[Callable[[], list]] = None, dfd_files: Optional[Callable[[], list]] = None):
         self.sim_command, self.sim_name = sim_command, sim_name
+        self.dfd_files: Callable[[], list] = dfd_files or (lambda: DFD_FILES)
         if xplane_roots is None:
             from .scenery import xplane_roots as default_roots
             xplane_roots = default_roots
@@ -321,21 +408,44 @@ class Procedures:
             if hit and (hit["stars"] or hit["approaches"] or time.time() - hit["at"] < 120):
                 return hit
         res: dict[str, Any] = {**empty, "at": time.time()}
-        if self.sim_name() == "msfs":
+        # Navigraph's database from an add-on first: the current AIRAC, whatever sim is running
+        try:
+            hit = find_dfd(self.dfd_files())
+            if hit is not None:
+                d = from_dfd(hit[0], icao)
+                if d["stars"] or d["approaches"]:
+                    res.update(d, source="Navigraph", cycle=hit[1]["cycle"])
+        except Exception:
+            log.exception("Couldn't read Navigraph's navdata for %s", icao)
+        sim = self.sim_name()
+        if res["source"]:
+            pass
+        elif sim == "msfs":
             try:
                 r = self.sim_command("procedures", timeout=12.0, icao=icao)
                 if r.get("ok"):
                     d = from_sim(r)
+                    log.info("MSFS procedures for %s: %d arrivals (%d STARs drawn), %d approaches", icao,
+                             len(r.get("arrivals") or []), len(d["stars"]), len(d["approaches"]))
                     if d["stars"] or d["approaches"]:
                         res.update(d, source="MSFS")
-            except Exception:
+                    else:
+                        res["why"] = f"MSFS has no STARs or approaches for {icao}"
+                else:
+                    res["why"] = r.get("error") or "MSFS didn't answer"
+                    log.warning("MSFS procedures for %s: %s", icao, res["why"])
+            except Exception as e:
+                res["why"] = str(e)
                 log.exception("Couldn't ask MSFS for %s's procedures", icao)
-        if not res["stars"] and not res["approaches"]:
+        else:
+            res["why"] = "no Navigraph navdata found, and MSFS isn't connected" if sim != "xplane" else ""
+        if not res["source"]:
             try:
                 from .missed import cifp_file
                 f = cifp_file(self.xplane_roots(), icao)
                 if f is not None:
                     res.update(from_cifp(f, icao), source="X-Plane CIFP")
+                    res.pop("why", None)
             except Exception:
                 log.exception("Couldn't read the CIFP procedures for %s", icao)
         with self._lock:

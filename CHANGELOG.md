@@ -2,9 +2,10 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.15.3] - 2026-12-18
+## [1.15.4] - 2026-12-18
 
 ### Added
+- **STARs, transitions and VIAs from your Navigraph data.** Flare now reads the Navigraph database that the Fenix A320 keeps current through Navigraph Hub, so the arrival lists work with the latest AIRAC (the form says which cycle) even before the sim is running. Without it, Flare asks MSFS or reads X-Plane's data as before. When none of them has the airport, the form now says why.
 - **Your arrival from the AIRAC, drawn on the map.** When you set up the arrival, the **STAR**, **TRANS** and **VIA** boxes now offer the arrival airport's STARs (only the ones for the runway you picked), the chosen STAR's transitions and the approach transitions to your runway, read from the sim's own navdata: MSFS's AIRAC (Navigraph's when you have it installed) over SimConnect, or X-Plane's CIFP files. Press **Set** and the map draws the real procedure: the STAR from its transition through to your runway's part (magenta, named with its transition), then the approach from the VIA down the final approach to the runway (orange, e.g. "ILS 12 via BIG"), with every fix named. With no VIA, the best approach to your runway (ILS first) is drawn. The flight card shows the approach next to TRANS, STAR and VIA. You can still type any procedure the navdata doesn't have; it's kept as typed.
 - **Web panel: a browser beside Flare, for Navigraph Charts and more.** The new **🌐 Web** button on the left bar opens a panel on the right of the window with an address bar (type an address, or words to search), back, forward and reload, and browser tabs (**+** for a new one, middle-click or **×** to close). It starts on Navigraph Charts, with quick links to SimBrief, ChartFox, SkyVector and VATSIM, and **↗** opens the page in your own browser. Drag the panel's left edge to make it wider; the map and pages make room for it. In the desktop app each tab is a real Edge browser, so sites that can't be shown inside other pages (Navigraph among them) work, and your sign-ins are kept between launches. Your tabs come back next time you open Flare.
 - **See which friends have Flare Premium.** On the Friends page, friends with Flare Premium now have the gold Premium badge next to their name, a gold ring round their picture and a **Premium** tag beside **Friends**. Their profile page shows the badge next to their name too. It shows once they've added you back.
@@ -15,6 +16,7 @@ All notable changes to Flare. Newest first.
 - **Ground speed on the hover card.** Hovering any aircraft now shows its ground speed next to its altitude.
 
 ### Fixed
+- **The route on the map now ends where your STAR starts.** When the plan has no route through the STAR's first fix, the dashed route line now goes to that fix instead of straight to the airport.
 - **The map fills the window again when you close the Web panel.** Closing (or opening) the panel now redraws the map at its new width, instead of leaving a grey strip where the panel was.
 - **Other pilots' cards show the photo they've set.** The card and flight panel now show the picture a pilot has for that aircraft in their hangar (their own, or the Planespotters.net one with its credit), sent with their position. Before, Flare looked the registration up on Planespotters.net itself, which often failed and left the plain aircraft icon. When a pilot has no photo set, Flare still looks one up, now also through the window when Planespotters.net turns Flare away.
 

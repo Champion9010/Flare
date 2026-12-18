@@ -386,6 +386,10 @@ class SimConnectSource(Controllable):
             size, _ver, rid = (c_uint32 * 3).from_address(p.value)
             if rid == RECV_ID_QUIT:
                 return
+            if rid == RECV_ID_EXCEPTION:          # e.g. a facility field this MSFS doesn't know: logged to find out which
+                exc, send_id, index = (c_uint32 * 3).from_address(p.value + 12)
+                log.warning("SimConnect exception %d (send id %d, index %d)", exc, send_id, index)
+                continue
             if rid in (RECV_ID_FACILITY_DATA, RECV_ID_FACILITY_DATA_END):
                 try:
                     self._facility(rid, p.value)
