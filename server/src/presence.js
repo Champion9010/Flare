@@ -11,6 +11,8 @@ const ICAO_TYPE = /^[A-Z0-9]{2,4}$/;
 const AIRPORT = /^[A-Z0-9]{3,4}$/;
 const KEY = /^[0-9a-f]{32,64}$/;
 const REG = /^[A-Z0-9-]{2,10}$/;
+const URL_RE = /^https:\/\/[^\s"'<>()\\]{4,490}$/;
+const url = (v) => { const u = String(v ?? "").trim(); return URL_RE.test(u) ? u : ""; };
 
 /** A Unix time in seconds (block times), or 0 when missing or nonsense. */
 function when(v) {
@@ -64,6 +66,10 @@ export function clean(body) {
     off: when(body.off),
     sched_out: when(body.sched_out),
     sched_in: when(body.sched_in),
+    // the photo the pilot shows for this aircraft in their hangar (theirs, or Planespotters' with its credit)
+    photo: url(body.photo),
+    photo_by: String(body.photo_by ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60),
+    photo_link: url(body.photo_link),
   }, null];
 }
 

@@ -24,32 +24,72 @@ const pfName = (p) => p.name || (p.net === "flare" ? t("Flare pilot") : "");
 const pfAlt = (p) => p.on_ground ? t("On ground") : `${Math.round(p.alt || 0).toLocaleString()} ft`;
 const pfHhmm = (u) => u ? new Date(u * 1000).toISOString().slice(11, 16) : "—";
 
-// ---- photos of the airframe (Planespotters.net, looked up by registration through Flare)
+// ---- photos of the airframe: the one the pilot shows in their hangar (sent with their position), else one from
+// Planespotters.net by registration, asked through Flare and, if Planespotters turns Flare away, by the window itself
+const PS_HOST = /^https:\/\/([a-z0-9-]+\.)*(plnspttrs|planespotters)\.net\//;
+function pfPhotoOf(x, done) {
+  if (x && /^https:\/\//.test(x.photo || "")) return { src: x.photo, credit: x.photo_by || "", link: x.photo_link || "" };
+  return x && x.reg ? pfPhoto(x.reg, done) : null;
+}
 function pfPhoto(reg, done) {
   reg = String(reg || "").toUpperCase();
   if (!reg) return null;
   const hit = PF.photos[reg];
   if (hit !== undefined) return hit === "busy" ? null : hit;
   PF.photos[reg] = "busy";
+  const got = (ph) => { PF.photos[reg] = ph || null; if (ph && done) done(); };
   fetch(`/api/net/photo?reg=${encodeURIComponent(reg)}`).then((r) => r.json())
-    .then((d) => { PF.photos[reg] = d.photo || null; if (d.photo && done) done(); })
-    .catch(() => { PF.photos[reg] = null; });
+    .then((d) => d.photo ? got(d.photo) : pfPhotoFromWindow(reg).then(got))
+    .catch(() => pfPhotoFromWindow(reg).then(got));
+  return null;
+}
+async function pfPhotoFromWindow(reg) {
+  try {
+    const r = await fetch(`https://api.planespotters.net/pub/photos/reg/${encodeURIComponent(reg)}`, { credentials: "omit" });
+    if (!r.ok) return null;
+    for (const ph of (await r.json()).photos || []) {
+      const v = ph.thumbnail_large || ph.thumbnail, src = String((v && v.src) || v || "");
+      if (!PS_HOST.test(src)) continue;
+      const link = PS_HOST.test(String(ph.link || "")) ? ph.link : `https://www.planespotters.net/photos/reg/${encodeURIComponent(reg)}`;
+      return { src, credit: String(ph.photographer || "").slice(0, 80), link };
+    }
+  } catch (e) { /* offline or blocked */ }
   return null;
 }
 const pfImg = (ph) => ph && /^https:\/\//.test(ph.src) ? `background-image:url('${esc(ph.src).replace(/'/g, "%27")}')` : "";
+const pfKt = (x) => x.on_ground && (x.gs || 0) < 1 ? "" : `${Math.round(x.gs || 0)} kt`;
 
 // ---- the hover card
+function tipCard({ ph, type, color, premium, who, callsign, friend, line, hint }) {
+  return `<div class="ptip-img${ph ? "" : " none"}" style="${pfImg(ph)}">${ph ? "" : acSvg(type || "A320", 45, color || "#ff7a00", 54)}</div>
+    <div class="ptip-who">${premium ? premiumBadge(18) : ""}${who ? `<b>${esc(who)}</b>${callsign ? `<span class="ptip-cs">• ${esc(callsign)}</span>` : ""}`
+      : `<b>${esc(callsign || "")}</b>`}${friend ? ` <span class="ptip-fr" title="${t("Friend")}">★</span>` : ""}</div>
+    <div class="ptip-line">${line}</div>
+    <div class="ptip-hint">${hint}</div>`;
+}
 function pilotTip(p) {
   const f = pfFlare(p), x = f || p;
-  const ph = x.reg ? pfPhoto(x.reg, () => { const tr = MAP.traffic; if (tr && tr._tip && tr._tipKey === trailKey(p)) tr._tip.setContent(pilotTip(p)); }) : null;
-  const who = f ? pfName(f) : p.name || "";
-  const line = [x.dep || x.arr ? `${esc(x.dep || "?")} - ${esc(x.arr || "?")}` : "", esc(x.type || ""), pfAlt(x), esc(pfNetName(x))]
+  const ph = pfPhotoOf(x, () => { const tr = MAP.traffic; if (tr && tr._tip && tr._tipKey === trailKey(p)) tr._tip.setContent(pilotTip(p)); });
+  const line = [x.dep || x.arr ? `${esc(x.dep || "?")} - ${esc(x.arr || "?")}` : "", esc(x.type || ""), pfAlt(x), pfKt(x), esc(pfNetName(x))]
     .filter(Boolean).join(" • ");
-  return `<div class="ptip-img${ph ? "" : " none"}" style="${pfImg(ph)}">${ph ? "" : acSvg(x.type || "A320", 45, p.color || "#ff7a00", 54)}</div>
-    <div class="ptip-who">${x.premium ? premiumBadge(18) : ""}${who ? `<b>${esc(who)}</b><span class="ptip-cs">• ${esc(x.callsign || "")}</span>`
-      : `<b>${esc(x.callsign || "")}</b>`}${p.friend ? ` <span class="ptip-fr" title="${t("Friend")}">★</span>` : ""}</div>
-    <div class="ptip-line">${line}</div>
-    <div class="ptip-hint">${f ? t("Click to view flight") : t("Click for details")}</div>`;
+  return tipCard({ ph, type: x.type, color: p.color, premium: x.premium, who: f ? pfName(f) : p.name || "", callsign: x.callsign,
+    friend: p.friend, line, hint: f ? t("Click to view flight") : t("Click for details") });
+}
+/** The same card for your own aircraft: your name, your plan and the photo your hangar shows for it. */
+function myTip(s) {
+  const f = (appInfo && appInfo.flight) || {}, st = (appInfo && appInfo.settings) || {};
+  if (typeof loadHangar === "function" && (!HG.list || Date.now() - HG.at > 60000)) loadHangar().then(() => { if (MAP.me) MAP.me.setTooltipContent(myTip(MAP.lastSample || s)); });
+  const act = HG.active || {}, list = HG.list || [];
+  const reg = String(f.registration || act.active_reg || "").toUpperCase();
+  const a = list.find((x) => f.hangar_id && x.id === f.hangar_id) || list.find((x) => reg && String(x.registration || "").toUpperCase() === reg)
+    || list.find((x) => act.active_id && x.id === act.active_id);
+  const ph = a && /^https:\/\//.test(a.photo || "") ? { src: a.photo } : null;
+  const type = myAcType(s), cs = f.callsign || f.flight || st.callsign || "";
+  const me = { on_ground: s.on_ground, alt: s.alt_ft, gs: s.gs_kt };
+  const line = [f.origin || f.destination ? `${esc(f.origin || "?")} - ${esc(f.destination || "?")}` : "", esc(type || ""), pfAlt(me), pfKt(me)]
+    .filter(Boolean).join(" • ");
+  return tipCard({ ph, type, color: "#ff8a1f", premium: typeof PREM !== "undefined" && PREM.active, who: st.pilot_name || t("You"),
+    callsign: cs, line, hint: t("Your aircraft · click to show your route") });
 }
 
 // ---- the flight panel
@@ -218,7 +258,7 @@ function renderPilotFlight() {
   const p = PF.p, el = pfCard();
   if (!p) return;
   const body = el.querySelector(".pfc-tab"), scroll = body ? body.scrollTop : 0;
-  const ph = p.reg ? pfPhoto(p.reg, () => { if (PF.p && PF.p.reg === p.reg) renderPilotFlight(); }) : null;
+  const ph = pfPhotoOf(p, () => { if (PF.p && PF.p.reg === p.reg) renderPilotFlight(); });
   const isFriend = p.fid && friendSet().has(String(p.fid));
   const nShots = pfShots(p).length;
   const sub = [p.flight && p.flight !== p.callsign ? p.flight : "", p.type, p.reg].filter(Boolean).map(esc).join(" • ");

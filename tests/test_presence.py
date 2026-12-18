@@ -218,3 +218,20 @@ def test_other_pilots_photo_is_looked_up_once(tmp_path):
     assert p.photo("N1", fetch) is None and p.photo("N1", fetch) is None
     assert asked == ["G-XLEL", "N1"]                              # cached, found or not
     assert p.photo("", fetch) is None and p.photo("<>", fetch) is None and len(asked) == 2
+
+
+def test_your_hangar_photo_goes_with_your_position(tmp_path):
+    """Other pilots' card shows the photo you see in your hangar for the aircraft you're flying."""
+    p, eng, settings, calls = make(tmp_path)
+    p.flight = lambda: {"callsign": "BAW3G", "aircraft": "A388", "registration": "G-XLEE", "hangar_id": 7}
+    eng.last_sample, eng.last_sample_wall = sample(), time.time()
+    planes = {7: {"photo": "https://t.plnspttrs.net/1/g-xlee_280.jpg", "photo_by": {"name": "Ann", "link": "https://www.planespotters.net/photo/1"}}}
+    eng.hangar = type("H", (), {"get": lambda self, i: planes.get(i), "find": lambda self, r: None})()
+    r = p.report()
+    assert (r["photo"], r["photo_by"], r["photo_link"]) == ("https://t.plnspttrs.net/1/g-xlee_280.jpg", "Ann",
+                                                          "https://www.planespotters.net/photo/1")
+    planes[7] = {"photo": "https://me.example/my-a380.jpg", "photo_by": None}       # your own picture: no credit
+    r = p.report()
+    assert r["photo"] == "https://me.example/my-a380.jpg" and "photo_by" not in r
+    planes[7] = {"photo": "", "photo_by": None}
+    assert "photo" not in p.report()
