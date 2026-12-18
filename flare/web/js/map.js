@@ -396,7 +396,9 @@ async function pollLive(first) {
       syncPlan();
     }
     MAP.me.setLatLng(ll); MAP.me.setIcon(planeIcon(s.heading_deg, "#ff8a1f", 30, myAcType(s)));
-    MAP.me.bindTooltip(`${esc(s.aircraft || "You")} · ${Math.round(s.alt_ft).toLocaleString()} ft · ${Math.round(s.gs_kt)} kt`);
+    // the same card as other pilots' (pilot.js): your name, plan, photo, altitude and speed
+    if (!MAP.me.getTooltip()) MAP.me.bindTooltip("", { direction: "top", offset: [0, -16], className: "ptip", opacity: 1 });
+    if (MAP.me.isTooltipOpen() || !MAP.meTipAt || Date.now() - MAP.meTipAt > 5000) { MAP.meTipAt = Date.now(); MAP.me.setTooltipContent(myTip(s)); }
     if ($("ml-follow").checked) MAP.map.setView(ll, first ? Math.max(MAP.map.getZoom(), 8) : MAP.map.getZoom(), { animate: !first });
   }
 }

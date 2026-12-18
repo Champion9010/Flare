@@ -2,6 +2,20 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.15] - 2026-12-18
+
+### Added
+- **Hover your own aircraft for its card.** Your own aircraft on the map now shows the same card as other pilots': the photo of the aircraft from your hangar, your pilot name and Premium badge, callsign, route, type, altitude and ground speed. Clicking it still shows your route.
+
+### Changed
+- **Ground speed on the hover card.** Hovering any aircraft now shows its ground speed next to its altitude.
+
+### Fixed
+- **Other pilots' cards show the photo they've set.** The card and flight panel now show the picture a pilot has for that aircraft in their hangar (their own, or the Planespotters.net one with its credit), sent with their position. Before, Flare looked the registration up on Planespotters.net itself, which often failed and left the plain aircraft icon. When a pilot has no photo set, Flare still looks one up, now also through the window when Planespotters.net turns Flare away.
+
+### Notes
+- Flare now also sends the address of your hangar photo for the aircraft you're flying (and its photographer's name, for a Planespotters.net photo) with your position on the live map. The live service needs a deploy for this (`cd server && npm run deploy`).
+
 ## [1.14.1] - 2026-12-17
 
 ### Added

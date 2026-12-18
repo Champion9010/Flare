@@ -122,12 +122,32 @@ class Presence:
         extra = {"reg": str(plan.get("registration") or "").upper().replace(" ", "")[:10],
                  "flight": str(plan.get("flight") or "").upper().replace(" ", "")[:10],
                  "off": self._off_blocks(), "sched_out": plan.get("sched_out"), "sched_in": plan.get("sched_in")}
+        extra.update(self._photo_of(plan))
         for k, v in extra.items():
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 v = round(v) if v > 0 else None
             if v:
                 out[k] = v
         return out
+
+    def _photo_of(self, plan: dict) -> dict:
+        """The photo of the aircraft you're flying, as your hangar shows it: your own picture, or Planespotters'
+        with the photographer's name (only https addresses)."""
+        hg = getattr(self.engine, "hangar", None)
+        if hg is None:
+            return {}
+        try:
+            a = hg.get(int(plan["hangar_id"])) if plan.get("hangar_id") else None
+            if a is None and plan.get("registration"):
+                a = hg.find(plan["registration"])
+        except Exception as e:                      # the hangar is a nicety here: never stop sharing over it
+            log.debug("No hangar aircraft for the live map: %s", e)
+            return {}
+        photo = str((a or {}).get("photo") or "")
+        if not photo.startswith("https://") or len(photo) > 490:
+            return {}
+        by = (a or {}).get("photo_by") or {}
+        return {"photo": photo, "photo_by": str(by.get("name") or "")[:60], "photo_link": str(by.get("link") or "")[:490]}
 
     def _off_blocks(self) -> Optional[float]:
         """When the flight in progress left the gate (Unix seconds), or None before that."""
@@ -188,7 +208,9 @@ class Presence:
                                 "fid": p.get("fid"), "premium": bool(p.get("premium")),
                                 "color": p.get("color"), "party": p.get("party"), "name": p.get("name") or "",
                                 "reg": p.get("reg") or "", "flight": p.get("flight") or "", "off": p.get("off") or None,
-                                "sched_out": p.get("sched_out") or None, "sched_in": p.get("sched_in") or None}
+                                "sched_out": p.get("sched_out") or None, "sched_in": p.get("sched_in") or None,
+                                "photo": p.get("photo") or "", "photo_by": p.get("photo_by") or "",
+                                "photo_link": p.get("photo_link") or ""}
                                for p in pilots if p.get("lat") is not None and p.get("lon") is not None],
                     "atc": [], "sectors": {}, "error": self.error, "sharing": self.sharing}
 

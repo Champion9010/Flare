@@ -21,6 +21,11 @@ test("clean keeps the flight card's extras, and drops bad ones", () => {
   assert.equal(p.reg, "G-XLEL"); assert.equal(p.flight, "BA9918");
   assert.equal(p.off, 1781000000); assert.equal(p.sched_out, 1781000100); assert.equal(p.sched_in, 1781030000);
   const [q] = clean({ key: KEY, lat: 1, lon: 1, reg: "<b>", flight: "x y", off: 12, sched_out: "soon", sched_in: 1e12 });
+  assert.equal(clean({ key: KEY, lat: 1, lon: 1, photo: "https://t.plnspttrs.net/1/2_280.jpg", photo_by: "Yihao <Qin>" })[0].photo,
+    "https://t.plnspttrs.net/1/2_280.jpg");
+  assert.equal(clean({ key: KEY, lat: 1, lon: 1, photo_by: "Yihao <Qin>" })[0].photo_by, "Yihao Qin");
+  for (const bad of ["http://x.example/a.jpg", "javascript:alert(1)", "https://x.example/a.jpg') ;", "https://a b"])
+    assert.equal(clean({ key: KEY, lat: 1, lon: 1, photo: bad })[0].photo, "");
   assert.equal(q.reg, ""); assert.equal(q.flight, ""); assert.equal(q.off, 0); assert.equal(q.sched_out, 0); assert.equal(q.sched_in, 0);
 });
 
