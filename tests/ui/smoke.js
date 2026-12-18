@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
   page.on('pageerror', (e) => errs.push('page error: ' + e.message));
   page.on('console', (m) => {
     // map tiles and other internet requests may fail on a CI machine; Flare's own code must not
-    if (m.type() === 'error' && !/Failed to load resource|net::ERR_/.test(m.text())) errs.push('console: ' + m.text());
+    if (m.type() === 'error' && !/Failed to load resource|net::ERR_/.test(m.text())) errs.push('console: ' + m.text() + ' at ' + JSON.stringify(m.location()));
   });
   page.on('requestfailed', (r) => { if (r.url().startsWith(`http://127.0.0.1:${port}/`)) errs.push('request failed: ' + r.url()); });
   page.on('response', (r) => {
