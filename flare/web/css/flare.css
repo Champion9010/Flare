@@ -848,6 +848,10 @@ body.friend-report section.log { display: none; }
 .fr-cardtop { position: relative; display: flex; align-items: center; gap: 12px; }
 .fr-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .fr-who b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-nm { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fr-cardmid { display: flex; gap: 6px; flex-wrap: wrap; }
+.fr-tag.prem-tag { display: inline-flex; align-items: center; gap: 4px; color: #e6b422; background: #e6b4221a; border-color: #e6b42255; }
+.fr-av.prem-on { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px #e6b422, 0 0 14px rgba(230,180,34,.4); }
 .fr-who small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .fr-av { position: relative; flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 17px;
   box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px color-mix(in srgb, var(--brand) 35%, transparent); }

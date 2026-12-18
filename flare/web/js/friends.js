@@ -25,11 +25,12 @@ function frDay(ms, iso) {                                       // {d: "4", m: "
 }
 function frName(f) { return f.name || `${t("Flare pilot")} ${f.fid}`; }
 function frHue(fid) { return Math.round(((Number(fid) || 7) * 137.508) % 360); }
+function frPremTag(f) { return f.premium ? `<span class="fr-tag prem-tag">${premiumBadge(13)} ${t("Premium")}</span>` : ""; }
 function frAvatar(f, size = "", live = false) {
   const name = frName(f);
   const ini = String(name).replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "✈";
   const bg = f.color ? esc(f.color) : `linear-gradient(135deg, hsl(${frHue(f.fid)} 55% 52%), hsl(${(frHue(f.fid) + 40) % 360} 50% 36%))`;
-  return `<div class="fr-av ${size}" style="background:${bg}">${esc(ini)}${live ? `<i class="fr-live" title="${t("flying now")}"></i>` : ""}</div>`;
+  return `<div class="fr-av ${size}${f.premium ? " prem-on" : ""}" style="background:${bg}">${esc(ini)}${live ? `<i class="fr-live" title="${t("flying now")}"></i>` : ""}</div>`;
 }
 function frSkeleton(n, cls) { return Array.from({ length: n }, () => `<div class="${cls} fr-skel"></div>`).join(""); }
 
@@ -90,10 +91,10 @@ function drawFriendCards() {
     }
     return `<div class="fr-card${open ? " open" : ""}" data-fr="${f.fid}" data-fr-name="${esc(f.name || "")}" style="--h:${frHue(f.fid)}">
       <button class="fr-x" data-fr-del="${f.fid}" title="${t("Remove friend")}">✕</button>
-      <div class="fr-cardtop">${frAvatar(f, "", !!where)}<div class="fr-who"><b>${esc(frName(f))}</b><small>${t("Flare ID")} ${f.fid}</small></div></div>
+      <div class="fr-cardtop">${frAvatar(f, "", !!where)}<div class="fr-who"><div class="fr-nm"><b>${esc(frName(f))}</b>${f.premium ? premiumBadge(16) : ""}</div><small>${t("Flare ID")} ${f.fid}</small></div></div>
       ${where ? `<div class="fr-flying"><span>✈ ${t("flying now")} · <b>${esc(where[0].callsign || "")}</b></span>
         <button class="fr-mapbtn" data-fr-map="${f.fid}">📍 ${t("Show on map")}</button></div>` : ""}
-      <div class="fr-cardmid">${badge}</div>
+      <div class="fr-cardmid">${badge}${frPremTag(f)}</div>
       <div class="fr-cardbody">${body}</div>
       ${open ? `<div class="fr-cta">${t("View flights")} <span>→</span></div>` : ""}
     </div>`;
@@ -114,6 +115,7 @@ function openFriend(fid, name) {
   FR.fid = fid; FR.name = name || ""; FR.offset = 0; FR.data = null;
   const f = ((FR.list || {}).friends || []).find((x) => x.fid === fid);
   FR.color = f ? f.color || null : null;
+  FR.premium = !!(f && f.premium);
   showView("friends");
 }
 
@@ -130,6 +132,7 @@ function frBanner() {
   $("fr-bav").innerHTML = av ? `<span class="pf-av" style="background-image:url(${url(av)})"></span>`
     : `<span class="pf-av" style="background:${FR.color ? esc(FR.color) : `linear-gradient(135deg, hsl(${h} 55% 52%), hsl(${(h + 40) % 360} 50% 36%))`}">${esc(frInitials(FR.name || ""))}</span>`;
   $("fr-title").textContent = FR.name || `${t("Flare pilot")} ${FR.fid}`;
+  if (FR.premium) $("fr-title").insertAdjacentHTML("beforeend", ` ${premiumBadge(24)}`);
   frBannerChips();
 }
 function frInitials(name) {
@@ -193,6 +196,7 @@ async function renderFriendFlights() {
   FR.data = { ...d, fid: FR.fid };
   if (d.name) FR.name = d.name;
   if (d.color) FR.color = d.color;
+  if (d.premium !== undefined) FR.premium = !!d.premium;
   frBanner();
   if (d.error) {
     $("fr-totals").innerHTML = "";

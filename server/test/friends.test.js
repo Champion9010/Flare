@@ -90,3 +90,22 @@ test("bad uploads are skipped, the newest flights are kept, and account deletion
   assert.equal(sql.exec("SELECT COUNT(*) AS c FROM shared_flights WHERE fid = ?", A).one().c, 0);
   assert.equal(friends.list(sql, B).friends.length, 0);
 });
+
+test("friends show whether they have Flare Premium, once the friendship is mutual", { skip }, () => {
+  const sql = db();
+  stats.upsertUser(sql, B, { name: "Bravo" });
+  stats.upsertUser(sql, C, { name: "Charlie" });
+  const now = Date.now();
+  sql.exec("UPDATE users SET paid_until = ? WHERE fid = ?", now + 86400000, B);
+  sql.exec("UPDATE users SET paid_until = ? WHERE fid = ?", now + 86400000, C);
+  friends.sync(sql, A, { friends: [B, C] });
+  let a = friends.sync(sql, A, {});
+  assert.deepEqual(a.friends.map((f) => f.premium), [false, false], "nothing is shown before they add you back");
+  friends.sync(sql, B, { friends: [A] });
+  friends.sync(sql, C, { friends: [A] });
+  sql.exec("UPDATE users SET paid_until = ? WHERE fid = ?", now - 1000, C);     // C's subscription ran out
+  a = friends.sync(sql, A, {});
+  assert.deepEqual(a.friends.map((f) => [f.fid, f.premium]), [[B, true], [C, false]]);
+  assert.equal(friends.flights(sql, A, B).premium, true);
+  assert.equal(friends.flights(sql, A, C).premium, false);
+});

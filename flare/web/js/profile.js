@@ -131,8 +131,11 @@ async function renderProfile() {
   if (PR.editing) {
     $("pf-name").focus();
     $("pf-cancel").onclick = () => { PR.editing = false; renderProfile(); };
+    const nm = () => $("pf-name").value.trim().replace(/\s+/g, " ").slice(0, 20);
+    $("pf-name").oninput = () => { $("pf-save").disabled = nm().length < 2; };      // a pilot name is required
     $("pf-save").onclick = async () => {
-      renderApp(await post("/api/settings", { pilot_name: $("pf-name").value.trim().replace(/\s+/g, " ").slice(0, 20), bio: $("pf-bio").value.trim().slice(0, 300) }));
+      if (nm().length < 2) return;
+      renderApp(await post("/api/settings", { pilot_name: nm(), bio: $("pf-bio").value.trim().slice(0, 300) }));
       PR.editing = false; renderProfile();
     };
     $("pf-name").onkeydown = (e) => { if (e.key === "Enter") $("pf-save").click(); if (e.key === "Escape") $("pf-cancel").click(); };
