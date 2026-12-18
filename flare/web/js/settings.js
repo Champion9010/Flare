@@ -187,7 +187,11 @@ $("up-check").onclick = async () => renderApp(await post("/api/update/check"));
 $("up-install").onclick = installUpdate;
 $("up-auto").onchange = async () => renderApp(await post("/api/settings", { auto_update: $("up-auto").checked }));
 $("lb-on").onchange = async () => renderApp(await post("/api/settings", { leaderboard: $("lb-on").checked }));
-$("pilot-name").onchange = async () => renderApp(await post("/api/settings", { pilot_name: $("pilot-name").value.trim().replace(/\s+/g, " ").slice(0, 20) }));
+$("pilot-name").onchange = async () => {
+  const v = $("pilot-name").value.trim().replace(/\s+/g, " ").slice(0, 20);
+  if (v.length < 2) { $("pilot-name").value = (appInfo.settings || {}).pilot_name || ""; return; }   // a pilot name is required
+  renderApp(await post("/api/settings", { pilot_name: v }));
+};
 // friends: in Settings and in the map's Layers panel (Flare IDs and VATSIM/IVAO CIDs are numbers)
 function renderFriendList(id) {
   const fl = [...friendSet()], el = $(id);

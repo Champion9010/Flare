@@ -31,8 +31,11 @@ $("whatsnew").onclick = (e) => { if (e.target === $("whatsnew")) $("whatsnew").c
 $("changelog-btn").onclick = () => { $("modal").classList.remove("show"); showChangelog(); };
 
 // ------------------------------------------------------------------ first-run setup wizard
-const WIZ = ["welcome", "sim", "simbrief", "panel", "autostart", "done"];
-let tourStep = 0;
+const WIZ_ALL = ["welcome", "pilot", "sim", "simbrief", "panel", "autostart", "done"];
+let WIZ = WIZ_ALL, tourStep = 0;
+// every pilot needs a name: friends, the leaderboard and the live map show it (not "Flare pilot 12345678")
+const cleanName = (v) => String(v || "").trim().replace(/\s+/g, " ").slice(0, 20);
+const nameOk = (v) => cleanName(v).length >= 2;
 const sel = (id, opts, val) => `<select id="${id}" class="wiz-input">${opts.map(([v, l]) => `<option value="${v}" ${v === val ? "selected" : ""}>${esc(t(l))}</option>`).join("")}</select>`;
 function wizStep(step) {
   const info = appInfo || { settings: {} }, st = info.settings || {}, mp = info.msfs_panel || { sims: [] };
@@ -41,6 +44,11 @@ function wizStep(step) {
     case "welcome": return ["🛬", t("Welcome to Flare"),
       `<p>${t("Flare analyses every landing and takeoff you make, scores it and coaches you to get better. Let's get you set up — it takes a minute.")}</p>
        <label class="wiz-row"><span>${t("Language")}</span>${sel("wiz-lang", [["auto", "Automatic (Windows language)"], ["en", "English"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"]], st.language || "auto")}</label>`];
+    case "pilot": return ["🧑‍✈️", t("Your pilot name"),
+      `<p>${t("This is the name your friends see, and it shows on the leaderboard and the live map. You can change it later in your profile.")}</p>
+       <label class="wiz-row"><span>${t("Pilot name")}</span><input id="wiz-name" class="wiz-input" maxlength="20" autocomplete="off" spellcheck="false"
+         placeholder="${esc(t("e.g. Alex Hill"))}" value="${esc(st.pilot_name || "")}"></label>
+       <div class="wiz-found" id="wiz-name-msg">${t("At least 2 characters.")}</div>`];
     case "sim": return ["🎮", t("Your simulator"),
       `<p>${t("Flare can read Microsoft Flight Simulator and X-Plane. Leave it on automatic and it follows whichever you fly.")}</p>
        <label class="wiz-row"><span>${t("Simulator")}</span>${sel("wiz-sim", [["auto", "Detect automatically"], ["msfs", "Microsoft Flight Simulator 2020 / 2024"], ["xplane", "X-Plane 12 / 11"]], st.simulator || "auto")}</label>
@@ -90,11 +98,12 @@ function showTour(step = 0) {
   tourStep = step;
   const [icon, title, body] = wizStep(step);
   $("tour-icon").textContent = icon; $("tour-title").textContent = title; $("tour-body").innerHTML = body;
-  $("tour-dots").innerHTML = WIZ.map((_, i) => `<i class="${i === step ? "on" : ""}"></i>`).join("");
+  $("tour-dots").innerHTML = WIZ.length < 2 ? "" : WIZ.map((_, i) => `<i class="${i === step ? "on" : ""}"></i>`).join("");
   $("tour-back").style.display = step ? "" : "none";
-  $("tour-skip").style.display = step === WIZ.length - 1 ? "none" : "";
+  $("tour-skip").style.display = step === WIZ.length - 1 || WIZ[step] === "pilot" ? "none" : "";
   $("tour-skip").textContent = t(step ? "Skip this step" : "Skip setup");
-  $("tour-next").textContent = t(step === WIZ.length - 1 ? "Let's fly" : "Next");
+  $("tour-next").textContent = t(WIZ.length === 1 ? "Save" : step === WIZ.length - 1 ? "Let's fly" : "Next");
+  $("tour-next").disabled = false;
   $("tour").classList.add("show");
   wizWire(WIZ[step]);
 }
@@ -104,6 +113,12 @@ function wizWire(name) {
     await save("language", $("wiz-lang").value);
     sessionStorage.setItem("flare-wizard-step", "1"); location.reload();      // re-render in the new language
   };
+  if (name === "pilot") {
+    const inp = $("wiz-name"), check = () => { $("tour-next").disabled = !nameOk(inp.value); };
+    inp.oninput = check; check();
+    inp.onkeydown = (e) => { if (e.key === "Enter" && nameOk(inp.value)) $("tour-next").click(); };
+    setTimeout(() => inp.focus(), 50);
+  }
   if (name === "sim") {
     $("wiz-sim").onchange = async () => { await save("simulator", $("wiz-sim").value); $("wiz-xp-row").style.display = $("wiz-sim").value === "msfs" ? "none" : ""; };
     $("wiz-xp").onchange = () => save("xplane_host", $("wiz-xp").value.trim() || "127.0.0.1");
@@ -140,11 +155,29 @@ function wizWire(name) {
     const w = $("wiz-win"); if (w) w.onchange = async () => report(await post("/api/autostart", { target: "windows", enabled: w.checked }));
   }
 }
-async function endTour() { $("tour").classList.remove("show"); renderApp(await post("/api/settings", { tour_done: true })); }
-$("tour-next").onclick = () => tourStep < WIZ.length - 1 ? showTour(tourStep + 1) : endTour();
+const hasName = () => nameOk(((appInfo && appInfo.settings) || {}).pilot_name);
+async function endTour() {
+  if (!hasName()) return showTour(WIZ.indexOf("pilot"));       // skipping setup still asks for your name
+  $("tour").classList.remove("show");
+  const nameOnly = WIZ.length === 1;
+  WIZ = WIZ_ALL;
+  if (!nameOnly) renderApp(await post("/api/settings", { tour_done: true }));
+}
+$("tour-next").onclick = async () => {
+  if (WIZ[tourStep] === "pilot") {                              // save the name before moving on
+    const v = cleanName($("wiz-name").value);
+    if (!nameOk(v)) return;
+    $("tour-next").disabled = true;
+    try { renderApp(await post("/api/settings", { pilot_name: v })); }
+    catch (e) { $("wiz-name-msg").textContent = t("Couldn't reach Flare — is it still running?"); $("tour-next").disabled = false; return; }
+  }
+  tourStep < WIZ.length - 1 ? showTour(tourStep + 1) : endTour();
+};
 $("tour-back").onclick = () => showTour(Math.max(0, tourStep - 1));
 $("tour-skip").onclick = () => tourStep === 0 ? endTour() : showTour(tourStep + 1);
-$("tour-again").onclick = () => { $("modal").classList.remove("show"); showTour(0); };
+$("tour-again").onclick = () => { $("modal").classList.remove("show"); WIZ = WIZ_ALL; showTour(0); };
+/** Pilots who set Flare up before names were required: just ask for the name. */
+function askPilotName() { WIZ = ["pilot"]; showTour(0); }
 
 // ------------------------------------------------------------------ shareable landing card
 function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
@@ -380,6 +413,7 @@ function connect() {
   const resume = sessionStorage.getItem("flare-wizard-step");
   if (resume !== null) { sessionStorage.removeItem("flare-wizard-step"); showTour(+resume); }
   else if (appInfo && appInfo.settings && !appInfo.settings.tour_done) showTour(0);
+  else if (appInfo && appInfo.settings && !hasName()) askPilotName();
   whatsNewAfterUpdate();
   await loadBadges();
   await loadLog();

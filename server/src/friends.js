@@ -3,6 +3,7 @@
 //
 // A friendship counts only when it is mutual: adding someone's Flare ID on its own shows them nothing of yours
 // until they add you back. Each pilot also chooses whether their flights are shared with friends at all.
+import { isPremium } from "./stats.js";
 
 const MAX_FRIENDS = 200;
 const MAX_SHARED = 300;                    // newest flights kept per pilot
@@ -58,8 +59,9 @@ export function sync(sql, fid, { friends, share } = {}, now = Date.now()) {
   return list(sql, fid);
 }
 
-export function list(sql, fid) {
+export function list(sql, fid, now = Date.now()) {
   const rows = sql.exec(`SELECT f.friend AS fid, u.name AS name, u.color AS color,
+      u.premium AS premium, u.premium_until AS premium_until, u.paid_until AS paid_until,
       EXISTS (SELECT 1 FROM friends b WHERE b.fid = f.friend AND b.friend = f.fid) AS mutual,
       COALESCE(u.share_friends, 1) AS shares,
       (SELECT COUNT(*) FROM shared_flights s WHERE s.fid = f.friend) AS flights,
@@ -72,7 +74,7 @@ export function list(sql, fid) {
     fid, share: sharing(sql, fid),
     friends: rows.map((r) => {
       const mutual = !!r.mutual, shares = mutual && r.shares !== 0;
-      return { fid: r.fid, name: mutual ? r.name || "" : "", mutual, shares,
+      return { fid: r.fid, name: mutual ? r.name || "" : "", mutual, shares, premium: mutual && isPremium(r, now),
         flights: shares ? r.flights : 0, last: shares ? r.last || null : null };
     }),
     requests: requests.map((r) => ({ fid: r.fid, name: r.name || "" })),
@@ -125,7 +127,7 @@ export function flights(sql, me, friend, { offset = 0, limit = 50 } = {}) {
   if (no) return no;
   limit = Math.max(1, Math.min(100, Number(limit) || 50));
   offset = Math.max(0, Math.min(MAX_SHARED, Number(offset) || 0));
-  const u = sql.exec("SELECT name, color FROM users WHERE fid = ?", friend).toArray()[0] || {};
+  const u = sql.exec("SELECT name, color, premium, premium_until, paid_until FROM users WHERE fid = ?", friend).toArray()[0] || {};
   const total = sql.exec("SELECT COUNT(*) AS c FROM shared_flights WHERE fid = ?", friend).one().c;
   const items = sql.exec("SELECT uid, ended, summary FROM shared_flights WHERE fid = ? ORDER BY ended DESC LIMIT ? OFFSET ?",
     friend, limit, offset).toArray().map((r) => {
@@ -136,7 +138,7 @@ export function flights(sql, me, friend, { offset = 0, limit = 50 } = {}) {
   const t = sql.exec(`SELECT COUNT(*) AS flights, COALESCE(SUM(json_extract(summary, '$.block_min')), 0) AS minutes,
       COALESCE(SUM(json_extract(summary, '$.distance_nm')), 0) AS distance, AVG(json_extract(summary, '$.landing_score')) AS score,
       MIN(ABS(json_extract(summary, '$.fpm'))) AS smooth FROM shared_flights WHERE fid = ?`, friend).one();
-  return { fid: friend, name: u.name || "", color: u.color || null, total, items,
+  return { fid: friend, name: u.name || "", color: u.color || null, premium: isPremium(u), total, items,
     totals: { flights: t.flights, minutes: Math.round(t.minutes), distance_nm: Math.round(t.distance),
       score: t.score === null ? null : Math.round(t.score), smooth_fpm: t.smooth } };
 }
