@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.15.1] - 2026-12-18
+## [1.15.2] - 2026-12-18
 
 ### Added
 - **Web panel: a browser beside Flare, for Navigraph Charts and more.** The new **🌐 Web** button on the left bar opens a panel on the right of the window with an address bar (type an address, or words to search), back, forward and reload, and browser tabs (**+** for a new one, middle-click or **×** to close). It starts on Navigraph Charts, with quick links to SimBrief, ChartFox, SkyVector and VATSIM, and **↗** opens the page in your own browser. Drag the panel's left edge to make it wider; the map and pages make room for it. In the desktop app each tab is a real Edge browser, so sites that can't be shown inside other pages (Navigraph among them) work, and your sign-ins are kept between launches. Your tabs come back next time you open Flare.
@@ -12,6 +12,7 @@ All notable changes to Flare. Newest first.
 - **Ground speed on the hover card.** Hovering any aircraft now shows its ground speed next to its altitude.
 
 ### Fixed
+- **The map fills the window again when you close the Web panel.** Closing (or opening) the panel now redraws the map at its new width, instead of leaving a grey strip where the panel was.
 - **Other pilots' cards show the photo they've set.** The card and flight panel now show the picture a pilot has for that aircraft in their hangar (their own, or the Planespotters.net one with its credit), sent with their position. Before, Flare looked the registration up on Planespotters.net itself, which often failed and left the plain aircraft icon. When a pilot has no photo set, Flare still looks one up, now also through the window when Planespotters.net turns Flare away.
 
 ### Notes
