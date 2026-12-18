@@ -26,6 +26,9 @@ async function ofpSync() {
   btn.style.display = OFP.data ? "" : "none";
   $("ofp-btn-id").textContent = OFP.data ? (OFP.data.flight || OFP.data.callsign || `${OFP.data.origin}–${OFP.data.destination}`) : "";
   if (!OFP.data) ofpShow(false); else if (OFP.open) ofpRender();
+  $("sr-ofp").classList.toggle("off", !OFP.data);
+  $("sr-ofp").title = OFP.data ? t("Your SimBrief OFP: the full plan, times, weights, nav log, winds, weather and NOTAMs")
+    : t("No SimBrief OFP yet: pick a SimBrief plan for your flight to see it here");
 }
 
 function ofpShow(on) {
@@ -33,6 +36,7 @@ function ofpShow(on) {
   const d = $("ofp-drawer");
   d.classList.toggle("open", OFP.open); d.setAttribute("aria-hidden", OFP.open ? "false" : "true");
   $("ofp-btn").classList.toggle("on", OFP.open);
+  $("sr-ofp").classList.toggle("on", OFP.open);
   clearInterval(OFP.timer);
   if (OFP.open) { ofpRender(); OFP.timer = setInterval(() => { if (OFP.tab === "log") ofpBody(); }, 10000); }
 }
@@ -174,4 +178,11 @@ const OFP_PAGES = {
 };
 
 $("ofp-btn").onclick = () => ofpShow(!OFP.open);
+$("sr-ofp").onclick = () => {
+  if (OFP.data) { ofpShow(!OFP.open); return; }
+  const n = document.createElement("div");                  // no plan: say how to get one
+  n.className = "notice-toast";
+  n.innerHTML = `<b>📄 ${esc(t("No SimBrief OFP yet"))}</b><div class="sub">${esc(t("Pick a SimBrief plan for your flight (on the flight card or in the EFB) to see its OFP here."))}</div>`;
+  n.onclick = () => n.remove(); $("btoast").appendChild(n); setTimeout(() => n.remove(), 8000);
+};
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && OFP.open) ofpShow(false); });

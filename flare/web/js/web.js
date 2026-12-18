@@ -81,6 +81,7 @@ function webRender() {
   document.body.classList.toggle("web-open", WEB.open);
   document.documentElement.style.setProperty("--dock-w", WEB.width + "px");
   $("btn-web").classList.toggle("on", WEB.open);
+  if ($("sr-web")) $("sr-web").classList.toggle("on", WEB.open);
   $("wd-tabs").innerHTML = WEB.tabs.map((x) => `<div class="wd-tab${x.id === WEB.active ? " on" : ""}" data-id="${esc(x.id)}" title="${esc(x.url || x.title)}">
       ${x.icon ? `<img src="${esc(x.icon)}" alt="">` : `<i>${x.loading ? "◌" : "🌐"}</i>`}<span>${esc(x.title || webHost(x.url) || "New tab")}</span>
       <button class="wd-x" data-close="${esc(x.id)}" title="Close tab">×</button></div>`).join("")
@@ -151,6 +152,7 @@ function webToggle(open = !WEB.open) {
 
 // ---- wiring
 $("btn-web").onclick = () => webToggle();
+if ($("sr-web")) $("sr-web").onclick = () => webToggle();     // the same panel from the bar on the map's right edge
 $("wd-hide").onclick = () => webToggle(false);
 $("wd-form").onsubmit = (e) => { e.preventDefault(); $("wd-url").blur(); webGo($("wd-url").value); };
 $("wd-url").onfocus = () => $("wd-url").select();

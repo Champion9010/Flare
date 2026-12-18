@@ -47,7 +47,7 @@ def _push(out: list, ident: str, lat: Optional[float], lon: Optional[float]) -> 
     out.append(p)
 
 
-def _join(*parts: list) -> list:
+def _join(*parts: Optional[list]) -> list:
     out: list = []
     for part in parts:
         for p in part or []:
@@ -400,7 +400,7 @@ class Procedures:
 
     def get(self, icao: str) -> dict:
         icao = (icao or "").strip().upper()
-        empty = {"icao": icao, "stars": [], "approaches": [], "source": None}
+        empty: dict = {"icao": icao, "stars": [], "approaches": [], "source": None}
         if not re.fullmatch(r"[A-Z0-9]{3,4}", icao):
             return empty
         with self._lock:
