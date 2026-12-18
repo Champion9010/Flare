@@ -514,7 +514,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 from .procedures import summary
                 icao = re.sub(r"[^A-Z0-9]", "", q.get("icao", [""])[0].upper())[:4]
                 res = engine.procedures.get(icao) if engine.procedures is not None else {"icao": icao, "stars": [], "approaches": [], "source": None}
-                return self._json({"icao": res["icao"], "source": res["source"]} | summary(res, q.get("rwy", [None])[0]))
+                return self._json({"icao": res["icao"], "source": res["source"], "cycle": res.get("cycle"), "why": res.get("why") or None}
+                                  | summary(res, q.get("rwy", [None])[0]))
             if path == "/api/scenery":
                 sc = getattr(app, "scenery", None) if app else None
                 return self._json(sc.info() if sc is not None else {"status": "off", "packages": [], "airports": {},

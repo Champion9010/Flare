@@ -236,7 +236,10 @@ function drawPlan(points, procs, flight) {
     if (b >= 0 && b >= from) to = b;
   }
   // nothing between a SID and a STAR that meet at the same fix
-  const enroute = (to > from ? points.slice(from, to + 1) : []).filter((p) => p[1] !== null && p[2] !== null);
+  let enroute = (to > from ? points.slice(from, to + 1) : []).filter((p) => p[1] !== null && p[2] !== null);
+  // a STAR from the AIRAC that the route doesn't reach by name: the route ends at the STAR's first fix, not the airport
+  const airacStar = o.curves && shown.find((p) => p.kind === "star" && p.src === "airac");
+  if (airacStar && routeIndex(points, airacStar.points[0]) < 0 && enroute.length >= 2) enroute = [...enroute.slice(0, -1), airacStar.points[0]];
   const line = o.curves ? smoothPath(enroute.map((p) => ({ lat: p[1], lon: p[2], flyover: !!(p[3] && p[3].fo) })), { radius: 4 })
     : enroute.map((p) => [p[1], p[2]]);
   if (line.length > 1) L.polyline(line, { color: isDark() ? "#9b9ba3" : "#6b6b74", weight: 1.5, dashArray: "6 6", opacity: .8 }).addTo(MAP.plan);

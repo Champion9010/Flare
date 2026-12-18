@@ -95,8 +95,9 @@ function procEditor(f, px, sides) {
 function procHint(f, sides) {
   const d = sides.includes("arr") ? airacFor(f.destination) : null;
   if (d) return t("STARs, transitions and VIAs come from the {0} navdata: pick them and Flare draws the arrival on the map. Type the SID from your chart or ATC clearance.")
-    .replace("{0}", d.source === "MSFS" ? "MSFS" : "X-Plane");
-  return t("SIDs and STARs aren't in Flare's data: type them from your chart or ATC clearance.");
+    .replace("{0}", d.source === "Navigraph" ? `Navigraph${d.cycle ? " (AIRAC " + esc(d.cycle) + ")" : ""}` : d.source === "MSFS" ? "MSFS" : "X-Plane");
+  const why = sides.includes("arr") && (PROCS[f.destination] || {}).why;
+  return t("SIDs and STARs aren't in Flare's data: type them from your chart or ATC clearance.") + (why ? ` (${t("Navdata")}: ${esc(why)})` : "");
 }
 function wireProcEditor(f, px, sides, after) {
   for (const sd of sides) {
@@ -111,7 +112,7 @@ function wireProcEditor(f, px, sides, after) {
   if (aa && (!have || (!have.busy && !airacFor(aa) && Date.now() - have.at > 60000))) {
     PROCS[aa] = { stars: [], approaches: [], busy: true, at: Date.now() };
     fetch(`/api/procedures?icao=${encodeURIComponent(aa)}`).then((r) => r.json())
-      .then((d) => { PROCS[aa] = { ...d, at: Date.now() }; if (airacFor(aa)) after(); })
+      .then((d) => { PROCS[aa] = { ...d, at: Date.now() }; if (airacFor(aa) || d.why) after(); })
       .catch(() => { PROCS[aa] = { stars: [], approaches: [], at: Date.now() }; });
   }
   const draft = () => { FC.procDraft = { px };
