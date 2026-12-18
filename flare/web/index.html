@@ -21,6 +21,7 @@
   <button class="rb" id="btn-friends" data-view="friends" title="Friends — your friends' flights, landings and departures">👥<span>Friends</span><b class="rb-count" id="fr-badge"></b></button>
   <button class="rb" id="btn-teams" data-view="teams" title="Teams — fly as a group: members, who's flying, totals">🛡<span>Teams</span><b class="rb-count" id="tm-badge"></b></button>
   <div class="rail-sp"></div>
+  <button class="rb" id="btn-web" title="Web — a browser beside Flare for charts (Navigraph) and other sites">🌐<span>Web</span></button>
   <button class="rb" id="btn-saves" title="Flight saves: resume after a simulator crash">💾<span>Saves</span></button>
   <button class="rb" id="btn-notes" title="Scratchpad notes for this flight">📝<span>Notes</span></button>
   <button class="rb" id="btn-settings" title="Settings, SimBrief and updates">⚙<span>Settings</span></button>
@@ -553,6 +554,28 @@
   </section>
 </div></div>
 
+<aside class="web-dock" id="web-dock" aria-label="Web">
+  <div class="wd-grip" id="wd-grip" title="Drag to make the Web panel wider or narrower"></div>
+  <div class="wd-bar">
+    <button class="wd-b" id="wd-back" title="Back" disabled>‹</button>
+    <button class="wd-b" id="wd-fwd" title="Forward" disabled>›</button>
+    <button class="wd-b" id="wd-reload" title="Reload">↻</button>
+    <form class="wd-addr" id="wd-form"><input id="wd-url" spellcheck="false" autocomplete="off" placeholder="Type a web address or search"></form>
+    <button class="wd-b" id="wd-ext" title="Open this page in your own browser">↗</button>
+    <button class="wd-b" id="wd-hide" title="Hide the Web panel (your tabs stay open)">✕</button>
+  </div>
+  <div class="wd-tabs" id="wd-tabs"></div>
+  <div class="wd-view" id="wd-view">
+    <div class="wd-start" id="wd-start">
+      <h3>Open a page</h3>
+      <p class="muted">Type an address above, or pick one:</p>
+      <div class="wd-links" id="wd-links"></div>
+    </div>
+    <iframe id="wd-frame" title="Web page" referrerpolicy="no-referrer"></iframe>
+    <div class="wd-note" id="wd-note"></div>
+  </div>
+</aside>
+
 <script src="/js/core.js"></script>
 <script src="/js/report.js"></script>
 <script src="/js/flights.js"></script>
@@ -572,6 +595,7 @@
 <script src="/js/profile.js"></script>
 <script src="/js/shots.js"></script>
 <script src="/js/pilot.js"></script>
+<script src="/js/web.js"></script>
 <script src="/js/start.js"></script>
 </body>
 </html>

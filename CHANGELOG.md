@@ -2,9 +2,10 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.15] - 2026-12-18
+## [1.15.1] - 2026-12-18
 
 ### Added
+- **Web panel: a browser beside Flare, for Navigraph Charts and more.** The new **🌐 Web** button on the left bar opens a panel on the right of the window with an address bar (type an address, or words to search), back, forward and reload, and browser tabs (**+** for a new one, middle-click or **×** to close). It starts on Navigraph Charts, with quick links to SimBrief, ChartFox, SkyVector and VATSIM, and **↗** opens the page in your own browser. Drag the panel's left edge to make it wider; the map and pages make room for it. In the desktop app each tab is a real Edge browser, so sites that can't be shown inside other pages (Navigraph among them) work, and your sign-ins are kept between launches. Your tabs come back next time you open Flare.
 - **Hover your own aircraft for its card.** Your own aircraft on the map now shows the same card as other pilots': the photo of the aircraft from your hangar, your pilot name and Premium badge, callsign, route, type, altitude and ground speed. Clicking it still shows your route.
 
 ### Changed
