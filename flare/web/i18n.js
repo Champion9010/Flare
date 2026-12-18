@@ -1966,3 +1966,4 @@ Object.assign(I18N.es, { "Your pilot name": "Tu nombre de piloto", "Pilot name":
   "This is the name your friends see, and it shows on the leaderboard and the live map. You can change it later in your profile.": "Es el nombre que ven tus amigos, y aparece en la clasificación y en el mapa en directo. Puedes cambiarlo más tarde en tu perfil.",
   "At least 2 characters.": "Al menos 2 caracteres.", "Couldn't reach Flare — is it still running?": "No se puede conectar con Flare — ¿sigue abierto?", "Premium": "Premium" });
 Object.assign(I18N.de, { "Navdata": "Navdaten" }); Object.assign(I18N.fr, { "Navdata": "Données nav" }); Object.assign(I18N.es, { "Navdata": "Datos de navegación" });
+Object.assign(I18N.de, { "STAR, TRANS and VIA from {0}.": "STAR, TRANS und VIA aus {0}." }); Object.assign(I18N.fr, { "STAR, TRANS and VIA from {0}.": "STAR, TRANS et VIA depuis {0}." }); Object.assign(I18N.es, { "STAR, TRANS and VIA from {0}.": "STAR, TRANS y VIA de {0}." });

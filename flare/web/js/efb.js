@@ -42,11 +42,15 @@ function arrLists(apt, dr) {   // the options for STAR, TRANS and VIA, for the r
   return { star: d.stars.filter((x) => rwyMatch(x.runways, rwy)).map((x) => x.name),
     trans: star ? star.trans : [], via: [...new Set(apps.flatMap((a) => a.vias))].sort() };
 }
-const dlOpts = (xs) => (xs || []).map((x) => `<option value="${esc(x)}">`).join("");
+// a dropdown of the navdata's names; one you chose that isn't in it (typed earlier, another runway) stays listed
+function selOpts(list, cur) {
+  const xs = cur && !(list || []).includes(cur) ? [cur, ...(list || [])] : list || [];
+  return `<option value="">${(list || []).length ? t("Choose…") : "—"}</option>` + xs.map((x) => `<option value="${esc(x)}" ${x === cur ? "selected" : ""}>${esc(x)}</option>`).join("");
+}
 function arrExtra(px, dr, key, lists) {
   const [label, eg] = ARR_EXTRA[key];
-  return `<label>${t(label)}<input class="wiz-input" id="${px}-arr-${key}" maxlength="7" style="width:90px" value="${esc(dr[key] || "")}" placeholder="${t("e.g.")} ${eg}" autocomplete="off" list="${px}-arr-${key}-l">
-    <datalist id="${px}-arr-${key}-l">${dlOpts(lists && lists[key])}</datalist></label>`;
+  if (lists) return `<label>${t(label)}<select class="wiz-input pe-sel" id="${px}-arr-${key}">${selOpts(lists[key], dr[key] || "")}</select></label>`;
+  return `<label>${t(label)}<input class="wiz-input" id="${px}-arr-${key}" maxlength="7" style="width:90px" value="${esc(dr[key] || "")}" placeholder="${t("e.g.")} ${eg}" autocomplete="off"></label>`;
 }
 function procRow(f, px, side) {
   const c = SIDES[side], apt = f[c.apt], info = RWYS[apt], s = MAP.lastSample;
@@ -63,12 +67,12 @@ function procRow(f, px, side) {
   const opts = info ? info.runways.map((r) => `<option value="${esc(r.ident)}" ${r.ident === dr.rwy ? "selected" : ""}>${esc(r.ident)} · ${r.length_ft.toLocaleString()} ft${inUse.includes(r.ident) ? " · ATIS " + esc(atis.letter || "") : ""}${best && best.id === r.ident ? " · " + t("into wind") : ""}</option>`).join("")
     : (dr.rwy ? `<option selected>${esc(dr.rwy)}</option>` : "");
   const guess = procGuess(f, side), lists = side === "arr" ? arrLists(apt, dr) : null;
-  const procOpts = lists ? lists.star : guess ? [guess] : [];
   return `<div class="pe-row" data-side="${side}"><b class="pe-apt">${esc(apt)}</b>
     <label>${t(c.rlabel)}<select class="wiz-input" id="${px}-${side}-rwy"><option value="">${info ? (info.runways.length ? t("Choose…") : t("No runways found")) : t("Loading…")}</option>${opts}</select></label>
     ${side === "arr" ? arrExtra(px, dr, "via", lists) : ""}
-    <label>${t(c.label)}<input class="wiz-input" id="${px}-${side}-proc" maxlength="8" list="${px}-${side}-l" value="${esc(dr.proc)}" placeholder="${guess || t("e.g.") + " " + c.eg}" autocomplete="off">
-      <datalist id="${px}-${side}-l">${procOpts.map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
+    <label>${t(c.label)}${lists ? `<select class="wiz-input pe-sel" id="${px}-${side}-proc">${selOpts(lists.star, dr.proc || "")}</select>`
+      : `<input class="wiz-input" id="${px}-${side}-proc" maxlength="8" list="${px}-${side}-l" value="${esc(dr.proc)}" placeholder="${guess || t("e.g.") + " " + c.eg}" autocomplete="off">
+      <datalist id="${px}-${side}-l">${guess ? `<option value="${esc(guess)}">` : ""}</datalist>`}</label>
     ${side === "arr" ? arrExtra(px, dr, "trans", lists) : ""}
     ${inUse.length ? `<div class="pe-atis">📻 ${esc(apt)} ${atisLine(side)}</div>` : ""}</div>`;
 }
@@ -94,7 +98,7 @@ function procEditor(f, px, sides) {
 }
 function procHint(f, sides) {
   const d = sides.includes("arr") ? airacFor(f.destination) : null;
-  if (d) return t("STARs, transitions and VIAs come from the {0} navdata: pick them and Flare draws the arrival on the map. Type the SID from your chart or ATC clearance.")
+  if (d) return t("STAR, TRANS and VIA from {0}.")
     .replace("{0}", d.source === "Navigraph" ? `Navigraph${d.cycle ? " (AIRAC " + esc(d.cycle) + ")" : ""}` : d.source === "MSFS" ? "MSFS" : "X-Plane");
   const why = sides.includes("arr") && (PROCS[f.destination] || {}).why;
   return t("SIDs and STARs aren't in Flare's data: type them from your chart or ATC clearance.") + (why ? ` (${t("Navdata")}: ${esc(why)})` : "");
@@ -118,10 +122,15 @@ function wireProcEditor(f, px, sides, after) {
   const draft = () => { FC.procDraft = { px };
     for (const sd of sides) FC.procDraft[sd] = { rwy: $(`${px}-${sd}-rwy`).value, proc: $(`${px}-${sd}-proc`).value.toUpperCase().trim(),
       ...Object.fromEntries(Object.keys(ARR_EXTRA).map((k) => [k, sd === "arr" ? $(`${px}-arr-${k}`).value.toUpperCase().trim() : ""])) };
-    const lists = sides.includes("arr") ? arrLists(f.destination, FC.procDraft.arr) : null;   // narrow the lists to the runway and STAR
-    if (lists) { $(`${px}-arr-l`).innerHTML = dlOpts(lists.star); for (const k of Object.keys(ARR_EXTRA)) $(`${px}-arr-${k}-l`).innerHTML = dlOpts(lists[k]); } };
-  for (const sd of sides) { $(`${px}-${sd}-rwy`).onchange = draft; $(`${px}-${sd}-proc`).oninput = draft;
-    if (sd === "arr") for (const k of Object.keys(ARR_EXTRA)) $(`${px}-arr-${k}`).oninput = draft; }
+    // the dropdowns follow the runway (STARs, VIAs) and the STAR (its transitions)
+    const dr = FC.procDraft.arr, lists = dr ? arrLists(f.destination, dr) : null;
+    if (lists && $(`${px}-arr-proc`).tagName === "SELECT") {
+      for (const k of ["trans", "via"]) if (dr[k] && !lists[k].includes(dr[k])) dr[k] = "";
+      $(`${px}-arr-proc`).innerHTML = selOpts(lists.star, dr.proc);
+      for (const k of Object.keys(ARR_EXTRA)) $(`${px}-arr-${k}`).innerHTML = selOpts(lists[k], dr[k]);
+    } };
+  for (const sd of sides) { $(`${px}-${sd}-rwy`).onchange = draft; $(`${px}-${sd}-proc`).oninput = $(`${px}-${sd}-proc`).onchange = draft;
+    if (sd === "arr") for (const k of Object.keys(ARR_EXTRA)) $(`${px}-arr-${k}`).oninput = $(`${px}-arr-${k}`).onchange = draft; }
   if (px === "fc" && $("fc-pe-later")) $("fc-pe-later").onclick = () => {
     for (const sd of sides) FC.closed[sd] = f.id;
     FC.procEdit = false; FC.procDraft = null; after(); };

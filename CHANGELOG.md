@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.15.4] - 2026-12-18
+## [1.15.5] - 2026-12-18
 
 ### Added
 - **STARs, transitions and VIAs from your Navigraph data.** Flare now reads the Navigraph database that the Fenix A320 keeps current through Navigraph Hub, so the arrival lists work with the latest AIRAC (the form says which cycle) even before the sim is running. Without it, Flare asks MSFS or reads X-Plane's data as before. When none of them has the airport, the form now says why.
@@ -13,9 +13,11 @@ All notable changes to Flare. Newest first.
 - **Hover your own aircraft for its card.** Your own aircraft on the map now shows the same card as other pilots': the photo of the aircraft from your hangar, your pilot name and Premium badge, callsign, route, type, altitude and ground speed. Clicking it still shows your route.
 
 ### Changed
+- **STAR, TRANS and VIA are dropdowns.** When Flare has navdata for the arrival airport, the three boxes are now dropdowns like the arrival runway: STAR and VIA list what serves your runway, TRANS lists the chosen STAR's transitions, and they update as you change the runway or STAR. Without navdata they stay boxes you type in.
 - **Ground speed on the hover card.** Hovering any aircraft now shows its ground speed next to its altitude.
 
 ### Fixed
+- **No scrollbar on the flight card.** The flight card on the map still scrolls when it's taller than the window (with the runway and procedure editor open, say), but without the scrollbar down its side, and the navdata note under the editor is down to one short line.
 - **The route on the map now ends where your STAR starts.** When the plan has no route through the STAR's first fix, the dashed route line now goes to that fix instead of straight to the airport.
 - **The map fills the window again when you close the Web panel.** Closing (or opening) the panel now redraws the map at its new width, instead of leaving a grey strip where the panel was.
 - **Other pilots' cards show the photo they've set.** The card and flight panel now show the picture a pilot has for that aircraft in their hangar (their own, or the Planespotters.net one with its credit), sent with their position. Before, Flare looked the registration up on Planespotters.net itself, which often failed and left the plain aircraft icon. When a pilot has no photo set, Flare still looks one up, now also through the window when Planespotters.net turns Flare away.
