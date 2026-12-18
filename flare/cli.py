@@ -103,6 +103,9 @@ def cmd_run(a: argparse.Namespace) -> int:
     from .missed import MissedApproach
     engine.missed = MissedApproach(engine.sim_command, lambda: engine.sim_name,
                                    xplane_roots=(lambda: []) if a.demo else None)
+    from .procedures import Procedures
+    engine.procedures = Procedures(engine.sim_command, lambda: engine.sim_name,
+                                   xplane_roots=(lambda: []) if a.demo else None)
     engine.ground = Ground(HOME, runways=lambda: detector.runways,
                            airports=lambda: engine.networks.vatspy().airports if engine.networks is not None else None)
     def preload_layouts():                 # your departure and destination's taxiways and stands, ready before you zoom in

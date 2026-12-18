@@ -84,6 +84,28 @@ FACILITY_FIELDS = ["OPEN AIRPORT", "LATITUDE",
                    "OPEN APPROACH", "TYPE", "SUFFIX", "RUNWAY_NUMBER", "RUNWAY_DESIGNATOR",
                    "OPEN MISSED_APPROACH_LEG", "ALTITUDE1", "ALTITUDE2", "CLOSE MISSED_APPROACH_LEG",
                    "CLOSE APPROACH", "CLOSE AIRPORT"]
+# an airport's STARs (with their runway and en-route transitions) and approaches (with their transitions and final
+# legs), every leg with its fix's position: the 8-byte fields come first so the layout is the same packed or aligned
+DEF_PROCS = 51
+LEG_FIELDS = ["FIX_LATITUDE", "FIX_LONGITUDE", "FIX_ICAO", "TYPE", "IS_MAP"]
+
+
+def _legs(kind: str) -> list[str]:
+    return [f"OPEN {kind}", *LEG_FIELDS, f"CLOSE {kind}"]
+
+
+PROC_FIELDS = ["OPEN AIRPORT", "LATITUDE",
+               "OPEN ARRIVAL", "NAME", *_legs("APPROACH_LEG"),
+               "OPEN RUNWAY_TRANSITION", "RUNWAY_NUMBER", "RUNWAY_DESIGNATOR", *_legs("APPROACH_LEG"), "CLOSE RUNWAY_TRANSITION",
+               "OPEN ENROUTE_TRANSITION", "NAME", *_legs("APPROACH_LEG"), "CLOSE ENROUTE_TRANSITION",
+               "CLOSE ARRIVAL",
+               "OPEN APPROACH", "TYPE", "SUFFIX", "RUNWAY_NUMBER", "RUNWAY_DESIGNATOR",
+               "OPEN APPROACH_TRANSITION", "NAME", *_legs("APPROACH_LEG"), "CLOSE APPROACH_TRANSITION",
+               *_legs("FINAL_APPROACH_LEG"),
+               "CLOSE APPROACH", "CLOSE AIRPORT"]
+# SIMCONNECT_FACILITY_DATA_TYPE: what each facility data message holds
+FAC_AIRPORT, FAC_APPROACH, FAC_APPROACH_TRANSITION, FAC_APPROACH_LEG, FAC_FINAL_LEG = 0, 5, 6, 7, 8
+FAC_ARRIVAL, FAC_RUNWAY_TRANSITION, FAC_ENROUTE_TRANSITION = 11, 12, 13
 DEF_TELEMETRY, DEF_TITLE = 1, 2
 REQ_TELEMETRY, REQ_TITLE = 1, 2
 # SIMCONNECT_RECV (3 DWORD) + SIMOBJECT_DATA header (7 DWORD) -> payload offset
@@ -101,6 +123,57 @@ def engines_running(d) -> Optional[bool]:
     if n <= 0:
         return None
     return any(getattr(d, f"eng{i}") > 0.5 for i in range(1, min(n, 4) + 1))
+
+
+def _name(addr: int, n: int = 8) -> str:
+    return ctypes.string_at(addr, n).split(b"\0")[0].decode("ascii", "replace").strip()
+
+
+def _proc_payload(kind: int, data: int) -> dict:
+    """The fields of one procedures message (see PROC_FIELDS)."""
+    if kind in (FAC_ARRIVAL, FAC_ENROUTE_TRANSITION, FAC_APPROACH_TRANSITION):
+        return {"name": _name(data)}
+    if kind == FAC_RUNWAY_TRANSITION:
+        num, des = (ctypes.c_int32 * 2).from_address(data)
+        return {"number": num, "designator": des}
+    if kind == FAC_APPROACH:
+        t, suffix, num, des = (ctypes.c_int32 * 4).from_address(data)
+        return {"type": t, "suffix": suffix, "runway": num, "designator": des}
+    if kind in (FAC_APPROACH_LEG, FAC_FINAL_LEG):
+        lat, lon = (c_double * 2).from_address(data)
+        t, is_map = (ctypes.c_int32 * 2).from_address(data + 24)
+        return {"lat": lat, "lon": lon, "ident": _name(data + 16), "type": t, "map": bool(is_map)}
+    return {}
+
+
+def procedure_tree(nodes: dict) -> dict:
+    """The procedures messages of one airport, put back together: {arrivals: [...], approaches: [...]}."""
+    kids: dict = {}
+    for uid, n in nodes.items():
+        kids.setdefault(n["parent"], []).append((n["index"], uid, n))
+
+    def children(uid, *kinds) -> list:
+        return [n for _, _, n in sorted(kids.get(uid, []), key=lambda x: (x[0], x[1])) if n["kind"] in kinds]
+
+    def ids(uid, *kinds) -> list:
+        return [(u, n) for _, u, n in sorted(kids.get(uid, []), key=lambda x: (x[0], x[1])) if n["kind"] in kinds]
+
+    def legs(uid, kind=FAC_APPROACH_LEG) -> list:
+        return [{k: n[k] for k in ("ident", "lat", "lon", "type", "map")} for n in children(uid, kind)]
+
+    arrivals, approaches = [], []
+    for apt, _ in [(u, n) for u, n in nodes.items() if n["kind"] == FAC_AIRPORT]:
+        for aid, a in ids(apt, FAC_ARRIVAL):
+            arrivals.append({"name": a.get("name", ""), "legs": legs(aid),
+                             "runways": [{"number": t["number"], "designator": t["designator"], "legs": legs(tid)}
+                                         for tid, t in ids(aid, FAC_RUNWAY_TRANSITION)],
+                             "trans": [{"name": t.get("name", ""), "legs": legs(tid)} for tid, t in ids(aid, FAC_ENROUTE_TRANSITION)]})
+        for pid, p in ids(apt, FAC_APPROACH):
+            approaches.append({**{k: p[k] for k in ("type", "suffix", "runway", "designator")},
+                               "final": legs(pid, FAC_FINAL_LEG),
+                               "transitions": [{"name": t.get("name", ""), "legs": legs(tid)}
+                                               for tid, t in ids(pid, FAC_APPROACH_TRANSITION)]})
+    return {"arrivals": arrivals, "approaches": approaches}
 
 
 def find_dll() -> Optional[Path]:
@@ -145,6 +218,7 @@ class SimConnectSource(Controllable):
         self.status: str = "Waiting for simulator"
         self.title: str = ""
         self._fac_defined: bool = False
+        self._procs_defined: bool = False
         self._fac: dict = {}                      # request id -> {"cmd", "approaches": {unique id: row}, "legs": [...]}
         self._fac_req: int = REQ_FACILITY_BASE
 
@@ -176,7 +250,7 @@ class SimConnectSource(Controllable):
         hr = self.dll.SimConnect_Open(byref(self.h), b"Flare Landing Analyzer", None, 0, None, 0)
         if hr != 0:
             return False
-        self._fac_defined = False
+        self._fac_defined = self._procs_defined = False
         for name, var, unit in SIMVARS:
             self.dll.SimConnect_AddToDataDefinition(self.h, DEF_TELEMETRY, var.encode(), unit.encode(),
                                                     DATATYPE_FLOAT64, 0.0, UNUSED)
@@ -211,7 +285,7 @@ class SimConnectSource(Controllable):
             hr = self.dll.SimConnect_TransmitClientEvent(self.h, OBJECT_ID_USER, EVT_PAUSE_ON, 0,
                                                          GROUP_PRIORITY_HIGHEST, EVENT_FLAG_GROUPID_IS_PRIORITY)
             c.finish(ok=hr == 0, error=None if hr == 0 else "MSFS didn't pause")
-        elif c.kind == "missed_approach":
+        elif c.kind in ("missed_approach", "procedures"):
             self._request_facility(c)
         else:
             c.finish(error="not supported")
@@ -221,19 +295,26 @@ class SimConnectSource(Controllable):
         if not hasattr(d, "SimConnect_RequestFacilityData"):
             c.finish(error="This SimConnect doesn't offer airport data")
             return
-        if not self._fac_defined:
-            for fld in FACILITY_FIELDS:
-                if d.SimConnect_AddToFacilityDefinition(self.h, DEF_FACILITY, fld.encode()) != 0:
+        procs = c.kind == "procedures"
+        defn, fields = (DEF_PROCS, PROC_FIELDS) if procs else (DEF_FACILITY, FACILITY_FIELDS)
+        if not (self._procs_defined if procs else self._fac_defined):
+            for fld in fields:
+                if d.SimConnect_AddToFacilityDefinition(self.h, defn, fld.encode()) != 0:
                     c.finish(error=f"MSFS refused the facility field {fld}")
                     return
-            self._fac_defined = True
+            if procs:
+                self._procs_defined = True
+            else:
+                self._fac_defined = True
         self._fac_req += 1
         req = self._fac_req
-        if d.SimConnect_RequestFacilityData(self.h, DEF_FACILITY, req, str(c.args["icao"]).encode(), b"") != 0:
+        if d.SimConnect_RequestFacilityData(self.h, defn, req, str(c.args["icao"]).encode(), b"") != 0:
             c.finish(error="MSFS refused the airport request")
             return
         c.deferred = True
         self._fac[req] = {"cmd": c, "airport": None, "approaches": {}, "legs": [], "at": time.monotonic()}
+        if procs:
+            self._fac[req]["nodes"] = {}
         for k in [k for k, v in self._fac.items() if time.monotonic() - v["at"] > 30]:   # never answered
             self._fac.pop(k)["cmd"].finish(error="MSFS didn't answer")
 
@@ -241,18 +322,23 @@ class SimConnectSource(Controllable):
         """A facility data message: the airport, one of its approaches or a missed-approach leg."""
         if rid == RECV_ID_FACILITY_DATA_END:
             st = self._fac.pop(c_uint32.from_address(addr + 12).value, None)
-            if st is not None:
+            if st is not None and "nodes" in st:
+                st["cmd"].finish(ok=True, **procedure_tree(st["nodes"]))
+            elif st is not None:
                 rows = list(st["approaches"].values())
                 for parent, alts in st["legs"]:
                     if parent in st["approaches"]:
                         st["approaches"][parent]["alts_m"] += alts
                 st["cmd"].finish(ok=True, approaches=rows)
             return
-        user, unique, parent = (c_uint32 * 3).from_address(addr + 12)
+        user, unique, parent, kind, _is_list, index = (c_uint32 * 6).from_address(addr + 12)
         st = self._fac.get(user)
         if st is None:
             return
         data = addr + 40
+        if "nodes" in st:
+            st["nodes"][unique] = {"kind": kind, "parent": parent, "index": index, **_proc_payload(kind, data)}
+            return
         if st["airport"] is None:                     # the first message is the airport itself
             st["airport"] = unique
         elif parent == st["airport"]:                 # an approach: TYPE, SUFFIX, RUNWAY_NUMBER, RUNWAY_DESIGNATOR

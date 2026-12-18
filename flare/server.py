@@ -83,6 +83,7 @@ class Engine:
         self.online: Any = None              # OnlineWatch: you on VATSIM and your airports' ATIS (vatsim.py)
         self.ground: Any = None              # airport ground layout (OpenStreetMap), set by the app
         self.missed: Any = None              # published missed-approach altitudes (missed.py), set by the app
+        self.procedures: Any = None          # STARs and approach transitions from the AIRAC (procedures.py), set by the app
         self.presence: Any = None
         self.leaderboard: Any = None
         self.premium: Any = None             # Flare Premium (status, cloud logbook, parties), set by the app
@@ -507,6 +508,13 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 return self._json({k: res[k] for k in ("icao", "approaches", "source")}
                                   | {"pick": p, "runway": ident or None, "thr_elev_ft": thr,
                                      "da_ft": thr + 200 if thr is not None else None})
+            if path == "/api/procedures":
+                # an airport's STARs (runways, transitions) and approaches (VIAs) for the arrival form's lists
+                q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                from .procedures import summary
+                icao = re.sub(r"[^A-Z0-9]", "", q.get("icao", [""])[0].upper())[:4]
+                res = engine.procedures.get(icao) if engine.procedures is not None else {"icao": icao, "stars": [], "approaches": [], "source": None}
+                return self._json({"icao": res["icao"], "source": res["source"]} | summary(res, q.get("rwy", [None])[0]))
             if path == "/api/scenery":
                 sc = getattr(app, "scenery", None) if app else None
                 return self._json(sc.info() if sc is not None else {"status": "off", "packages": [], "airports": {},
@@ -948,7 +956,7 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     data = json.loads(body or b"{}")
                 except ValueError:
                     return self._json({"error": "bad json"}, 400)
-                r = app.set_procedures(data, engine.detector.runways)
+                r = app.set_procedures(data, engine.detector.runways, airac=engine.procedures)
                 return self._json({**r, **app.info()} if r.get("ok") else r, 200 if r.get("ok") else 400)
             if path == "/api/live/clear":
                 engine.live.clear()

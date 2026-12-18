@@ -375,9 +375,10 @@ class AppContext:
         except Exception:
             log.exception("Couldn't add the aircraft to the hangar")
 
-    def set_procedures(self, data: dict, runways=None) -> dict:
+    def set_procedures(self, data: dict, runways=None, airac=None) -> dict:
         """Pick the departure runway and SID, and the arrival runway and STAR, for the current plan (when SimBrief
-        didn't give them, or to change them). Only the fields sent are changed."""
+        didn't give them, or to change them). Only the fields sent are changed. With the AIRAC (procedures.py), the
+        STAR, its TRANS and the approach with its VIA are drawn from the navdata."""
         import re
         if not self.flight:
             return {"error": "Plan a flight first"}
@@ -410,6 +411,9 @@ class AppContext:
                 if val and not re.fullmatch(r"[A-Z0-9]{2,7}", val):
                     return {"error": f"That doesn't look like a {label} (e.g. {example})"}
                 flight["destination_" + key] = val
+        if airac is not None and flight.get("destination") and \
+                any(k in data for k in ("destination_rwy", "star", "via", "trans")):
+            procs = self._airac_arrival(flight, procs, airac)
         flight["procedures"] = procs
         self.flight = flight
         (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
@@ -418,6 +422,27 @@ class AppContext:
                  flight.get("destination_rwy") or "—", next((p["name"] for p in procs if p["kind"] == "star"), "—"))
         self.publish("app", self.info())
         return {"ok": True, "flight": self.flight}
+
+    @staticmethod
+    def _airac_arrival(flight: dict, procs: list, airac) -> list:
+        """The STAR (from its TRANS to the runway) and the approach (from the VIA) from the AIRAC, in place of
+        typed or SimBrief legs; left as they were when the navdata hasn't got them."""
+        from .procedures import build
+        star = next((p for p in procs if p.get("kind") == "star"), None)
+        try:
+            built = build(airac.get(flight["destination"]), (star or {}).get("name") or "",
+                          flight.get("destination_trans") or "", flight.get("destination_rwy") or "",
+                          flight.get("destination_via") or "")
+        except Exception:
+            log.exception("Couldn't build the arrival from the AIRAC")
+            return procs
+        new_star = next((p for p in built if p["kind"] == "star"), None)
+        out = [p for p in procs if p.get("kind") != "app"]
+        if new_star:
+            out = [new_star if p.get("kind") == "star" else p for p in out]
+        elif star and star.get("src") == "airac":     # a STAR the navdata drew for another runway or TRANS
+            out = [{**p, "points": [], "src": None, "manual": True} if p.get("kind") == "star" else p for p in out]
+        return out + [p for p in built if p["kind"] == "app"]
 
     def set_departure(self, data: dict, runways=None) -> dict:
         """Older name: the departure side only."""

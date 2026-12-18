@@ -30,9 +30,23 @@ function procGuess(f, side) {             // a SID is usually the route's first 
 }
 function sideMissing(f, side) { const c = SIDES[side]; return !!(f && f[c.apt] && (!f[c.rwy] || !procOf(f, c.kind))); }
 const ARR_EXTRA = { via: ["VIA", "BIG"], trans: ["TRANS", "ALESO"] };   // approach transition; the STAR's transition
-function arrExtra(px, dr, key) {
+// the arrival airport's STARs, their transitions and the approaches' VIAs, from the sim's AIRAC (or X-Plane's CIFP)
+const PROCS = {};                                  // icao -> {source, stars, approaches, at}
+function airacFor(icao) { const d = PROCS[icao]; return d && d.source && (d.stars.length || d.approaches.length) ? d : null; }
+function rwyMatch(list, rwy) { return !rwy || !list.length || list.includes(rwy) || list.includes(rwy.slice(0, 2) + "B") || list.includes(rwy.slice(0, 2)); }
+function arrLists(apt, dr) {   // the options for STAR, TRANS and VIA, for the runway and STAR picked so far
+  const d = airacFor(apt);
+  if (!d) return null;
+  const rwy = dr.rwy || "", star = d.stars.find((x) => x.name === (dr.proc || "").toUpperCase());
+  const apps = d.approaches.filter((a) => !rwy || a.runway === rwy);
+  return { star: d.stars.filter((x) => rwyMatch(x.runways, rwy)).map((x) => x.name),
+    trans: star ? star.trans : [], via: [...new Set(apps.flatMap((a) => a.vias))].sort() };
+}
+const dlOpts = (xs) => (xs || []).map((x) => `<option value="${esc(x)}">`).join("");
+function arrExtra(px, dr, key, lists) {
   const [label, eg] = ARR_EXTRA[key];
-  return `<label>${t(label)}<input class="wiz-input" id="${px}-arr-${key}" maxlength="7" style="width:90px" value="${esc(dr[key] || "")}" placeholder="${t("e.g.")} ${eg}" autocomplete="off"></label>`;
+  return `<label>${t(label)}<input class="wiz-input" id="${px}-arr-${key}" maxlength="7" style="width:90px" value="${esc(dr[key] || "")}" placeholder="${t("e.g.")} ${eg}" autocomplete="off" list="${px}-arr-${key}-l">
+    <datalist id="${px}-arr-${key}-l">${dlOpts(lists && lists[key])}</datalist></label>`;
 }
 function procRow(f, px, side) {
   const c = SIDES[side], apt = f[c.apt], info = RWYS[apt], s = MAP.lastSample;
@@ -48,13 +62,14 @@ function procRow(f, px, side) {
   if (!dr.rwy && info && inUse.length) { const pick = inUse.find((x) => info.runways.some((r) => r.ident === x)); if (pick) dr.rwy = pick; }
   const opts = info ? info.runways.map((r) => `<option value="${esc(r.ident)}" ${r.ident === dr.rwy ? "selected" : ""}>${esc(r.ident)} · ${r.length_ft.toLocaleString()} ft${inUse.includes(r.ident) ? " · ATIS " + esc(atis.letter || "") : ""}${best && best.id === r.ident ? " · " + t("into wind") : ""}</option>`).join("")
     : (dr.rwy ? `<option selected>${esc(dr.rwy)}</option>` : "");
-  const guess = procGuess(f, side);
+  const guess = procGuess(f, side), lists = side === "arr" ? arrLists(apt, dr) : null;
+  const procOpts = lists ? lists.star : guess ? [guess] : [];
   return `<div class="pe-row" data-side="${side}"><b class="pe-apt">${esc(apt)}</b>
     <label>${t(c.rlabel)}<select class="wiz-input" id="${px}-${side}-rwy"><option value="">${info ? (info.runways.length ? t("Choose…") : t("No runways found")) : t("Loading…")}</option>${opts}</select></label>
-    ${side === "arr" ? arrExtra(px, dr, "via") : ""}
+    ${side === "arr" ? arrExtra(px, dr, "via", lists) : ""}
     <label>${t(c.label)}<input class="wiz-input" id="${px}-${side}-proc" maxlength="8" list="${px}-${side}-l" value="${esc(dr.proc)}" placeholder="${guess || t("e.g.") + " " + c.eg}" autocomplete="off">
-      <datalist id="${px}-${side}-l">${guess ? `<option value="${esc(guess)}">` : ""}</datalist></label>
-    ${side === "arr" ? arrExtra(px, dr, "trans") : ""}
+      <datalist id="${px}-${side}-l">${procOpts.map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
+    ${side === "arr" ? arrExtra(px, dr, "trans", lists) : ""}
     ${inUse.length ? `<div class="pe-atis">📻 ${esc(apt)} ${atisLine(side)}</div>` : ""}</div>`;
 }
 function procRows(f, side) {   // planned runway and procedure for one side (and VIA, TRANS on arrival)
@@ -75,7 +90,13 @@ function procCard(f) {        // the EFB's Departure & arrival box
 function procEditor(f, px, sides) {
   return `<div class="dep-ed" data-px="${px}">${sides.map((sd) => procRow(f, px, sd)).join("")}
     <div class="pe-act"><button class="btn primary" id="${px}-pe-go">${t("Set")}</button>${px === "fc" ? `<button class="btn" id="fc-pe-later">${t("Later")}</button>` : ""}</div>
-    <div class="msg" id="${px}-pe-msg" style="flex-basis:100%;margin:0">${t("SIDs and STARs aren't in Flare's data: type them from your chart or ATC clearance.")}</div></div>`;
+    <div class="msg" id="${px}-pe-msg" style="flex-basis:100%;margin:0">${procHint(f, sides)}</div></div>`;
+}
+function procHint(f, sides) {
+  const d = sides.includes("arr") ? airacFor(f.destination) : null;
+  if (d) return t("STARs, transitions and VIAs come from the {0} navdata: pick them and Flare draws the arrival on the map. Type the SID from your chart or ATC clearance.")
+    .replace("{0}", d.source === "MSFS" ? "MSFS" : "X-Plane");
+  return t("SIDs and STARs aren't in Flare's data: type them from your chart or ATC clearance.");
 }
 function wireProcEditor(f, px, sides, after) {
   for (const sd of sides) {
@@ -85,9 +106,19 @@ function wireProcEditor(f, px, sides, after) {
       fetch(`/api/airport/${encodeURIComponent(apt)}/runways`).then((r) => r.json()).then((d) => { RWYS[apt] = d; after(); }).catch(() => {});
     }
   }
+  // the arrival's STARs and VIAs from the AIRAC; asked again after a minute when the sim had none (not running yet)
+  const aa = sides.includes("arr") && f.destination, have = aa && PROCS[aa];
+  if (aa && (!have || (!have.busy && !airacFor(aa) && Date.now() - have.at > 60000))) {
+    PROCS[aa] = { stars: [], approaches: [], busy: true, at: Date.now() };
+    fetch(`/api/procedures?icao=${encodeURIComponent(aa)}`).then((r) => r.json())
+      .then((d) => { PROCS[aa] = { ...d, at: Date.now() }; if (airacFor(aa)) after(); })
+      .catch(() => { PROCS[aa] = { stars: [], approaches: [], at: Date.now() }; });
+  }
   const draft = () => { FC.procDraft = { px };
     for (const sd of sides) FC.procDraft[sd] = { rwy: $(`${px}-${sd}-rwy`).value, proc: $(`${px}-${sd}-proc`).value.toUpperCase().trim(),
-      ...Object.fromEntries(Object.keys(ARR_EXTRA).map((k) => [k, sd === "arr" ? $(`${px}-arr-${k}`).value.toUpperCase().trim() : ""])) }; };
+      ...Object.fromEntries(Object.keys(ARR_EXTRA).map((k) => [k, sd === "arr" ? $(`${px}-arr-${k}`).value.toUpperCase().trim() : ""])) };
+    const lists = sides.includes("arr") ? arrLists(f.destination, FC.procDraft.arr) : null;   // narrow the lists to the runway and STAR
+    if (lists) { $(`${px}-arr-l`).innerHTML = dlOpts(lists.star); for (const k of Object.keys(ARR_EXTRA)) $(`${px}-arr-${k}-l`).innerHTML = dlOpts(lists[k]); } };
   for (const sd of sides) { $(`${px}-${sd}-rwy`).onchange = draft; $(`${px}-${sd}-proc`).oninput = draft;
     if (sd === "arr") for (const k of Object.keys(ARR_EXTRA)) $(`${px}-arr-${k}`).oninput = draft; }
   if (px === "fc" && $("fc-pe-later")) $("fc-pe-later").onclick = () => {
