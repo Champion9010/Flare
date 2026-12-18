@@ -112,7 +112,7 @@ function drawTrail(group, pts, altIdx = 3, style = {}) {
   }
   flush();
 }
-const PROC_COLORS = { sid: "#2dd4bf", star: "#e879f9" };
+const PROC_COLORS = { sid: "#2dd4bf", star: "#e879f9", app: "#fb923c" };
 // the live flight's route stays out of the way: it shows while you hover your aircraft, stays on after you click it
 // (click the map to hide it again), and always shows for a logged flight or when there's no aircraft to hover
 function syncPlan() {
@@ -173,7 +173,10 @@ const altLabel = (ft) => ft >= 18000 ? "FL" + String(Math.round(ft / 100)).padSt
 // where a procedure's join point sits in the full route (by name and position), to draw the en-route part between them
 function routeIndex(points, p) {
   if (!p) return -1;
-  return points.findIndex((q) => q[0] === p[0] && Math.abs(q[1] - p[1]) < 1e-4 && Math.abs(q[2] - p[2]) < 1e-4);
+  const i = points.findIndex((q) => q[0] === p[0] && Math.abs(q[1] - p[1]) < 1e-4 && Math.abs(q[2] - p[2]) < 1e-4);
+  if (i >= 0 || !p[0]) return i;
+  // a procedure from the AIRAC: the same fix by name, within a few miles of where the route has it
+  return points.findIndex((q) => q[0] === p[0] && q[1] !== null && Math.abs(q[1] - p[1]) < 0.1 && Math.abs(q[2] - p[2]) < 0.1);
 }
 // the published missed-approach (go-around) altitude at the arrival airport, from the sim's or X-Plane's approach data
 function missedFor(icao, rwy) {
@@ -198,23 +201,29 @@ function missedLabel(d) {
 function drawPlan(points, procs, flight) {
   MAP.planArgs = [points, procs, flight];
   if (MAP.plan) { MAP.map.removeLayer(MAP.plan); MAP.plan = null; }
-  if (!points || points.length < 2 || !$("ml-plan").checked) return;
+  // a plan with no route of its own can still have an arrival drawn from the AIRAC
+  if (!$("ml-plan").checked || ((!points || points.length < 2) && !(procs || []).some((pr) => (pr.points || []).length >= 2))) return;
+  points = points && points.length >= 2 ? points : [];
   const o = routeOpts(), f = flight || {};
   MAP.plan = L.layerGroup();
   const shown = $("ml-procs").checked ? (procs || []).filter((pr) => (pr.points || []).length >= 2) : [];
   // SIDs and STARs: solid coloured legs under the waypoints, named where they start (SID) or begin (STAR)
+  // an approach from the AIRAC (the VIA and the final approach) flies to the runway itself: the STAR then stops at its last fix
+  const hasApp = shown.some((pr) => pr.kind === "app");
   shown.forEach((pr) => {
     let ll;
+    const plain = pr.kind === "app" || (pr.kind === "star" && hasApp);
     if (o.curves) {
-      const rwy = pr.kind === "sid" ? planRunway(f.origin, f.origin_rwy) : planRunway(f.destination, f.destination_rwy);
+      const rwy = plain ? null : pr.kind === "sid" ? planRunway(f.origin, f.origin_rwy) : planRunway(f.destination, f.destination_rwy);
       const { fixes, course } = procedureFixes(pr, rwy, pr.kind === "sid" ? f.origin : f.destination);
-      ll = smoothPath(fixes, { radius: 1.6, course });
+      ll = smoothPath(fixes, { radius: pr.kind === "app" ? 1 : 1.6, course });
     } else ll = pr.points.filter((p) => p && p[1] !== null && p[2] !== null).map((p) => [p[1], p[2]]);
     if (ll.length < 2) return;
-    const col = PROC_COLORS[pr.kind] || "#2dd4bf", name = `${pr.name || ""} ${pr.kind === "sid" ? "SID" : "STAR"}`.trim();
+    const col = PROC_COLORS[pr.kind] || "#2dd4bf";
+    const name = pr.kind === "app" ? pr.name || t("Approach") : `${pr.name || ""} ${pr.kind === "sid" ? "SID" : "STAR"}${pr.trans ? " · " + pr.trans : ""}`.trim();
     L.polyline(ll, { color: "#000", weight: 6, opacity: .35, interactive: false }).addTo(MAP.plan);
     L.polyline(ll, { color: col, weight: 3.5, opacity: .95 }).bindTooltip(esc(name), { sticky: true }).addTo(MAP.plan);
-    const k = Math.floor(ll.length * (pr.kind === "sid" ? 0.25 : 0.7)), at = ll[Math.min(ll.length - 1, k)];
+    const k = Math.floor(ll.length * (pr.kind === "sid" ? 0.25 : pr.kind === "app" ? 0.4 : 0.7)), at = ll[Math.min(ll.length - 1, k)];
     L.tooltip({ permanent: true, direction: "right", className: "proc-label", offset: [8, 0] })
       .setLatLng(at).setContent(`<span style="color:${col}">●</span> ${esc(name)}`).addTo(MAP.plan);
   });
@@ -248,6 +257,15 @@ function drawPlan(points, procs, flight) {
     const alt = o.alt && meta.a && !end ? `<span class="wa">${altLabel(meta.a)}</span>` : "";
     m.bindTooltip(`${esc(p[0])}${freq}${alt}`, { permanent: true, direction: "right", className: "wpt-label", offset: [o.icons ? 7 : 4, 0] });
   });
+  // the AIRAC procedures' own fixes that the route doesn't list (the STAR's runway part, the VIA, the final approach)
+  const named = new Set(points.map((p) => p[0]));
+  shown.filter((pr) => pr.src === "airac").forEach((pr) => pr.points.forEach((p) => {
+    if (!p[0] || named.has(p[0]) || /^RW\d/.test(p[0]) || p[1] === null || p[2] === null) return;
+    named.add(p[0]);
+    const m = o.icons ? L.marker([p[1], p[2]], { icon: fixIcon("wpt"), keyboard: false })
+      : L.circleMarker([p[1], p[2]], { radius: 2, color: "#9b9ba3", weight: 1, fillOpacity: .9 });
+    m.bindTooltip(esc(p[0]), { permanent: true, direction: "right", className: "wpt-label", offset: [o.icons ? 7 : 4, 0] }).addTo(MAP.plan);
+  }));
   // the go-around altitude, under the arrival airport
   const last = points[points.length - 1], ma = f.destination ? missedFor(f.destination, f.destination_rwy) : null;
   if (ma && ma.pick && last && last[1] !== null && last[2] !== null) {
@@ -805,10 +823,11 @@ function fcMinimums(f) {
 // the flight card's runway and procedure chips: departure, then a dash, then the arrival in the order you fly it
 function fcProcChips(f, procs) {
   const chip = (cls, title, text) => `<span class="${cls}" title="${t(title)}">${esc(text)}</span>`;
-  const sid = procs.find((p) => p.kind === "sid"), star = procs.find((p) => p.kind === "star");
+  const sid = procs.find((p) => p.kind === "sid"), star = procs.find((p) => p.kind === "star"), app = procs.find((p) => p.kind === "app");
   const dep = [f.origin_rwy && chip("rwy", "Departure runway", "RWY " + f.origin_rwy), sid && chip("sid", "Departure procedure (SID)", "SID " + sid.name)].filter(Boolean);
   const arr = [f.destination_trans && chip("star alt", "STAR transition", "TRANS " + f.destination_trans),
     star && chip("star", "Arrival procedure (STAR)", "STAR " + star.name), f.destination_via && chip("star alt", "Approach transition (VIA)", "VIA " + f.destination_via),
+    app && chip("app", "Approach", app.name.replace(/ via .*$/, "")),
     f.destination_rwy && chip("rwy", "Arrival runway", "RWY " + f.destination_rwy)].filter(Boolean);
   return dep.join("") + (dep.length && arr.length ? `<span class="sep">–</span>` : "") + arr.join("");
 }
