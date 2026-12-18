@@ -110,6 +110,7 @@ class AppContext:
         self.scenery: Any = None                  # Scenery: add-on airports installed in the sims (scenery.py)
         self.open_overlay: Optional[Callable[[], None]] = None   # set by the desktop window
         self.set_titlebar: Optional[Callable[[bool, str], None]] = None   # colours the window's title bar (desktop window)
+        self.browser: Any = None                  # WebPane: the Web dock's browser tabs (webpane.py, desktop window)
         self.window: Any = None                   # WinFrame: Flare's own window buttons, move and resize (winframe.py)
         self.quit_hooks: list[Callable[[], None]] = []   # run before Flare closes (e.g. save the flight in progress)
         self.quit: Callable[[], None] = self._quit
@@ -144,6 +145,7 @@ class AppContext:
             "discord_status": getattr(self.discord, "status", "") if self._discord() else "",
             "simbrief_status": self.simbrief_status,
             "msfs_panel": self.msfs_panel_info(),
+            "can_browser": self.browser is not None,
             "window_frame": "custom" if self.window is not None else "",
             "window_maximized": bool(getattr(self.window, "maximized", False)),
         }

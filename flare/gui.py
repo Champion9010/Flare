@@ -128,6 +128,12 @@ def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> 
             app.window = WinFrame(handle, fallback=main, publish=app.publish)
         except Exception:
             log.exception("Flare's own window frame isn't available")
+    if sys.platform == "win32":
+        try:
+            from .webpane import attach
+            app.browser = attach(main, app)          # the Web dock's tabs (Navigraph Charts and other sites)
+        except Exception:
+            log.exception("The Web dock isn't available")
     overlay = {"w": None}
 
     def open_overlay():

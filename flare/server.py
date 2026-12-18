@@ -1274,6 +1274,49 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 else:
                     app.window.start(act, str((d or {}).get("edge") or "") if isinstance(d, dict) else "")
                 return self._json({"ok": True, "maximized": app.window.maximized})
+            if path == "/api/browser":
+                # the Web dock (webpane.py): open a tab, go back/forward, close it, or say where the web area is
+                from .webpane import address, allowed, bounds, tab_id
+                try:
+                    d = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                if not isinstance(d, dict):
+                    return self._json({"error": "bad request"}, 400)
+                op, tid = str(d.get("op") or ""), tab_id(d.get("id"))
+                if op == "address":                              # what the address bar would open (no window needed)
+                    url = address(str(d.get("text") or ""))
+                    return self._json({"url": url if allowed(url) else ""})
+                if op == "external":                             # ↗: the dock's page in the user's own browser
+                    url = str(d.get("url") or "")
+                    if not allowed(url):
+                        return self._json({"error": "not allowed"}, 400)
+                    import webbrowser
+                    webbrowser.open(url)
+                    return self._json({"ok": True})
+                if app.browser is None:
+                    return self._json({"error": "not available"}, 404)
+                if op in ("open", "back", "forward", "reload", "stop", "close") and not tid:
+                    return self._json({"error": "bad tab"}, 400)
+                try:
+                    if op == "open":
+                        url = address(str(d.get("url") or ""))
+                        if url and not allowed(url):
+                            return self._json({"error": "Only web pages (http and https) open here"}, 400)
+                        app.browser.open(tid, url)
+                    elif op in ("back", "forward", "reload", "stop"):
+                        app.browser.go(tid, op)
+                    elif op == "close":
+                        app.browser.close(tid)
+                    elif op == "layout":
+                        rect = bounds(d.get("rect"), d.get("dpr"))
+                        app.browser.layout(rect, bool(d.get("visible")) and rect is not None, tid)
+                    else:
+                        return self._json({"error": "unknown op"}, 400)
+                except Exception as e:
+                    log.exception("Web dock %s failed", op)
+                    return self._json({"error": str(e)}, 500)
+                return self._json({"ok": True, "url": url if op == "open" else None})
             if path == "/api/window/titlebar":
                 # the desktop window's title bar takes the colour of Flare's own header (light or dark theme)
                 try:

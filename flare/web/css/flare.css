@@ -1562,3 +1562,41 @@ body.pf-open .flight-card { visibility: hidden; }
 .pfc-tab .pf-tile-foot { font-size: 11px; }
 .pfc-more { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
 .pfc-more button { aspect-ratio: 16 / 9; border: 0; border-radius: 6px; background: #000 center / cover no-repeat; cursor: pointer; }
+
+/* ---- Web dock (web.js): a browser panel on the right for charts and other sites */
+.web-dock { display: none; position: fixed; right: 0; top: var(--hdr, 56px); bottom: 0; width: var(--dock-w, 560px); z-index: 28;
+  background: var(--header); border-left: 1px solid var(--line); flex-direction: column; }
+body.web-open .web-dock { display: flex; }
+body.web-open { padding-right: var(--dock-w, 560px); }
+body.web-open #btoast { right: calc(var(--dock-w, 560px) + 16px); }
+.wd-grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 2; }
+.wd-grip:hover, body.web-resizing .wd-grip { background: color-mix(in srgb, var(--brand) 45%, transparent); }
+body.web-resizing { cursor: ew-resize; user-select: none; }
+body.web-resizing .wd-view iframe { pointer-events: none; }
+.wd-bar { display: flex; align-items: center; gap: 4px; padding: 8px 8px 6px; }
+.wd-b { background: none; border: 0; color: var(--text); font: 600 18px/1 system-ui; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; flex: none; }
+.wd-b:hover:not(:disabled) { background: var(--panel2); }
+.wd-b:disabled { color: var(--muted); opacity: .45; cursor: default; }
+.wd-addr { flex: 1; min-width: 0; margin: 0 4px; }
+.wd-addr input { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: 13px system-ui; }
+.wd-addr input:focus { outline: none; border-color: var(--accent); }
+.wd-tabs { display: flex; align-items: center; gap: 4px; padding: 0 8px 6px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.wd-tab { display: flex; align-items: center; gap: 6px; max-width: 190px; min-width: 90px; padding: 5px 6px 5px 9px; border-radius: 8px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; cursor: pointer; flex: none; }
+.wd-tab.on { color: var(--text); border-color: color-mix(in srgb, var(--brand) 60%, var(--line)); background: var(--panel2); }
+.wd-tab img { width: 14px; height: 14px; flex: none; }
+.wd-tab i { font-style: normal; font-size: 12px; flex: none; }
+.wd-tab span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-x { background: none; border: 0; color: var(--muted); font-size: 15px; line-height: 1; padding: 0 3px; border-radius: 4px; cursor: pointer; }
+.wd-x:hover { color: var(--text); background: var(--line); }
+.wd-new { background: none; border: 0; color: var(--text); font: 600 20px/1 system-ui; width: 28px; height: 28px; border-radius: 8px; cursor: pointer; flex: none; }
+.wd-new:hover { background: var(--panel2); }
+.wd-view { flex: 1; position: relative; min-height: 0; background: var(--bg); }
+.wd-view iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.wd-start { position: absolute; inset: 0; padding: 28px 22px; overflow: auto; }
+.wd-start h3 { margin: 0 0 4px; }
+.wd-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.wd-note { display: none; position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; border-radius: 8px;
+  background: var(--panel); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.wd-note.show { display: block; }
+@media (max-width: 700px) { .web-dock { bottom: 60px; left: 0; width: auto; } body.web-open { padding-right: 0; } }

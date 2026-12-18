@@ -1,0 +1,188 @@
+// Flare — the Web dock: a browser panel on the right for charts (Navigraph) and other sites. Classic script.
+// In the desktop app each tab is a real Edge browser that Flare places over #wd-view (webpane.py): this file draws
+// the toolbar and tabs and tells Flare where the web area is. In a plain browser tab it falls back to an <iframe>.
+const WEB_LINKS = [
+  ["Navigraph Charts", "https://charts.navigraph.com/"],
+  ["SimBrief", "https://dispatch.simbrief.com/"],
+  ["ChartFox", "https://chartfox.org/"],
+  ["SkyVector", "https://skyvector.com/"],
+  ["VATSIM", "https://vatsim.net/"],
+];
+const WEB = { tabs: [], active: "", open: false, width: 560, made: new Set(), sent: "" };
+
+function webNative() { return !!(appInfo && appInfo.can_browser); }
+let webWasNative = null;
+// renderApp calls this: once Flare says whether it can show real browser tabs, (re)draw the dock
+function webAppInfo() {
+  const native = webNative();
+  if (native === webWasNative) return;
+  webWasNative = native; webRender();
+  const t = webTab();
+  if (WEB.open && t && t.url && (!native || !WEB.made.has(t.id))) webGo(t.url);
+}
+function webTab(id = WEB.active) { return WEB.tabs.find((t) => t.id === id); }
+function webNewId() { return "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function webSave() {
+  try {
+    localStorage.setItem("flare.web", JSON.stringify({ open: WEB.open, width: WEB.width, active: WEB.active,
+      tabs: WEB.tabs.map((t) => ({ id: t.id, url: t.url || "", title: t.title || "" })) }));
+  } catch (e) { /* storage full or off: the tabs just aren't kept */ }
+}
+function webLoad() {
+  try {
+    const s = JSON.parse(localStorage.getItem("flare.web") || "{}");
+    WEB.tabs = (s.tabs || []).filter((t) => t && /^[\w-]{1,40}$/.test(t.id)).slice(0, 12);
+    WEB.active = webTab(s.active) ? s.active : (WEB.tabs[0] || {}).id || "";
+    WEB.open = !!s.open; WEB.width = Math.max(320, +s.width || 560);
+  } catch (e) { /* first run */ }
+  if (!WEB.tabs.length) webAdd("https://charts.navigraph.com/", false);
+}
+function webHost(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+
+function webAdd(url = "", show = true) {
+  const t = { id: webNewId(), url, title: url ? webHost(url) : "New tab" };
+  WEB.tabs.push(t); WEB.active = t.id;
+  if (show) { webRender(); webGo(url); }
+  return t;
+}
+function webSelect(id) { WEB.active = id; webRender(); const t = webTab(); if (t && t.url && !WEB.made.has(id)) webGo(t.url); }
+async function webClose(id) {
+  const i = WEB.tabs.findIndex((t) => t.id === id);
+  if (i < 0) return;
+  WEB.tabs.splice(i, 1);
+  if (WEB.made.delete(id)) post("/api/browser", { op: "close", id });
+  if (!WEB.tabs.length) webAdd("", false);
+  if (WEB.active === id) WEB.active = (WEB.tabs[i] || WEB.tabs[i - 1]).id;
+  webRender();
+  const t = webTab(); if (t && t.url && !WEB.made.has(t.id) && webNative()) webGo(t.url);
+}
+
+// open what was typed (or a link) in the active tab
+async function webGo(text) {
+  const t = webTab(); if (!t) return;
+  text = String(text || "").trim();
+  if (!text) { webRender(); return; }
+  if (webNative()) {
+    const r = await post("/api/browser", { op: "open", id: t.id, url: text });
+    if (r.error) { webNote(r.error); return; }
+    WEB.made.add(t.id);
+    if (r.url) { t.url = r.url; if (!t.title || t.title === "New tab") t.title = webHost(r.url); }
+  } else {
+    const r = await post("/api/browser", { op: "address", text });
+    if (!r.url) { webNote("Only web pages (http and https) open here."); return; }
+    t.url = r.url; t.title = webHost(r.url);
+  }
+  webNote(""); webRender();
+}
+function webNote(msg) { $("wd-note").textContent = msg; $("wd-note").classList.toggle("show", !!msg); }
+
+function webRender() {
+  const t = webTab(), native = webNative();
+  document.body.classList.toggle("web-open", WEB.open);
+  document.documentElement.style.setProperty("--dock-w", WEB.width + "px");
+  $("btn-web").classList.toggle("on", WEB.open);
+  $("wd-tabs").innerHTML = WEB.tabs.map((x) => `<div class="wd-tab${x.id === WEB.active ? " on" : ""}" data-id="${esc(x.id)}" title="${esc(x.url || x.title)}">
+      ${x.icon ? `<img src="${esc(x.icon)}" alt="">` : `<i>${x.loading ? "◌" : "🌐"}</i>`}<span>${esc(x.title || webHost(x.url) || "New tab")}</span>
+      <button class="wd-x" data-close="${esc(x.id)}" title="Close tab">×</button></div>`).join("")
+    + `<button class="wd-new" id="wd-new" title="New tab">+</button>`;
+  if (document.activeElement !== $("wd-url")) $("wd-url").value = (t && t.url) || "";
+  $("wd-back").disabled = !(t && t.back); $("wd-fwd").disabled = !(t && t.forward);
+  $("wd-reload").disabled = $("wd-ext").disabled = !(t && t.url);
+  const blank = !t || !t.url;
+  $("wd-start").style.display = blank ? "" : "none";
+  const fr = $("wd-frame"), frame = WEB.open && !native && !blank && webWasNative !== null;   // only once the panel is open, and Flare has said which
+  fr.style.display = frame ? "" : "none";
+  if (frame && fr.dataset.src !== t.url) { fr.dataset.src = t.url; fr.src = t.url; }
+  if (!native && blank && fr.dataset.src) { fr.dataset.src = ""; fr.removeAttribute("src"); }
+  $("wd-view").classList.toggle("native", native);
+  webSave(); webLayout();
+}
+
+// where the web area is, so the desktop app can put the tab's browser there (only when it can be seen)
+let webLayoutQueued = false;
+function webLayout() {
+  if (!webNative() || webLayoutQueued) return;
+  webLayoutQueued = true;
+  requestAnimationFrame(() => { webLayoutQueued = false; webPlace(); });
+}
+function webPlace() {
+  const t = webTab(), r = $("wd-view").getBoundingClientRect();
+  const covered = !!document.querySelector(".modal.show, .overlay.show, #share.show");
+  const visible = WEB.open && !!t && !!t.url && WEB.made.has(t.id) && !covered && r.width > 0 && r.height > 0;
+  const msg = { op: "layout", id: WEB.active, visible, dpr: window.devicePixelRatio || 1,
+    rect: { x: r.left, y: r.top, w: r.width, h: r.height } };
+  const key = JSON.stringify(msg);
+  if (key === WEB.sent) return;
+  WEB.sent = key; post("/api/browser", msg);
+}
+
+function webEvents(es) {
+  es.addEventListener("browser", (e) => {
+    const d = JSON.parse(e.data);
+    let t = webTab(d.id);
+    if (d.opened) {                    // a page opened a new window: it's a new tab, shown straight away
+      if (!t) { t = { id: d.id, url: d.url || "", title: webHost(d.url) }; WEB.tabs.push(t); }
+      WEB.made.add(d.id); WEB.active = d.id; WEB.open = true;
+    }
+    if (!t) return;
+    if (d.error) webNote(d.error);
+    for (const k of ["url", "title", "back", "forward", "icon", "loading"]) if (d[k] !== undefined) t[k] = d[k];
+    if (t.url === "about:blank") t.url = "";
+    webRender();
+  });
+}
+
+function webToggle(open = !WEB.open) {
+  WEB.open = open; webRender();
+  const t = webTab();
+  if (open && t && t.url && !WEB.made.has(t.id)) webGo(t.url);
+  if (open && t && !t.url) $("wd-url").focus();
+}
+
+// ---- wiring
+$("btn-web").onclick = () => webToggle();
+$("wd-hide").onclick = () => webToggle(false);
+$("wd-form").onsubmit = (e) => { e.preventDefault(); $("wd-url").blur(); webGo($("wd-url").value); };
+$("wd-url").onfocus = () => $("wd-url").select();
+$("wd-back").onclick = () => post("/api/browser", { op: "back", id: WEB.active });
+$("wd-fwd").onclick = () => post("/api/browser", { op: "forward", id: WEB.active });
+$("wd-reload").onclick = () => {
+  const t = webTab(); if (!t || !t.url) return;
+  if (webNative()) post("/api/browser", { op: "reload", id: t.id });
+  else { $("wd-frame").src = t.url; }
+};
+$("wd-ext").onclick = () => { const t = webTab(); if (t && t.url) post("/api/browser", { op: "external", url: t.url }); };
+$("wd-tabs").onclick = (e) => {
+  const x = e.target.closest("[data-close]");
+  if (x) { e.stopPropagation(); webClose(x.dataset.close); return; }
+  if (e.target.closest("#wd-new")) { webAdd(""); $("wd-url").focus(); return; }
+  const tab = e.target.closest(".wd-tab"); if (tab) webSelect(tab.dataset.id);
+};
+$("wd-tabs").onauxclick = (e) => { const tab = e.target.closest(".wd-tab"); if (e.button === 1 && tab) webClose(tab.dataset.id); };
+$("wd-links").innerHTML = WEB_LINKS.map(([name, url]) => `<button class="btn" data-url="${esc(url)}">${esc(name)}</button>`).join("");
+$("wd-links").onclick = (e) => { const b = e.target.closest("[data-url]"); if (b) webGo(b.dataset.url); };
+
+// drag the left edge to resize; the page's browser can't follow the mouse, so it hides while dragging
+$("wd-grip").onpointerdown = (e) => {
+  e.preventDefault();
+  const grip = $("wd-grip"); grip.setPointerCapture(e.pointerId);
+  document.body.classList.add("web-resizing");
+  const max = () => Math.max(320, window.innerWidth - 72 - 360);
+  grip.onpointermove = (m) => {
+    WEB.width = Math.round(Math.min(max(), Math.max(320, window.innerWidth - m.clientX)));
+    document.documentElement.style.setProperty("--dock-w", WEB.width + "px");
+  };
+  grip.onpointerup = () => {
+    grip.onpointermove = grip.onpointerup = null;
+    document.body.classList.remove("web-resizing");
+    window.dispatchEvent(new Event("resize"));           // the map and charts fit the new width
+    webRender();
+  };
+};
+
+new ResizeObserver(() => webLayout()).observe($("wd-view"));
+window.addEventListener("resize", () => webLayout());
+// a dialog over the dock hides the tab's browser (it would sit on top of the dialog otherwise)
+new MutationObserver(() => webLayout()).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
+webLoad();
+webRender();

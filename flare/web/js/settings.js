@@ -46,6 +46,7 @@ function genDate(g) {
 }
 function renderApp(info) {
   appInfo = info;
+  if (typeof webAppInfo === "function") webAppInfo();         // the Web dock (web.js)
   document.body.classList.toggle("custom-frame", info.window_frame === "custom");
   if (info.window_frame === "custom") document.body.classList.toggle("win-max", !!info.window_maximized);
   if ($("frame-opt")) { $("frame-opt").style.display = info.window_frame === "custom" || (info.settings || {}).window_frame === "windows" ? "" : "none";
