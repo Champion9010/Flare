@@ -90,7 +90,7 @@ function webRender() {
   $("wd-reload").disabled = $("wd-ext").disabled = !(t && t.url);
   const blank = !t || !t.url;
   $("wd-start").style.display = blank ? "" : "none";
-  const fr = $("wd-frame"), frame = !native && !blank && webWasNative !== null;   // not before Flare has said which
+  const fr = $("wd-frame"), frame = WEB.open && !native && !blank && webWasNative !== null;   // only once the panel is open, and Flare has said which
   fr.style.display = frame ? "" : "none";
   if (frame && fr.dataset.src !== t.url) { fr.dataset.src = t.url; fr.src = t.url; }
   if (!native && blank && fr.dataset.src) { fr.dataset.src = ""; fr.removeAttribute("src"); }
