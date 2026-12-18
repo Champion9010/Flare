@@ -331,8 +331,9 @@ body.view-lb #home, body.view-lb .rview, body.view-lb #badges, body.view-lb #sta
 .lb-val.rough em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--muted); }
 .prem { display: inline-flex; vertical-align: middle; flex: none; }
 /* flight deck: the card on the live map for starting and following a flight */
-.flight-card { position: absolute; top: 14px; left: 14px; z-index: 600; width: 370px; max-height: calc(100% - 28px); overflow: auto;
+.flight-card { position: absolute; top: 14px; left: 14px; z-index: 600; width: 370px; max-height: calc(100% - 28px); overflow: auto; scrollbar-width: none;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 14px 40px rgba(0,0,0,.35); }
+.flight-card::-webkit-scrollbar { display: none; }
 .fc-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line);
   background: linear-gradient(120deg, rgba(255,122,0,.16), transparent 65%); }
 .fc-head b { font-size: 15px; } .fc-head .grow { flex: 1; }
@@ -528,6 +529,7 @@ body.view-hangar #home, body.view-hangar .rview, body.view-hangar #badges, body.
 .pe-act { display: flex; gap: 8px; }
 .dep-ed label { display: grid; gap: 4px; font-size: 11px; color: var(--muted); }
 .dep-ed select.wiz-input { min-width: 150px; } .dep-ed input.wiz-input { width: 110px; text-transform: uppercase; }
+.dep-ed select.pe-sel { min-width: 110px; text-transform: uppercase; }
 .fc-procs .star { color: #e879f9; border-color: color-mix(in srgb, #e879f9 50%, transparent); }
 .fc-procs .app { color: #fb923c; border-color: color-mix(in srgb, #fb923c 50%, transparent); }
 .proc-label { background: rgba(10,10,12,.82) !important; border: 0 !important; color: #fff !important; font: 700 10px/1.2 system-ui !important;
