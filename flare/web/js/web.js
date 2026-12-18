@@ -122,7 +122,8 @@ function webEvents(es) {
     let t = webTab(d.id);
     if (d.opened) {                    // a page opened a new window: it's a new tab, shown straight away
       if (!t) { t = { id: d.id, url: d.url || "", title: webHost(d.url) }; WEB.tabs.push(t); }
-      WEB.made.add(d.id); WEB.active = d.id; WEB.open = true;
+      WEB.made.add(d.id); WEB.active = d.id;
+      if (!WEB.open) { WEB.open = true; webRefit(); }
     }
     if (!t) return;
     if (d.error) webNote(d.error);
@@ -132,8 +133,17 @@ function webEvents(es) {
   });
 }
 
+// the map and other pages change width with the panel: tell them (Leaflet redraws its tiles on a window resize)
+function webRefit() {
+  requestAnimationFrame(() => {
+    window.dispatchEvent(new Event("resize"));
+    if (typeof MAP !== "undefined" && MAP && MAP.map) MAP.map.invalidateSize();
+  });
+}
 function webToggle(open = !WEB.open) {
+  const was = WEB.open;
   WEB.open = open; webRender();
+  if (was !== open) webRefit();
   const t = webTab();
   if (open && t && t.url && !WEB.made.has(t.id)) webGo(t.url);
   if (open && t && !t.url) $("wd-url").focus();
@@ -175,8 +185,7 @@ $("wd-grip").onpointerdown = (e) => {
   grip.onpointerup = () => {
     grip.onpointermove = grip.onpointerup = null;
     document.body.classList.remove("web-resizing");
-    window.dispatchEvent(new Event("resize"));           // the map and charts fit the new width
-    webRender();
+    webRender(); webRefit();                             // the map and charts fit the new width
   };
 };
 
