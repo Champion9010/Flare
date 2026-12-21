@@ -1603,9 +1603,9 @@ body.web-resizing .wd-view iframe { pointer-events: none; }
 .wd-tab span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-star { color: var(--brand); font-size: 12px; padding: 0 3px; flex: none; }
 .wd-b.saved { color: var(--brand); }
-.wd-saveform { display: flex; align-items: center; gap: 6px; padding: 0 8px 8px 12px; font-size: 13px; }
+.wd-saveform { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 8px 8px 12px; font-size: 13px; }
 .wd-saveform[hidden] { display: none; }
-.wd-saveform input { flex: 1; min-width: 0; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font: 13px system-ui; }
+.wd-saveform input { flex: 1; min-width: 90px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font: 13px system-ui; }
 .wd-saveform input:focus { outline: none; border-color: var(--accent); }
 .wd-saveform .btn { padding: 4px 10px; }
 .wd-tip { margin-top: 18px; font-size: 12px; }
