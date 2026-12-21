@@ -64,7 +64,7 @@ def _lowest(sectors: list) -> tuple[float, list]:
     return low, [p for lv, p in blocks if lv == low]
 
 
-def towers(datasets: Iterable[tuple[dict, dict]]) -> dict:
+def towers(datasets: Iterable[tuple[dict, list]]) -> dict:
     """{callsign prefix: {name, polys}} for every tower with airspace of its own: the areas whose first owner is it.
     datasets: (positions, [(owners, sectors), ...]) for each country."""
     found: dict[str, dict] = {}
@@ -83,18 +83,19 @@ def towers(datasets: Iterable[tuple[dict, dict]]) -> dict:
     out = {}
     for key, f in found.items():
         low = max(LOW_FL, min(lv for lv, _ in f["areas"]))
-        polys: list = []
+        kept: list = []
         for lv, ps in f["areas"]:
-            polys += [p for p in ps if lv <= low and p not in polys]
+            kept += [p for p in ps if lv <= low and p not in kept]
         # an area wholly inside another of the same tower's adds nothing but clutter
-        whole = [p for p in polys if not any(q is not p and all(inside(la, lo, q) for la, lo in p) for q in polys)]
+        whole = [p for p in kept if not any(q is not p and all(inside(la, lo, q) for la, lo in p) for q in kept)]
         out[key] = {"name": f["name"], "polys": whole}
     return out
 
 
 def read_zip(data: bytes) -> dict:
     """towers() from the project's zip: a country is one file, or a folder with its ownership kept separately."""
-    single, folders = [], {}
+    single: list[tuple[dict, list]] = []
+    folders: dict[str, dict] = {}
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for n in z.namelist():
             parts = n.split("/")[1:]
