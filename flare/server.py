@@ -1254,6 +1254,8 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 action = path.rsplit("/", 1)[1]
                 if action == "refresh":
                     return self._json(pr.refresh())
+                if action == "free":
+                    return self._json(pr.free(b.get("on") is not False))
                 if action == "activate":
                     return self._json(pr.activate(str(b.get("licence") or "")))
                 if action == "deactivate":

@@ -27,6 +27,9 @@ class FakeService:
             return {"fid": 11112222, "premium": self.premium, "until": None, "source": "subscription" if self.premium else None,
                     "checkout": {"available": True, "monthly": {"url": "https://x.lemonsqueezy.com/buy/m", "price": "£2.99"}},
                     "profile": {}, "party": None}
+        if path == "/v1/premium/free":
+            self.premium = body["on"]
+            return {"fid": 11112222, "premium": self.premium, "until": None, "source": "manual" if self.premium else None}
         if path == "/v1/premium/activate":
             self.premium = True
             return {"ok": True, "fid": 11112222, "moved": True, "instance_id": "inst1",
@@ -99,3 +102,17 @@ def test_thin_and_internal_settings(tmp_path):
     s = Settings(tmp_path / "s.json")
     s.update({"premium_cache": {"premium": True}})
     assert s.get("premium_cache") == {"premium": True}
+
+
+def test_premium_is_free_to_turn_on(tmp_path):
+    s = Settings(tmp_path / "settings.json")
+    svc = FakeService(premium=False)
+    p = Premium(s, Logbook(tmp_path / "l.db"), lambda: "k" * 32, post=svc.post)
+    assert not p.refresh()["active"]
+    assert p.free()["active"] and s.get("premium_cache")["premium"] and p._kick.is_set()
+    assert not p.free(False)["active"]
+
+    def down(*a, **k):
+        raise OSError("offline")
+    p.post = down
+    assert p.free()["error"] == "offline" and not p.active

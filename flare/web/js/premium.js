@@ -31,30 +31,31 @@ function renderPremium() {
   if (!box) return;
   const feats = `<ul class="prem-feats">${(p.features || []).map((f) => `<li>${esc(t(f))}</li>`).join("")}</ul>`;
   if (!p.active) {
-    const co = p.checkout || {};
-    box.innerHTML = `<div class="prem-card"><h4>${premiumBadge(22)} ${t("Get Flare Premium")}</h4>
-      <div class="msg">${t("Support Flare and unlock:")}</div>${feats}
-      ${co.available ? `<div class="prem-plans">
-          ${co.monthly ? `<button class="btn gold" data-buy="monthly">${t("Monthly")} · ${esc(co.monthly.price)}</button>` : ""}
-          ${co.yearly ? `<button class="btn gold" data-buy="yearly">${t("Yearly")} · ${esc(co.yearly.price)}</button>` : ""}</div>
-        <div class="msg">${t("Checkout opens in your browser. Premium switches on here within a few seconds of paying.")}</div>`
-        : `<div class="msg">${esc(t(p.error && p.error !== "offline" ? p.error : "Flare Premium is coming soon."))}</div>`}
+    box.innerHTML = `<div class="prem-card"><h4>${premiumBadge(22)} ${t("Flare Premium is free")}</h4>
+      <div class="msg">${t("Turn it on to get:")}</div>${feats}
+      <div class="prem-plans"><button class="btn gold" id="prem-on">${t("Turn on Flare Premium")}</button></div>
+      <div class="msg" id="prem-msg">${esc(t(p.error && p.error !== "offline" ? p.error : "Your finished flights are then backed up to the Flare service. You can turn it off at any time."))}</div>
       <div class="prem-sub"><h5>${t("Already have a licence key?")}</h5>
         <div class="row"><input type="text" id="lic-key" class="wiz-input" style="flex:1" placeholder="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX">
           <button class="btn" id="lic-go">${t("Activate")}</button></div>
         <div class="msg" id="lic-msg">${t("Use this on a new PC: your Flare ID, stats and cloud logbook move with the key.")}</div></div></div>`;
-    box.querySelectorAll("[data-buy]").forEach((b) => b.onclick = () => { openUrl(co[b.dataset.buy].url); setTimeout(() => loadPremium(true), 20000); });
+    $("prem-on").onclick = async () => {
+      const r = await post("/api/premium/free", { on: true });
+      if (r.error) { $("prem-msg").textContent = t(r.error); return; }
+      PREM = r; renderPremium(); renderParty();
+    };
     $("lic-go").onclick = activateLicence;
     return;
   }
   const pr = p.profile || {}, plan = p.plan || {};
   const how = p.source === "subscription" ? (plan.status === "cancelled" ? t("Cancelled — premium until") + " " + fmtDate(plan.ends_at)
       : t("Subscription active — renews") + " " + fmtDate(plan.renews_at))
-    : p.source === "licence" ? t("Licence key active on this PC") : p.source === "manual" ? (p.until ? t("Premium until") + " " + fmtDate(p.until) : t("Premium granted by Flare")) : "";
+    : p.source === "licence" ? t("Licence key active on this PC") : p.source === "manual" ? (p.until ? t("Premium until") + " " + fmtDate(p.until) : t("Free, and on for your account")) : "";
   box.innerHTML = `<div class="prem-card"><h4>${premiumBadge(22)} ${t("You're Flare Premium")}</h4>
     <div class="msg">${esc(how)}</div>
     <div class="row">${p.portal ? `<button class="btn" id="prem-portal">${t("Manage subscription")}</button>` : ""}
       ${p.licence ? `<button class="btn" id="lic-off">${t("Remove licence from this PC")}</button>` : ""}
+      ${p.source === "manual" ? `<button class="btn" id="prem-off">${t("Turn off")}</button>` : ""}
       <button class="btn" id="prem-refresh">${t("Refresh")}</button></div>
     <div class="prem-sub"><h5>${t("Your style")}</h5>
       <div class="swatches" id="swatches">${PREM_COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${pr.color === c ? "on" : ""}" title="${c}"></button>`).join("")}
@@ -85,6 +86,7 @@ function renderPremium() {
   if ($("pub-copy")) $("pub-copy").onclick = () => { try { navigator.clipboard.writeText(p.public_url); } catch (e) {} };
   if ($("prem-portal")) $("prem-portal").onclick = () => openUrl(p.portal);
   if ($("lic-off")) $("lic-off").onclick = async () => { PREM = await post("/api/premium/deactivate", {}); renderPremium(); };
+  if ($("prem-off")) $("prem-off").onclick = async () => { const r = await post("/api/premium/free", { on: false }); if (!r.error) { PREM = r; renderPremium(); renderParty(); } };
   $("prem-refresh").onclick = () => loadPremium(true);
   $("ov-copy").onclick = () => { try { navigator.clipboard.writeText($("ov-url").textContent); } catch (e) {} };
   $("early").onchange = async () => renderApp(await post("/api/settings", { early_access: $("early").checked }));
@@ -124,7 +126,7 @@ function renderParty() {
     <div id="party-msg"></div>`;
   $("party-join").onclick = () => partyAction({ action: "join", code: $("party-code").value });
   $("party-new").onclick = () => {
-    if (!PREM.active) { $("party-msg").textContent = t("Creating a party needs Flare Premium — anyone can join one."); return; }
+    if (!PREM.active) { $("party-msg").textContent = t("Turn on Flare Premium in Settings to create a party (it's free). Anyone can join one."); return; }
     partyAction({ action: "create", name: prompt(t("Party name"), t("Flight party")) || "" });
   };
 }

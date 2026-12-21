@@ -1,8 +1,8 @@
-"""Flare Premium in the app: status, checkout, licence keys, and the premium features that live on
+"""Flare Premium in the app (free): status, licence keys from when it was sold, and the premium features that live on
 the Flare service (profile style, cloud logbook, flight parties).
 
-Premium is decided by the Flare service (paid through Lemon Squeezy), never by this app, so the
-features that matter are enforced there. The app only caches the last answer for offline use.
+Premium is switched on per account on the Flare service, never by this app alone, so the features that need the
+service are enforced there. The app only caches the last answer for offline use.
 """
 from __future__ import annotations
 
@@ -92,6 +92,20 @@ class Premium:
                   "early_access": bool(self.settings.get("early_access")),
                   "public_url": f"{server_url()}/p/{s.get('fid')}" if server_url() and s.get("fid") else None})
         return s
+
+    def free(self, on: bool = True) -> dict:
+        """Turn Premium on or off: it's free, but it backs your flights up to the cloud, so it's yours to choose."""
+        try:
+            d = self._call("/v1/premium/free", {"on": bool(on)})
+        except (OSError, ValueError) as e:
+            return {**self.info(), "error": str(e)}
+        if d.get("error"):
+            return {**self.info(), "error": d["error"]}
+        self.error, self.updated = None, time.time()
+        self._store(d)
+        if self.active:
+            self.kick()
+        return self.info()
 
     # ------------------------------------------------------------------ licence keys
     def activate(self, licence: str) -> dict:

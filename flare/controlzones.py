@@ -1,4 +1,4 @@
-"""The real control zones (CTR, or class B/C/D in the US) around airports, for the towers online on the map.
+"""The real control zones (CTR, or class B/C/D in the US) around airports, for online towers VATGlasses doesn't cover.
 
 Read from navdata already on this PC, never downloaded or passed on:
 - Navigraph's DFD database (see procedures.py), table tbl_uc_controlled_airspace: every published control zone, on

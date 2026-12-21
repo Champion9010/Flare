@@ -44,13 +44,23 @@ test("subscription lifecycle drives premium", { skip }, async () => {
   let st = premium.status(sql, fid, ENV, now);
   assert.equal(st.premium, true); assert.equal(st.source, "subscription");
   assert.ok(st.portal.includes("sig=x"));
-  assert.ok(st.checkout.monthly.url.includes("checkout%5Bcustom%5D%5Bclaim%5D=" + claim));
-  assert.ok(!st.checkout.monthly.url.includes(String(fid)));                       // the public Flare ID is never used
+  assert.deepEqual([st.checkout.available, st.checkout.monthly, st.checkout.yearly], [false, null, null]);     // nothing for sale
   premium.applyWebhook(sql, sub("cancelled", { ends_at: "2026-12-29T00:00:00Z" }), ENV, now);
   assert.equal(premium.status(sql, fid, ENV, now).premium, true);                  // paid to the end of the period
   assert.equal(premium.status(sql, fid, ENV, Date.UTC(2026, 11, 30)).premium, false);
   premium.applyWebhook(sql, sub("expired", {}, { custom_data: {} }), ENV, now);    // later events found by subscription id
   assert.equal(premium.status(sql, fid, ENV, now).premium, false);
+});
+
+test("Premium is free to turn on and off", { skip }, async () => {
+  const sql = db(), fid = await flareId(A);
+  assert.equal(premium.status(sql, fid, ENV).premium, false);                      // a choice: nobody has it switched on for them
+  premium.setFree(sql, fid, true);
+  const st = premium.status(sql, fid, ENV);
+  assert.deepEqual([st.premium, st.until, st.source], [true, null, "manual"]);
+  assert.equal(premium.party(sql, fid, "create").ok, true);
+  premium.setFree(sql, fid, false);
+  assert.equal(premium.status(sql, fid, ENV).premium, false);
 });
 
 test("ATTACK: attaching a purchase to someone else's public Flare ID", { skip }, async () => {
