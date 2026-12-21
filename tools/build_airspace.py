@@ -3,7 +3,8 @@
 - United States: the FAA's class B, C and D surface areas (public domain), from the 28-day NASR subscription.
 - Everywhere else: openAIP's control zones and aerodrome traffic zones (https://www.openaip.net, CC BY-NC 4.0; openAIP lets
   paid apps ship its data as long as the data itself isn't what's sold). Its daily exports need no key.
-- tools/airspace_fixes.json: our own corrections, applied last.
+- What's missing from both: the FAA's copy of other countries' control zones (public domain), and tools/airspace_fixes.json,
+  zones worked out by us from the descriptions countries publish in their AIPs, which win over everything else.
 
 Never copy or trace VATGlasses, Navigraph or any other licensed data into the fixes: only published charts (AIPs) or
 the sources above. Usage: python tools/build_airspace.py [--keep FOLDER]   (needs: pip install pyshp)
@@ -28,16 +29,19 @@ from typing import Iterable, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from flare.controlzones import inside  # noqa: E402
+from flare.controlzones import inside, outline  # noqa: E402
 
 OUT = ROOT / "flare" / "data" / "airspace.json.gz"
 FIXES = ROOT / "tools" / "airspace_fixes.json"
 OPENAIP = "https://storage.openaip.net/openaip-system-exports/"
 FAA = "https://nfdc.faa.gov/webContent/28DaySub/{}/class_airspace_shape_files.zip"
+FAA_ABROAD = ("https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/ArcGIS/rest/services/Class_Airspace/FeatureServer/0/query"
+              "?where=TYPE_CODE%3D%27CTR%27&outFields=ICAO_ID,NAME,LOWER_VAL&outSR=4326&f=geojson")
 FAA_CYCLE = dt.date(2026, 11, 26)       # any date the FAA's 28-day data changed
 # openAIP's airspace types, best first: control zone (M), traffic zone (A), traffic information zone (T), military (Q)
 KINDS = {4: "M", 36: "M", 13: "A", 23: "T", 14: "Q"}
 RANK = "MATQ"
+CTR = 4
 OTHER = 0                               # where Canada's control zones ("VANCOUVER CZ") are filed
 TOWER = 14                              # openAIP's frequency type
 TOLERANCE_NM = 0.03                     # how far a simplified outline may stray from the published one
@@ -230,6 +234,19 @@ def from_faa(data: bytes) -> list[dict]:
     return [x for x in out if x["type"] == top[x["apt"]]]
 
 
+def from_faa_abroad(features: Iterable[dict], apts: list[dict]) -> list[dict]:
+    """The FAA's data on control zones outside the US (Canada, the Bahamas, Papua New Guinea), in from_openaip's form."""
+    spaces, codes = [], {}
+    for f in features:
+        name = re.sub(r",? (CTLZ|CLTZ)\b", " CZ", f["properties"].get("NAME") or "")
+        if name.endswith(" CZ") and f.get("geometry"):
+            codes[_title(name, None)] = f["properties"].get("ICAO_ID")
+            spaces.append({"properties": {"name": name, "type": CTR, "lowerLimit": {"value": f["properties"].get("LOWER_VAL")}},
+                           "geometry": f["geometry"]})
+    zones = [{**z, "us": True, "apt": z["apt"] or codes.get(z["name"]) or ""} for z in from_openaip("", spaces, apts)]
+    return [z for z in zones if z["apt"]]
+
+
 # -------------------------------------------------------------------------------------------------------- build
 def fetch(url: str) -> bytes:
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Flare airspace build"}), timeout=120) as r:
@@ -254,9 +271,13 @@ def countries() -> list[str]:
 
 
 def apply_fixes(zones: list[dict], fixes: dict) -> list[dict]:
-    """fixes: {ICAO: {name, polys, source}}, or {ICAO: null} to drop a zone."""
+    """fixes: {ICAO: {name, source, and circle ([lat, lon, nm]) or polys}}, or {ICAO: null} to drop a zone."""
     out = [z for z in zones if z["apt"] not in fixes]
-    return out + [{"apt": k, "type": "M", "name": f["name"], "polys": [simplify(p) for p in f["polys"]]} for k, f in fixes.items() if f]
+    for k, f in fixes.items():
+        if f:
+            polys = f.get("polys") or [outline([("CE", None, None, *f["circle"])])]
+            out.append({"apt": k, "type": "M", "name": f["name"], "polys": [simplify(p) for p in polys], "by": "AIP"})
+    return out
 
 
 def build(folder: Path, today: dt.date) -> dict:
@@ -274,10 +295,13 @@ def build(folder: Path, today: dt.date) -> dict:
     for c in ccs:
         if c != "us":
             world += from_openaip(c, features(c, "asp"), apts)
-    zones = apply_fixes(us + pick(world), json.loads(FIXES.read_text(encoding="utf-8")))
+    world = pick(world)
+    have = {z["apt"] for z in world}
+    us += [z for z in from_faa_abroad(json.loads(cached(folder, FAA_ABROAD))["features"], apts) if z["apt"] not in have]
+    zones = apply_fixes(us + world, json.loads(FIXES.read_text(encoding="utf-8")))
     zones.sort(key=lambda z: (z["apt"], z["type"], z["name"], z["polys"]))
     return {"version": 1, "built": today.isoformat(), "faa": cycle.isoformat(),
-            "zones": [[z["apt"], z["type"], z["name"], "FAA" if z.get("us") else "openAIP", z["polys"]] for z in zones]}
+            "zones": [[z["apt"], z["type"], z["name"], "FAA" if z.get("us") else z.get("by", "openAIP"), z["polys"]] for z in zones]}
 
 
 def main() -> None:
