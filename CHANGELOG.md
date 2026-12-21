@@ -2,10 +2,10 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.16.2] - 2026-12-21
+## [1.16.3] - 2026-12-21
 
 ### Added
-- **89 aircraft now have their own icon on the map.** Airliners, regionals, bizjets, turboprops, light aircraft, helicopters and a few military types (A320 family, 737 Classic/NG/MAX, 747, 757, 767, 777, 787, A330, A340, A350, A380, A220, E-Jets, CRJs, ERJs, MD-80, MD-11, DC-10, Dash 8, King Air, Caravan, C172, SR22, Global, Gulfstream, C-17, A400M, Concorde and more) are drawn from their real proportions instead of a shared family shape: the 787's long thin wings, the MD-11's third engine, the CRJ's tail engines, two- or four-engine layouts, and the right size for each type. Close variants (A321neo, 747-200, MD-83 and others) use the nearest one. The **✈ Map icons** list shows them all, and looking a code up highlights its icon.
+- **90 aircraft now have their own icon on the map.** Airliners, regionals, bizjets, turboprops, light aircraft, helicopters and a few military types (A320 family, 737 Classic/NG/MAX, 747, 757, 767, 777, 787, A330, A340, A350, A380, A220, E-Jets, CRJs, ERJs, MD-80, MD-11, DC-10, Dash 8, King Air, Caravan, C172, SR22, Global, Gulfstream, C-17, A400M, B-52 with its eight paired engines, Concorde and more) are drawn from their real proportions instead of a shared family shape: the 787's long thin wings, the MD-11's third engine, the CRJ's tail engines, two- or four-engine layouts, and the right size for each type. Close variants (A321neo, 747-200, MD-83 and others) use the nearest one. The **✈ Map icons** list shows them all, and looking a code up highlights its icon.
 - **Flare opens on the screen you left it on.** Flare now remembers which screen its window was on, where, how big it was and whether it was maximised, and opens there next time, including when it restarts itself to install an update. The launch screen shows up on that screen too. If that screen isn't connected any more, Flare opens on your main screen as before, and a window that's bigger than its screen now is shrunk to fit.
 
 ### Fixed

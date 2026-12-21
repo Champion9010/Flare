@@ -63,10 +63,10 @@ const AC_SHAPES = {
 // ---- per-type silhouettes, built from each aircraft's real measurements (metres) and scaled into the 24×24 box.
 // L length, S span, W fuselage width; sw wing sweep (°), wy wing root leading edge (fraction of L), rc root chord (fraction
 // of S), tr taper; eng = underwing engine offsets from the centreline (d wide, el long); rear = tail-mounted pods
-// [offset, d, el, front as fraction of L]; centre = a third engine on the fin; props = propeller diameter (turboprops and
+// [offset, d, el, front as fraction of L]; pair = two engines side by side in each pod; centre = a third engine on the fin; props = propeller diameter (turboprops and
 // singles); ts/tc/tail = tailplane span (fraction of S), root chord (fraction of L) and leading edge (fraction of L)
 function _air({ L, S, W, sw = 25, wy = 0.38, rc = 0.18, tr = 0.27, ts = 0.34, tc = 0.1, tsw = 30, tail, tcf = 0.24, nl = 1.4,
-  eng = [], d = 2, el = 4.5, rear = null, centre = false, props = 0, nacW = 0, kink = sw > 12 }) {
+  eng = [], d = 2, el = 4.5, rear = null, centre = false, props = 0, nacW = 0, kink = sw > 12, pair = false }) {
   const k = 22.6 / Math.max(L, S), y0 = 12 - L * k / 2, X = (x) => 12 + x * k, Y = (y) => y0 + y * k;
   const P = (pts) => pts.map(([x, y]) => [X(x), Y(y)]), both = (pts) => [P(pts), P(pts.map(([x, y]) => [-x, y]))];
   const r = W / 2, nose = [];
@@ -89,7 +89,8 @@ function _air({ L, S, W, sw = 25, wy = 0.38, rc = 0.18, tr = 0.27, ts = 0.34, tc
     [x + dd * 0.4, y + len], [x - dd * 0.4, y + len]];
   for (const x of eng) {
     const front = w.le(x) - el * (props ? 0.42 : 0.62), dd = nacW || d;
-    polys.push(...both(pod(x, front, dd, el)));
+    if (pair) polys.push(...both(pod(x - dd * 0.52, front, dd, el)), ...both(pod(x + dd * 0.52, front, dd, el)));   // two engines to a pod
+    else polys.push(...both(pod(x, front, dd, el)));
     if (props) blades.push(...both([[x - props / 2, front - 0.35], [x + props / 2, front - 0.35], [x + props / 2, front - 0.05], [x - props / 2, front - 0.05]]));
   }
   if (props && !eng.length) blades.push(P([[-props / 2, -0.32], [props / 2, -0.32], [props / 2, -0.04], [-props / 2, -0.04]]));
@@ -185,6 +186,7 @@ const AC_MODELS = {
   DC10: ["McDonnell Douglas DC-10", { W: 6, sw: 35, wy: 0.33, rc: 0.22, L: 55.5, S: 50.4, eng: [8.6], d: 3, el: 6, ts: 0.4, centre: true, tc: 0.09, tail: 0.85 }],
   C17: ["Boeing C-17 Globemaster III", { W: 6.85, sw: 25, wy: 0.33, rc: 0.21, tr: 0.3, L: 53, S: 51.75, eng: [7.8, 14.2], d: 2.2, el: 5.2, ts: 0.38, tc: 0.1, tail: 0.86 }],
   IL76: ["Ilyushin Il-76", { W: 4.8, sw: 25, wy: 0.38, rc: 0.2, tr: 0.3, L: 46.6, S: 50.5, eng: [7.8, 14.2], d: 1.9, el: 5, ts: 0.34, tc: 0.1, tail: 0.86 }],
+  B52: ["Boeing B-52 Stratofortress", { W: 3.7, sw: 35, wy: 0.33, rc: 0.21, tr: 0.32, L: 48.5, S: 56.4, eng: [8.3, 16.4], d: 1.45, el: 5.2, pair: true, ts: 0.27, tc: 0.11, tcf: 0.18 }],
   C130: ["Lockheed C-130 Hercules", { W: 4.3, sw: 0, wy: 0.34, rc: 0.12, tr: 0.5, L: 29.8, S: 40.4, eng: [4.9, 9.9], props: 4.1, nacW: 1.2, el: 5.4, ts: 0.39, tc: 0.13, kink: false, tcf: 0.32 }],
   DH8A: ["De Havilland Dash 8-100", { ..._DH8, L: 22.3, S: 25.9, eng: [3.9], props: 4 }], DH8C: ["De Havilland Dash 8-300", { ..._DH8, L: 25.7, S: 27.4, eng: [3.9], props: 4 }],
   DH8D: ["De Havilland Dash 8-400", { ..._DH8, L: 32.8, S: 28.4, eng: [4.1], props: 4.1, wy: 0.4, nacW: 1.45, el: 6.5 }],
