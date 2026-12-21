@@ -618,6 +618,8 @@ function myIdentity() {
 // All traffic is drawn on one canvas: thousands of aircraft stay smooth while panning and zooming. Each aircraft
 // is drawn with the silhouette for its type (actypes.js).
 let TrafficLayer = null;          // built once Leaflet has loaded
+// a longitude moved by whole turns so it sits within 180° of ref (the same place, on the world copy nearest ref)
+const lngNear = (lon, ref) => lon + 360 * Math.round((ref - lon) / 360);
 function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.extend({
   initialize() { this.items = []; this._pts = []; this.trails = false; },
   onAdd(map) {
@@ -656,17 +658,20 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
     ctx.clearRect(0, 0, size.x, size.y);
     const z = this._zoom, sc = (z < 4 ? 13 : z < 6 ? 16 : z < 9 ? 19 : 22) / 24;
     this._pts = [];
+    const c0 = map.getCenter().lng;                     // the world repeats: draw each aircraft on the copy nearest the view
     if (this.trails) {                                  // recent trails first, under the aircraft
       ctx.lineWidth = z < 6 ? 1 : 1.6; ctx.lineJoin = "round";
       for (const p of this.items) {
         if (!p.trail || p.trail.length < 2) continue;
         ctx.beginPath();
         let on = false;
+        let prev = c0;
         for (const [la, lo] of p.trail) {
-          const q = map.latLngToContainerPoint([la, lo]);
+          prev = lngNear(lo, prev);                       // each point on the copy next to the one before: no jumps at 180°
+          const q = map.latLngToContainerPoint([la, prev]);
           if (on) ctx.lineTo(q.x, q.y); else { ctx.moveTo(q.x, q.y); on = true; }
         }
-        const q = map.latLngToContainerPoint([p.lat, p.lon]);
+        const q = map.latLngToContainerPoint([p.lat, lngNear(p.lon, prev)]);
         ctx.lineTo(q.x, q.y);
         ctx.globalAlpha = p.friend || p.inParty || p.net === "flare" ? .75 : .45;
         ctx.strokeStyle = p.color; ctx.stroke();
@@ -675,7 +680,7 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
     }
     ctx.lineWidth = 1.1; ctx.strokeStyle = "rgba(0,0,0,.65)";
     for (const p of this.items) {
-      const pt = map.latLngToContainerPoint([p.lat, p.lon]);
+      const lon = lngNear(p.lon, c0), pt = map.latLngToContainerPoint([p.lat, lon]);
       if (pt.x < -16 || pt.y < -16 || pt.x > size.x + 16 || pt.y > size.y + 16) continue;
       ctx.save();
       if (p._typeKey !== p.type) { p._typeKey = p.type; p._ic = acIconFor(p.type); }      // its silhouette and size, by type
@@ -683,12 +688,12 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
       ctx.translate(pt.x, pt.y); ctx.rotate((p.hdg || 0) * Math.PI / 180); ctx.scale(k, k);
       acDraw(ctx, p._ic.shape, p.color);
       ctx.restore();
-      this._pts.push([pt.x, pt.y, p]);
+      this._pts.push([pt.x, pt.y, p, lon]);
     }
   },
   find(cp) {
     let best = null, bd = 12 * 12;
-    for (const [x, y, p] of this._pts) { const d = (x - cp.x) ** 2 + (y - cp.y) ** 2; if (d <= bd) { bd = d; best = p; } }
+    for (const [x, y, p, lon] of this._pts) { const d = (x - cp.x) ** 2 + (y - cp.y) ** 2; if (d <= bd) { bd = d; best = p; this._findLon = lon; } }
     return best;
   },
   _hideTip() { if (this._tip && this._map) this._map.removeLayer(this._tip); this._tip = null; this._tipKey = null; hoverTrail(null); },
@@ -701,7 +706,7 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
     if (!this._tip) this._tip = L.tooltip({ direction: "top", offset: [0, -12], className: "ptip", opacity: 1 });
     const k = trailKey(p);
     if (k !== this._tipKey || !this._map.hasLayer(this._tip)) { this._tipKey = k; this._tip.setContent(pilotTip(p)); }
-    this._tip.setLatLng([p.lat, p.lon]);
+    this._tip.setLatLng([p.lat, this._findLon]);
     if (!this._map.hasLayer(this._tip)) this._tip.addTo(this._map);
   },
   _click(e) { const p = this.find(e.containerPoint); if (p) openPilotFlight(p); },
