@@ -923,7 +923,7 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 except ValueError:
                     url = ""
                 host = urllib.parse.urlparse(url).hostname or ""
-                allowed = ("github.com", "www.simbrief.com", "my.vatsim.net", "fpl.ivao.aero", "www.ivao.aero", "pilotedge.net",
+                allowed = ("github.com", "www.simbrief.com", "dispatch.simbrief.com", "my.vatsim.net", "fpl.ivao.aero", "www.ivao.aero", "pilotedge.net",
                            "www.pilotedge.net", "www.planespotters.net")
                 bookmarks = [b.rsplit("|", 1)[-1].strip() for b in (app.settings.get("bookmarks") or "").splitlines()]
                 if not url.startswith("https://") or not (host.endswith("lemonsqueezy.com") or host.endswith("workers.dev")
@@ -954,7 +954,23 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 except ValueError:
                     return self._json({"error": "bad json"}, 400)
                 spy = engine.networks.vatspy() if engine.networks is not None else None
-                return self._json(app.set_manual_flight(data, engine.detector.runways, spy))
+                return self._json(app.set_manual_flight(data, engine.detector.runways, spy, routeplans=engine.routeplans))
+            if path == "/api/plan/parse":
+                # a flight plan file or a typed route, read into the Plan your flight form (nothing is set yet)
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                from .planfile import parse_plan, parse_text_route
+                if not isinstance(data, dict):
+                    return self._json({"error": "bad json"}, 400)
+                if data.get("name") is not None:
+                    r = parse_plan(str(data.get("name") or ""), str(data.get("text") or ""))
+                else:
+                    r = parse_text_route(str(data.get("text") or "")[:4000])
+                    if not r["origin"] and not r["destination"] and not r["route"]:
+                        r = {"error": "Type a route, e.g. EGLL CPT UL9 KONAN EIDW"}
+                return self._json(r, 400 if r.get("error") else 200)
             if path == "/api/flight/schedule":
                 try:
                     data = json.loads(body or b"{}")
@@ -1357,7 +1373,11 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 app.install_update()
                 return self._json({"ok": True})
             if path == "/api/simbrief/fetch":
-                app.fetch_simbrief()
+                try:
+                    since = float((json.loads(body or b"{}") or {}).get("newer_than") or 0)
+                except (ValueError, TypeError, AttributeError):
+                    since = 0.0
+                app.fetch_simbrief(newer_than=since or None)
                 return self._json(app.info())
             if path == "/api/simbrief/clear":
                 app.clear_flight()
