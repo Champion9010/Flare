@@ -85,7 +85,7 @@ def _route_from(legs: list) -> str:
 
 def _finish(origin: str, dest: str, route: str, alt, points: list, fmt: str) -> dict:
     origin, dest = (origin or "").upper().strip()[:4], (dest or "").upper().strip()[:4]
-    pts = []
+    pts: list = []
     for p in points[:MAX_POINTS]:
         if _ok(p[1], p[2]) and (not pts or pts[-1][1:3] != [round(p[1], 5), round(p[2], 5)]):
             pts.append([str(p[0] or "")[:12].upper(), round(p[1], 5), round(p[2], 5)])
