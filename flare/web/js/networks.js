@@ -523,6 +523,7 @@ function selectAtc(key, layer, base, owners, net, refresh) {
 }
 function clearAtcSel(keepCard) {
   if (MAP.selTrail && !keepCard) { MAP.selTrail.clearLayers(); MAP.selWho = null; }
+  if (!keepCard && !PF.p) routeSelect(null);           // the open flight panel keeps its route
   if (MAP.atcSel && MAP.atcSel.layer) { try { MAP.atcSel.layer.setStyle(MAP.atcSel.base); } catch (e) {} }
   MAP.atcSel = null;
   if (!keepCard) $("atc-card").style.display = "none";
@@ -781,8 +782,10 @@ function hoverTrail(p) {
   MAP.hoverWho = k;
   clearTimeout(MAP.hoverTimer);
   if (MAP.hoverTrail) MAP.hoverTrail.clearLayers();
+  routeHover(null);                                    // back to the open flight's route, if any
   if (!k || k === MAP.selWho) return;
   MAP.hoverTimer = setTimeout(async () => {
+    if (MAP.hoverWho === k) routeHover(p);             // the way they're going (pilot.js)
     let trail;
     try { trail = await fetchTrail(p); } catch (e) { return; }
     if (MAP.hoverWho === k && k !== MAP.selWho) drawNetTrail(MAP.hoverTrail, p, trail, 3, .8);
@@ -791,6 +794,7 @@ function hoverTrail(p) {
 function showPilot(p) {
   clearAtcSel(true);
   showSelectedTrail(p);
+  routeSelect(p);
   const tw = p.twin, fs = friendSet();
   const id = tw && tw.net === "flare" && tw.id ? tw.id : pilotId(p);   // a Flare ID follows the pilot onto any network
   const isFriend = !!p.friend;

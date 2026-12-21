@@ -125,7 +125,7 @@ function closePilotFlight() {
   PF.p = null; PF.key = null;
   const el = $("pf-card"); if (el) el.style.display = "none";
   document.body.classList.remove("pf-open");
-  if (PF.layer) PF.layer.clearLayers();
+  routeSelect(null);
   if (MAP.selTrail) { MAP.selTrail.clearLayers(); MAP.selWho = null; }
 }
 /** New traffic came in: keep the open panel up to date, or say the pilot has gone. */
@@ -288,24 +288,78 @@ function renderPilotFlight() {
 const PERSON_SVG = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7"
   d="M12 12.2a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4zM4 20.5c.8-3.6 4-5.8 8-5.8s7.2 2.2 8 5.8"/></svg>`;
 
-// a dashed great circle from the aircraft to where it's going
-function pfDrawToGo(p) {
-  if (!MAP.map) return;
-  if (!PF.layer) PF.layer = L.layerGroup().addTo(MAP.map);
-  PF.layer.clearLayers();
-  const to = pfPos(p.arr);
-  if (!to || p.gone || p.on_ground && !p.off) return;
-  const from = [p.lat, p.lon], nm = rgDist(from, to);
-  if (nm < 1) return;
-  const brg = rgBearing(from, to), n = Math.max(2, Math.min(64, Math.ceil(nm / 50)));
-  const pts = [from];
-  for (let i = 1; i < n; i++) {                       // re-aim each step so the line stays on the great circle
-    const a = pts[pts.length - 1];
-    pts.push(rgDest(a, i === 1 ? brg : rgBearing(a, to), rgDist(a, to) / (n - i + 1)));
-  }
-  pts.push(to);
-  L.polyline(pts, { color: p.color || "#ff7a00", weight: 2, opacity: .8, dashArray: "6 7", interactive: false }).addTo(PF.layer);
+// ---- the way they're going: their filed route from where they are now to the destination, dashed
+// Shown while you hover an aircraft, and for the aircraft whose flight is open. The points come from the filed route
+// and the AIRAC navdata on this PC (routeplan.py); without a route, a great circle to the destination.
+const ROUTES = new Map();                              // trailKey -> {at, d}, kept two minutes
+const RA = { hover: null, sel: null, layer: null, seq: 0 };
+async function fetchRoute(p) {
+  const k = trailKey(p);
+  if (!k) return null;
+  const who = k.slice(k.indexOf(":") + 1);
+  const d = await (await fetch(`/api/net/${encodeURIComponent(p.net)}/route/${encodeURIComponent(who)}`)).json();
+  ROUTES.set(k, { at: Date.now(), d });
+  if (ROUTES.size > 300) ROUTES.delete(ROUTES.keys().next().value);
+  return d;
 }
+/** The rest of the route from the aircraft: [[lat, lon, ident], ...], starting where it is. */
+function routeAhead(p, pts) {
+  const here = [p.lat, p.lon, ""];
+  if (pts.length < 2) return pts.length ? [here, pts[pts.length - 1]] : [];
+  const at = rgAlong(pts.map((q) => [q[0], q[1]]), here);
+  return [here, ...(at && at.off <= RG_OFF_ROUTE_NM ? pts.slice(at.i + 1) : pts.slice(-1))];
+}
+/** pts joined by great circles (long oceanic legs curve as they're flown), longitudes kept continuous near ref. */
+function routeLine(pts, ref) {
+  const out = [];
+  let lon = ref;
+  const push = (q) => { lon = lngNear(q[1], lon); out.push([q[0], lon]); };
+  pts.forEach((b, j) => {
+    if (!j) { push(b); return; }
+    const a = pts[j - 1], nm = rgDist(a, b), n = Math.min(64, Math.ceil(nm / 60));
+    let c = [a[0], a[1]];
+    for (let i = 1; i < n; i++) { c = rgDest(c, rgBearing(c, b), rgDist(c, b) / (n - i + 1)); push(c); }
+    push(b);
+  });
+  return out;
+}
+function drawRoute(group, p, d) {
+  group.clearLayers();
+  let pts = routeAhead(p, (d && d.points) || []);
+  if (pts.length < 2 && PF.p && trailKey(PF.p) === trailKey(p)) {          // the airport's position from its brief
+    const to = pfPos(p.arr);
+    if (to) pts = [[p.lat, p.lon, ""], [to[0], to[1], p.arr]];
+  }
+  if (pts.length < 2 || pts.length === 2 && rgDist(pts[0], pts[1]) < 1) return;
+  const color = p.color || "#ff7a00", ref = lngNear(p.lon, MAP.map.getCenter().lng);
+  L.polyline(routeLine(pts, ref), { color, weight: 2.2, opacity: .85, dashArray: "6 7", interactive: false }).addTo(group);
+  const labels = MAP.map.getZoom() >= 5;
+  let lon = ref;
+  pts.forEach((q, j) => {
+    lon = lngNear(q[1], lon);
+    if (!j) return;
+    const last = j === pts.length - 1;
+    L.circleMarker([q[0], lon], { radius: last ? 4 : 2.6, color, weight: last ? 2 : 1.2, fillColor: last ? color : "#fff",
+      fillOpacity: 1, interactive: false }).addTo(group);
+    if (q[2] && (labels || last)) L.marker([q[0], lon], { icon: L.divIcon({ className: "rt-fix" + (last ? " end" : ""),
+      html: esc(q[2]), iconSize: null }), interactive: false, keyboard: false }).addTo(group);
+  });
+}
+/** Draw the hovered aircraft's route, else the open flight's (or nothing). */
+function routeShow() {
+  if (!MAP.map) return;
+  if (!RA.layer) RA.layer = L.layerGroup().addTo(MAP.map);
+  const p = RA.hover || RA.sel, seq = ++RA.seq;
+  if (!p || p.gone) { RA.layer.clearLayers(); return; }
+  const hit = ROUTES.get(trailKey(p));
+  if (hit) drawRoute(RA.layer, p, hit.d); else RA.layer.clearLayers();
+  if (!hit || Date.now() - hit.at > 120000) {
+    fetchRoute(p).then((d) => { if (seq === RA.seq) drawRoute(RA.layer, p, d); }).catch(() => { /* no route */ });
+  }
+}
+function routeHover(p) { if (RA.hover !== p) { RA.hover = p; routeShow(); } }
+function routeSelect(p) { RA.sel = p; routeShow(); }
+function pfDrawToGo(p) { routeSelect(p); }
 
 async function pfClick(e) {
   const p = PF.p;

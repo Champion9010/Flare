@@ -83,6 +83,7 @@ class Engine:
         self.online: Any = None              # OnlineWatch: you on VATSIM and your airports' ATIS (vatsim.py)
         self.ground: Any = None              # airport ground layout (OpenStreetMap), set by the app
         self.missed: Any = None              # published missed-approach altitudes (missed.py), set by the app
+        self.routeplans: Any = None          # other pilots' filed routes as points (routeplan.py), set by the app
         self.procedures: Any = None          # STARs and approach transitions from the AIRAC (procedures.py), set by the app
         self.presence: Any = None
         self.leaderboard: Any = None
@@ -716,7 +717,16 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                 return self._json({"photo": ph})
             if path.startswith("/api/net/"):
                 net = path.rsplit("/", 1)[1]
-                parts = path.split("/")                   # /api/net/<net>[/trail/<callsign or id>]
+                parts = path.split("/")                   # /api/net/<net>[/trail|route/<callsign or id>]
+                if len(parts) == 6 and parts[4] == "route":    # their filed route to the destination, as points
+                    net, who = parts[3], urllib.parse.unquote(parts[5])
+                    src = engine.presence if net == "flare" else engine.networks
+                    filed = src.filed(who) if net == "flare" and src else src.filed(net, who) if src else None
+                    if not filed or engine.routeplans is None:
+                        return self._json({"points": [], "fixes": 0, "route": "", "source": None})
+                    apts = engine.networks.vatspy().airports if engine.networks is not None else {}
+                    end = lambda icao: (apts[icao][0], apts[icao][1], icao) if icao in apts else None  # noqa: E731
+                    return self._json(engine.routeplans.get(filed["route"], end(filed["dep"]), end(filed["arr"])))
                 if len(parts) == 6 and parts[4] == "trail":
                     net, who = parts[3], urllib.parse.unquote(parts[5])
                     if net == "flare":

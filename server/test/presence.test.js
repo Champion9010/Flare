@@ -29,6 +29,12 @@ test("clean keeps the flight card's extras, and drops bad ones", () => {
   assert.equal(q.reg, ""); assert.equal(q.flight, ""); assert.equal(q.off, 0); assert.equal(q.sched_out, 0); assert.equal(q.sched_in, 0);
 });
 
+test("clean keeps the filed route, tidied", () => {
+  assert.equal(clean({ key: KEY, lat: 1, lon: 1, route: "bpk7g  bpk ul9 <script> konan" })[0].route, "BPK7G BPK UL9 SCRIPT KONAN");
+  assert.equal(clean({ key: KEY, lat: 1, lon: 1, route: "X ".repeat(500) })[0].route.length, 600);
+  assert.equal(clean({ key: KEY, lat: 1, lon: 1 })[0].route, "");
+});
+
 test("public id hides the key", async () => {
   const id = await publicId(KEY);
   assert.match(id, /^[0-9a-f]{16}$/);
