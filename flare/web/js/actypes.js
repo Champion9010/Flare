@@ -225,14 +225,27 @@ const AC_MODEL_ALIASES = { A19N: "A319", A21N: "A321", A342: "A343", A345: "A346
   C150: "C152", C77R: "C172", SR20: "SR22", S22T: "SR22", BE55: "BE58", G58: "BE58", BE20: "B350", BE30: "B350", A220: "BCS3" };
 const AC_MODEL_SHAPES = {};
 for (const [code, [, spec]] of Object.entries(AC_MODELS)) AC_MODEL_SHAPES[code] = spec.shape || _air(spec);
-// how big a type draws (1 = an A320), from its real size, gently: a 747 is not twice an A320 on screen
+// how big a type draws (1 = an A320), from its real size: an A380 draws nearly twice an A320, a C172 about a third
 const _modelDim = (spec) => spec.shape ? { B06: 10.2, H160: 13.4, F16: 15.06, F18: 17.1, F35: 15.7, CONC: 61.7 }[Object.keys(AC_MODELS).find((c) => AC_MODELS[c][1] === spec)] : Math.max(spec.L, spec.S);
-const AC_MODEL_SIZES = Object.fromEntries(Object.entries(AC_MODELS).map(([c, [, spec]]) => [c, +Math.max(0.55, Math.min(1.45, (_modelDim(spec) / 37.6) ** 0.45)).toFixed(2)]));
+const AC_MODEL_SIZES = Object.fromEntries(Object.entries(AC_MODELS).map(([c, [, spec]]) => [c, +Math.max(0.36, Math.min(1.85, (_modelDim(spec) / 37.6) ** 0.8)).toFixed(2)]));
 function acModel(type) { const d = acDesignator(type); return AC_MODELS[d] ? d : AC_MODEL_ALIASES[d] || null; }
 
 // how big each family draws (1 = an A320)
-const AC_SIZES = { narrow: 1, wide: 1.2, quad: 1.3, rearjet: 0.9, bizjet: 0.8, turboprop: 0.9, turboprop4: 1.1, twin: 0.72,
-  single: 0.66, glider: 0.72, fighter: 0.82, delta: 1.05, heli: 0.75, balloon: 0.62, airship: 1, drone: 0.5 };
+const AC_SIZES = { narrow: 1, wide: 1.55, quad: 1.75, rearjet: 0.82, bizjet: 0.7, turboprop: 0.8, turboprop4: 1.15, twin: 0.55,
+  single: 0.5, glider: 0.55, fighter: 0.6, delta: 1.4, heli: 0.6, balloon: 0.5, airship: 1.4, drone: 0.45 };
+// how much smaller an aircraft draws while it's on the ground, and the size limits the map keeps to
+const AC_GROUND_SCALE = 0.65, AC_SIZE_MIN = 0.5, AC_SIZE_MAX = 1.85;
+// on the ground: what the network or sim says, else slower than 40 kt (helicopters hover, so only when told)
+function acOnGround(p) {
+  if (!p) return false;
+  if (typeof p.on_ground === "boolean") return p.on_ground;
+  return typeof p.gs === "number" && isFinite(p.gs) && p.gs < 40 && acFamily(p.type) !== "heli";
+}
+// the scale an aircraft draws at on the map: its type's size, smaller on the ground
+function acMapScale(type, onGround = false) {
+  const s = Math.max(AC_SIZE_MIN, Math.min(AC_SIZE_MAX, acIconFor(type).size));
+  return onGround ? Math.max(AC_SIZE_MIN, s * AC_GROUND_SCALE) : s;
+}
 const AC_FAMILY_NAMES = { narrow: "Narrow-body jet", wide: "Wide-body twin jet", quad: "Four-engine jet", rearjet: "Regional jet (rear engines)",
   bizjet: "Business jet", turboprop: "Twin turboprop", turboprop4: "Four-engine turboprop", twin: "Light twin", single: "Single-engine",
   glider: "Glider", fighter: "Fighter / military jet", delta: "Delta wing", heli: "Helicopter", balloon: "Balloon", airship: "Airship", drone: "Drone" };
@@ -338,4 +351,4 @@ function acDraw(ctx, shape, color) {
   ctx.fillStyle = color; ctx.fill(p.body);
 }
 
-if (typeof module !== "undefined") module.exports = { acDesignator, acFamily, acModel, AC_MODELS, AC_MODEL_ALIASES, AC_MODEL_SIZES, AC_MODEL_SHAPES, acTypeFromTitle, acIconFor, AC_FAMILIES, AC_SIZES, AC_SHAPES, acSvgPaths };
+if (typeof module !== "undefined") module.exports = { acDesignator, acFamily, acModel, acOnGround, acMapScale, AC_GROUND_SCALE, AC_MODELS, AC_MODEL_ALIASES, AC_MODEL_SIZES, AC_MODEL_SHAPES, acTypeFromTitle, acIconFor, AC_FAMILIES, AC_SIZES, AC_SHAPES, acSvgPaths };
