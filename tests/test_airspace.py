@@ -1,5 +1,6 @@
 """Flare's own control zones: how tools/build_airspace.py makes them, and what ships."""
 import datetime as dt
+import json
 import sys
 from pathlib import Path
 
@@ -70,12 +71,30 @@ def test_faa_cycle_and_fixes():
     got = b.apply_fixes([{"apt": "XXAA"}, {"apt": "XXBB"}],
                         {"XXAA": None, "XXCC": {"name": "C", "polys": [[[1, 1], [2, 1], [2, 2]]], "source": "AIP"}})
     assert [z["apt"] for z in got] == ["XXBB", "XXCC"] and len(got[1]["polys"][0]) == 4
+    ring = b.apply_fixes([], {"XXDD": {"name": "D", "circle": [50.0, 10.0, 6.0], "source": "AIP"}})[0]["polys"][0]
+    assert all(abs(b.nm((50.0, 10.0), p) - 6) < 0.1 for p in ring)
+
+
+def test_faa_zones_abroad():
+    def f(name, ring, icao=None, low=0):
+        return {"properties": {"NAME": name, "ICAO_ID": icao, "LOWER_VAL": low}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
+    got = b.from_faa_abroad([f("ALPHA INTL, NS CTLZ", box(50, 10, 50.1, 10.1)), f("ALPHA CAE", box(49, 9, 51, 11)),
+                             f("ALPHA CTLZ", box(50, 10, 50.2, 10.2), low=700), f("NASSAU CTLZ", box(25, 0, 25.1, 1), "MYNN"),
+                             f("NOWHERE CTLZ", box(0, 0, 1, 1))], APTS)
+    assert [(z["apt"], z["name"], z["us"]) for z in got] == [("XXAA", "ALPHA INTL, NS CZ", True), ("MYNN", "NASSAU CZ", True)]
+
+
+def test_every_fix_says_where_its_from():
+    fixes = json.loads(b.FIXES.read_text(encoding="utf-8"))
+    assert len(fixes) > 40 and all(f is None or (f["source"] and f["name"] and ("circle" in f) != ("polys" in f)) for f in fixes.values())
 
 
 def test_what_ships():
     own = OwnZones()
     for icao, pos, whose, by in (("BIKF", (63.985, -22.605), "BIKF", "openAIP"), ("BIRK", (64.13, -21.94), "BIRK", "openAIP"),
                                  ("EGLL", (51.47, -0.46), "EGLL", "openAIP"), ("CYYZ", (43.68, -79.63), "CYYZ", "openAIP"),
+                                 ("VTSP", (8.113, 98.317), "VTSP", "AIP"), ("SCEL", (-33.393, -70.786), "SCEL", "AIP"),
+                                 ("MYNN", (25.039, -77.466), "MYNN", "FAA"),
                                  ("KJFK", (40.64, -73.78), "KJFK", "FAA"), ("PANC", (61.17, -150.0), "KANC", "FAA")):
         z = own.get(icao, pos)
         assert z and z.airport == whose and z.by == by and any(inside(*pos, p) for p in z.polys), icao

@@ -1,2 +1,2 @@
 """Flare — landing analysis for Microsoft Flight Simulator."""
-__version__ = "1.16.12"
+__version__ = "1.16.13"
