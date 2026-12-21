@@ -1,13 +1,14 @@
 // Flare — the Web dock: a browser panel on the right for charts (Navigraph) and other sites. Classic script.
 // In the desktop app each tab is a real Edge browser that Flare places over #wd-view (webpane.py): this file draws
 // the toolbar and tabs and tells Flare where the web area is. In a plain browser tab it falls back to an <iframe>.
-const WEB_LINKS = [
-  ["Navigraph Charts", "https://charts.navigraph.com/"],
-  ["SimBrief", "https://dispatch.simbrief.com/"],
-  ["ChartFox", "https://chartfox.org/"],
-  ["SkyVector", "https://skyvector.com/"],
-  ["VATSIM", "https://vatsim.net/"],
+const WEB_LINKS = [            // [button, address, the name a saved tab of it gets]
+  ["Navigraph Charts", "https://charts.navigraph.com/", "Charts"],
+  ["SimBrief", "https://dispatch.simbrief.com/", "SimBrief"],
+  ["ChartFox", "https://chartfox.org/", "ChartFox"],
+  ["SkyVector", "https://skyvector.com/", "SkyVector"],
+  ["VATSIM", "https://vatsim.net/", "VATSIM"],
 ];
+const WEB_SAVED_MAX = 6;      // saved tabs each get a button on the map's right-edge bar, which only has so much room
 const WEB = { tabs: [], active: "", open: false, width: 560, made: new Set(), sent: "" };
 
 function webNative() { return !!(appInfo && appInfo.can_browser); }
@@ -25,13 +26,15 @@ function webNewId() { return "t" + Date.now().toString(36) + Math.random().toStr
 function webSave() {
   try {
     localStorage.setItem("flare.web", JSON.stringify({ open: WEB.open, width: WEB.width, active: WEB.active,
-      tabs: WEB.tabs.map((t) => ({ id: t.id, url: t.url || "", title: t.title || "" })) }));
+      tabs: WEB.tabs.map((t) => ({ id: t.id, url: t.url || "", title: t.title || "", name: t.name || "" })) }));
   } catch (e) { /* storage full or off: the tabs just aren't kept */ }
 }
 function webLoad() {
   try {
     const s = JSON.parse(localStorage.getItem("flare.web") || "{}");
     WEB.tabs = (s.tabs || []).filter((t) => t && /^[\w-]{1,40}$/.test(t.id)).slice(0, 12);
+    let saved = 0;
+    for (const t of WEB.tabs) t.name = typeof t.name === "string" && saved < WEB_SAVED_MAX ? (saved++, t.name.slice(0, 16)) : "";
     WEB.active = webTab(s.active) ? s.active : (WEB.tabs[0] || {}).id || "";
     WEB.open = !!s.open; WEB.width = Math.max(320, +s.width || 560);
   } catch (e) { /* first run */ }
@@ -48,7 +51,7 @@ function webAdd(url = "", show = true) {
 function webSelect(id) { WEB.active = id; webRender(); const t = webTab(); if (t && t.url && !WEB.made.has(id)) webGo(t.url); }
 async function webClose(id) {
   const i = WEB.tabs.findIndex((t) => t.id === id);
-  if (i < 0) return;
+  if (i < 0 || WEB.tabs[i].name) return;               // a saved tab stays until it's removed with ★
   WEB.tabs.splice(i, 1);
   if (WEB.made.delete(id)) post("/api/browser", { op: "close", id });
   if (!WEB.tabs.length) webAdd("", false);
@@ -76,16 +79,82 @@ async function webGo(text) {
 }
 function webNote(msg) { $("wd-note").textContent = msg; $("wd-note").classList.toggle("show", !!msg); }
 
+function webSavedCount() { return WEB.tabs.filter((x) => x.name).length; }
+
+// saved tabs get their own buttons on the map's right-edge bar, above New Tab
+function webRail() {
+  const rail = $("side-rail"), nt = $("sr-web");
+  if (!rail || !nt) return;
+  rail.querySelectorAll(".sr-saved").forEach((b) => b.remove());
+  const active = webTab();
+  for (const x of WEB.tabs.filter((y) => y.name)) {
+    const b = document.createElement("button");
+    b.className = "sr-b sr-saved" + (WEB.open && x.id === WEB.active ? " on" : "");
+    b.dataset.tab = x.id;
+    b.title = `${x.name}: your saved tab (${webHost(x.url) || "web"})`;
+    b.innerHTML = `<span class="sr-ic">${x.icon ? `<img src="${esc(x.icon)}" alt="">` : "🔖"}</span><span class="sr-l">${esc(x.name)}</span>`;
+    rail.insertBefore(b, nt);
+  }
+  nt.classList.toggle("on", WEB.open && !(active && active.name));
+}
+// a saved tab's button: open the panel on it, or put the panel away when it's already showing
+function webOpenSaved(id) {
+  if (WEB.open && WEB.active === id) { webToggle(false); return; }
+  WEB.active = id;
+  webToggle(true);
+}
+// New Tab on the right-edge bar: the panel on an ordinary tab (the one you were on, or a fresh one)
+function webOpenUnsaved() {
+  const t = webTab();
+  if (WEB.open && t && !t.name) { webToggle(false); return; }
+  if (!t || t.name) {
+    const plain = WEB.tabs.filter((x) => !x.name);
+    if (plain.length) WEB.active = plain[plain.length - 1].id; else webAdd("", false);
+  }
+  webToggle(true);
+}
+
+function webDefaultName(t) {
+  const host = webHost(t.url);
+  const link = WEB_LINKS.find(([, url]) => webHost(url) === host);
+  if (link) return link[2];
+  const title = String(t.title || "").trim();
+  return (title && title !== host ? title : host.split(".").slice(-2, -1)[0] || host || "Saved").slice(0, 16);
+}
+function webSaveForm(show) {
+  const f = $("wd-saveform");
+  if (f.hidden === !show) return;
+  f.hidden = !show;
+  if (show) { $("wd-name").value = webDefaultName(webTab()); $("wd-name").focus(); $("wd-name").select(); }
+  webLayout();
+}
+function webSaveTab() {
+  const t = webTab(); if (!t) return;
+  if (t.name) { t.name = ""; webRender(); return; }                    // ★: no longer saved, it's an ordinary tab again
+  if (!t.url) return;
+  if (webSavedCount() >= WEB_SAVED_MAX) { webNote(`You can save up to ${WEB_SAVED_MAX} tabs. Remove one (★) first.`); return; }
+  webSaveForm($("wd-saveform").hidden);
+}
+
 function webRender() {
   const t = webTab(), native = webNative();
   document.body.classList.toggle("web-open", WEB.open);
   document.documentElement.style.setProperty("--dock-w", WEB.width + "px");
   $("btn-web").classList.toggle("on", WEB.open);
-  if ($("sr-web")) $("sr-web").classList.toggle("on", WEB.open);
-  $("wd-tabs").innerHTML = WEB.tabs.map((x) => `<div class="wd-tab${x.id === WEB.active ? " on" : ""}" data-id="${esc(x.id)}" title="${esc(x.url || x.title)}">
-      ${x.icon ? `<img src="${esc(x.icon)}" alt="">` : `<i>${x.loading ? "◌" : "🌐"}</i>`}<span>${esc(x.title || webHost(x.url) || "New tab")}</span>
-      <button class="wd-x" data-close="${esc(x.id)}" title="Close tab">×</button></div>`).join("")
+  $("wd-tabs").innerHTML = WEB.tabs.map((x) => `<div class="wd-tab${x.id === WEB.active ? " on" : ""}${x.name ? " saved" : ""}" data-id="${esc(x.id)}" title="${esc(x.url || x.title)}">
+      ${x.icon ? `<img src="${esc(x.icon)}" alt="">` : `<i>${x.loading ? "◌" : "🌐"}</i>`}<span>${esc(x.name || x.title || webHost(x.url) || "New tab")}</span>
+      ${x.name ? `<b class="wd-star" title="Saved tab: press ★ above to remove it">★</b>`
+               : `<button class="wd-x" data-close="${esc(x.id)}" title="Close tab">×</button>`}</div>`).join("")
     + `<button class="wd-new" id="wd-new" title="New tab">+</button>`;
+  webRail();
+  const save = $("wd-save");
+  save.textContent = t && t.name ? "★" : "☆";
+  save.classList.toggle("saved", !!(t && t.name));
+  save.disabled = !(t && (t.url || t.name));
+  save.title = t && t.name ? `Remove "${t.name}" from your saved tabs (the page stays open as an ordinary tab)`
+    : webSavedCount() >= WEB_SAVED_MAX ? `You can save up to ${WEB_SAVED_MAX} tabs: remove one (★) to save this one`
+    : "Save this tab: it gets its own button on the bar at the map's right edge and stays until you remove it";
+  if (!t || t.name || !t.url) webSaveForm(false);
   if (document.activeElement !== $("wd-url")) $("wd-url").value = (t && t.url) || "";
   $("wd-back").disabled = !(t && t.back); $("wd-fwd").disabled = !(t && t.forward);
   $("wd-reload").disabled = $("wd-ext").disabled = !(t && t.url);
@@ -152,7 +221,19 @@ function webToggle(open = !WEB.open) {
 
 // ---- wiring
 $("btn-web").onclick = () => webToggle();
-if ($("sr-web")) $("sr-web").onclick = () => webToggle();     // the same panel from the bar on the map's right edge
+if ($("sr-web")) $("sr-web").onclick = () => webOpenUnsaved();     // the same panel from the bar on the map's right edge
+if ($("side-rail")) $("side-rail").addEventListener("click", (e) => {
+  const b = e.target.closest(".sr-saved"); if (b) webOpenSaved(b.dataset.tab);
+});
+$("wd-save").onclick = () => webSaveTab();
+$("wd-save-no").onclick = () => webSaveForm(false);
+$("wd-saveform").onsubmit = (e) => {
+  e.preventDefault();
+  const t = webTab(), name = $("wd-name").value.replace(/\s+/g, " ").trim().slice(0, 16);
+  if (!t || !t.url || !name) { $("wd-name").focus(); return; }
+  t.name = name; webSaveForm(false); webNote(""); webRender();
+};
+$("wd-name").onkeydown = (e) => { if (e.key === "Escape") webSaveForm(false); };
 $("wd-hide").onclick = () => webToggle(false);
 $("wd-form").onsubmit = (e) => { e.preventDefault(); $("wd-url").blur(); webGo($("wd-url").value); };
 $("wd-url").onfocus = () => $("wd-url").select();

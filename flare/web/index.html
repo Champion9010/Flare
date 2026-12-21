@@ -566,15 +566,23 @@
     <button class="wd-b" id="wd-fwd" title="Forward" disabled>›</button>
     <button class="wd-b" id="wd-reload" title="Reload">↻</button>
     <form class="wd-addr" id="wd-form"><input id="wd-url" spellcheck="false" autocomplete="off" placeholder="Type a web address or search"></form>
+    <button class="wd-b" id="wd-save" title="Save this tab: it gets its own button on the bar at the map's right edge and stays until you remove it">☆</button>
     <button class="wd-b" id="wd-ext" title="Open this page in your own browser">↗</button>
     <button class="wd-b" id="wd-hide" title="Hide the Web panel (your tabs stay open)">✕</button>
   </div>
+  <form class="wd-saveform" id="wd-saveform" hidden>
+    <span>Save this tab as</span>
+    <input id="wd-name" maxlength="16" spellcheck="false" autocomplete="off" placeholder="e.g. Charts">
+    <button class="btn primary" type="submit">Save</button>
+    <button class="btn" type="button" id="wd-save-no">Cancel</button>
+  </form>
   <div class="wd-tabs" id="wd-tabs"></div>
   <div class="wd-view" id="wd-view">
     <div class="wd-start" id="wd-start">
       <h3>Open a page</h3>
       <p class="muted">Type an address above, or pick one:</p>
       <div class="wd-links" id="wd-links"></div>
+      <p class="muted wd-tip">Open a page, then press <b>☆</b> to save the tab. A saved tab gets its own button on the bar at the map's right edge, next to New Tab, and is kept until you remove it.</p>
     </div>
     <iframe id="wd-frame" title="Web page" referrerpolicy="no-referrer"></iframe>
     <div class="wd-note" id="wd-note"></div>
