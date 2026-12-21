@@ -620,6 +620,32 @@ function myIdentity() {
 let TrafficLayer = null;          // built once Leaflet has loaded
 // a longitude moved by whole turns so it sits within 180° of ref (the same place, on the world copy nearest ref)
 const lngNear = (lon, ref) => lon + 360 * Math.round((ref - lon) / 360);
+// The map's world repeats east and west, but Leaflet draws a marker, line or shape only where its longitude puts it,
+// on the middle copy. So every layer is placed on the copy nearest a reference longitude, which follows the view:
+// once the view gets near the far side of the reference, the reference moves to the view's centre and the layers are
+// placed again. Tiles repeat by themselves and aren't touched.
+function wrapMapLayers(map) {
+  const toLayer = map.latLngToLayerPoint, toNew = map._latLngToNewLayerPoint;
+  map._wrapRef = map.getCenter().lng;
+  const near = (ll) => {
+    ll = L.latLng(ll);
+    if (Math.abs(ll.lng) > 720) return ll;             // the map's east/west drag limit (far out at ±100000°), not a place
+    const lng = lngNear(ll.lng, map._wrapRef);
+    return lng === ll.lng ? ll : L.latLng(ll.lat, lng, ll.alt);
+  };
+  map.latLngToLayerPoint = function (ll) { return toLayer.call(this, near(ll)); };
+  map._latLngToNewLayerPoint = function (ll, zoom, center) { return toNew.call(this, near(ll), zoom, center); };
+  map.on("move", () => {
+    const c = map.getCenter().lng, half = map.getSize().x / 2 / (256 * 2 ** map.getZoom()) * 360;   // degrees, centre to edge
+    if (Math.abs(c - map._wrapRef) <= Math.max(5, 170 - half)) return;
+    map._wrapRef = c;
+    map.eachLayer((l) => {
+      if (l instanceof L.GridLayer) return;
+      const ev = l.getEvents && l.getEvents();
+      if (ev && ev.viewreset) ev.viewreset.call(l);
+    });
+  });
+}
 function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.extend({
   initialize() { this.items = []; this._pts = []; this.trails = false; },
   onAdd(map) {
@@ -973,9 +999,9 @@ function drawAirports() {
     for (const [icao, e] of Object.entries(map)) { const x = get(icao, e.lat, e.lon); for (const [k] of APT_KINDS) for (const r of e[k] || []) x.lists[k].push({ ...r, net }); }
   // how much traffic an airport needs to show at this zoom (airports with ATC always show)
   const z = MAP.map.getZoom(), need = z >= 7 ? 1 : z >= 6 ? 3 : z >= 5 ? 6 : z >= 4 ? 12 : 25;
-  const view = MAP.map.getBounds().pad(0.2);
+  const view = MAP.map.getBounds().pad(0.2), c0 = MAP.map.getCenter().lng;    // the view can reach past 180°
   const shown = Object.values(apts).map((a) => ({ ...a, n: APT_KINDS.reduce((s, [k]) => s + a.lists[k].length, 0) }))
-    .filter((a) => (a.atc.some(([, x]) => x.kind !== "APP") || a.n >= need) && view.contains([a.lat, a.lon]))
+    .filter((a) => (a.atc.some(([, x]) => x.kind !== "APP") || a.n >= need) && view.contains([a.lat, lngNear(a.lon, c0)]))
     .sort((x, y) => y.n - x.n).slice(0, 400);
   MAP.aptShown = {};
   for (const a of shown) {

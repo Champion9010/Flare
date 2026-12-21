@@ -288,6 +288,7 @@ async function openMap() {
     MAP.map = L.map("map", { zoomControl: false, worldCopyJump: true, maxZoom: 20, maxBounds: [[-85, -1e5], [85, 1e5]],
       maxBoundsViscosity: 1, preferCanvas: true, zoomSnap: 0.5, zoomDelta: 0.5, wheelPxPerZoomLevel: 110,
       wheelDebounceTime: 25 }).setView([51.5, -0.1], 5);
+    wrapMapLayers(MAP.map);
     MAP.traffic = new (trafficLayerClass())().addTo(MAP.map);
     MAP.selTrail = L.layerGroup().addTo(MAP.map);
     MAP.hoverTrail = L.layerGroup().addTo(MAP.map);
