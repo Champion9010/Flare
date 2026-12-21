@@ -103,6 +103,12 @@ def inside(lat: float, lon: float, poly: list) -> bool:
     return hit
 
 
+def clockwise(poly: list) -> list:
+    """The outline run clockwise, so that one drawn inside another is filled too rather than left as a hole."""
+    turn = sum((b[1] - a[1]) * (b[0] + a[0]) for a, b in zip(poly, poly[1:] + poly[:1]))
+    return poly if turn > 0 else poly[::-1]
+
+
 def _area(poly: list) -> float:
     return abs(sum(a[1] * b[0] - b[1] * a[0] for a, b in zip(poly, poly[1:]))) * math.cos(math.radians(poly[0][0]))
 

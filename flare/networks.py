@@ -618,6 +618,7 @@ class Networks:
         by: whose data it is, where it has to be credited.
         airports: the callsign prefixes it belongs to, as towers inside one control zone share it.
         A few towers work their approach area too (Faro's), and have it added while no approach controller is on."""
+        from .controlzones import clockwise
         out: dict = {}
         approach = {(a.get("callsign") or "").upper().split("_")[0] for a in atc if a.get("kind") == "APP"}
         done: set = set()
@@ -640,7 +641,7 @@ class Networks:
                 zone = {"polys": real.polys, "name": real.name, "real": True, "by": real.by}
                 more = self.airspace.wider(icao) if pre not in approach else None
                 if more:
-                    zone.update(polys=real.polys + more.polys, name=f"{real.name} + {more.name}", by=more.by)
+                    zone.update(polys=[clockwise(p) for p in real.polys + more.polys], name=f"{real.name} + {more.name}", by=more.by)
             elif area:
                 g = spy.geometry(area[1]) or {}
                 polys = [g["coordinates"]] if g.get("type") == "Polygon" else g.get("coordinates") or []
