@@ -1056,7 +1056,8 @@ $("hg-icons").onclick = () => openIconBrowser();
 function iconPreview(type, px = 22) {
   const ic = acIconFor(type);
   return `<span class="hg-type-ic">${acSvg(type || "A320", 0, getComputedStyle(document.body).getPropertyValue("--brand").trim() || "#ff8a1f", px)}
-    ${type ? (ic.known ? `${t("Map icon")}: ${t(AC_FAMILY_NAMES[ic.family])}` : t("Not a type Flare knows: shown as a jet")) : ""}</span>`;
+    ${type ? (ic.model ? `${t("Map icon")}: ${esc(AC_MODELS[ic.model][0])}` : ic.known ? `${t("Map icon")}: ${t(AC_FAMILY_NAMES[ic.family])}`
+      : t("Not a type Flare knows: shown as a jet")) : ""}</span>`;
 }
 function openIconBrowser(q = "") {
   const fams = Object.keys(AC_SHAPES), brand = getComputedStyle(document.body).getPropertyValue("--brand").trim() || "#ff8a1f";
@@ -1066,15 +1067,19 @@ function openIconBrowser(q = "") {
     <p class="sub" style="margin:6px 0 10px">${t("Flare picks each aircraft's icon from its ICAO type code (from your plan, the network's flight plan, or your simulator's aircraft name), and draws bigger aircraft bigger. Codes Flare doesn't know are shown as a jet.")}</p>
     <div class="ic-search"><input class="wiz-input" id="ic-q" maxlength="12" placeholder="${t("ICAO code, e.g. B738")}" value="${esc(q)}"><span class="ic-hit" id="ic-hit"></span></div>
     <div class="ic-grid">${fams.map((f) => `<div class="ic-fam" data-fam="${f}"><div class="ic-pic">${acSvg(codes(f)[0] || "", 0, brand, Math.round(44 * Math.min(1.15, AC_SIZES[f] + 0.15)))}</div>
-      <div style="min-width:0"><b>${t(AC_FAMILY_NAMES[f])}</b><div class="ic-codes">${codes(f).join(" ")}</div></div></div>`).join("")}</div></div>`;
+      <div style="min-width:0"><b>${t(AC_FAMILY_NAMES[f])}</b><div class="ic-codes">${codes(f).join(" ")}</div></div></div>`).join("")}</div>
+    <h3 class="ic-h">${t("Aircraft with their own icon")}</h3>
+    <div class="ic-models">${Object.keys(AC_MODELS).sort().map((c) => `<div class="ic-model" data-model="${c}" title="${esc(AC_MODELS[c][0])}">
+      <div class="ic-pic">${acSvg(c, 0, brand, Math.round(44 * Math.min(1.15, AC_MODEL_SIZES[c] + 0.15)))}</div><b>${c}</b><span>${esc(AC_MODELS[c][0])}</span></div>`).join("")}</div></div>`;
   $("hangar-modal").classList.add("show");
   $("ic-close").onclick = () => $("hangar-modal").classList.remove("show");
   const look = () => {
-    const v = $("ic-q").value.trim(), fam = v ? acFamily(v) : null;
-    $("hg-sheet").querySelectorAll(".ic-fam").forEach((el) => el.classList.toggle("hit", el.dataset.fam === fam));
-    $("ic-hit").innerHTML = !v ? "" : fam ? `${acSvg(v, 0, brand, 22)} <b>${esc(acDesignator(v))}</b> → ${t(AC_FAMILY_NAMES[fam])}`
-      : `${t("Not a type Flare knows: shown as a jet")}`;
-    const hit = fam && $("hg-sheet").querySelector(`.ic-fam[data-fam="${fam}"]`);
+    const v = $("ic-q").value.trim(), fam = v ? acFamily(v) : null, model = v ? acModel(v) : null;
+    $("hg-sheet").querySelectorAll(".ic-fam").forEach((el) => el.classList.toggle("hit", !model && el.dataset.fam === fam));
+    $("hg-sheet").querySelectorAll(".ic-model").forEach((el) => el.classList.toggle("hit", el.dataset.model === model));
+    $("ic-hit").innerHTML = !v ? "" : model ? `${acSvg(v, 0, brand, 22)} <b>${esc(acDesignator(v))}</b> → ${esc(AC_MODELS[model][0])}`
+      : fam ? `${acSvg(v, 0, brand, 22)} <b>${esc(acDesignator(v))}</b> → ${t(AC_FAMILY_NAMES[fam])}` : `${t("Not a type Flare knows: shown as a jet")}`;
+    const hit = model ? $("hg-sheet").querySelector(`.ic-model[data-model="${model}"]`) : fam && $("hg-sheet").querySelector(`.ic-fam[data-fam="${fam}"]`);
     if (hit) hit.scrollIntoView({ block: "nearest" });
   };
   $("ic-q").oninput = look; look(); $("ic-q").focus();
