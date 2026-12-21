@@ -943,14 +943,14 @@ async function pollNetworks() {
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
         sectorName(g.atc, layer, owners[0].callsign, "booked", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net), fid.startsWith("T:"));
       }
-      // tower areas: Flare draws them from each airport's runways (the networks don't publish any)
-      for (const [icao, poly] of Object.entries(d.zones || {})) {
-        const owners = d.atc.filter((a) => a.callsign.split("_")[0] === icao && ["TWR", "GND", "DEL", "ATIS"].includes(a.kind));
+      // tower areas: the real control zone where there is one (solid), else drawn from the airport's runways (dashed)
+      for (const [icao, zone] of Object.entries(d.zones || {})) {
+        const owners = d.atc.filter((a) => zone.airports.includes(a.callsign.toUpperCase().split("_")[0]) && ["TWR", "GND", "DEL", "ATIS"].includes(a.kind));
         if (!owners.length) continue;
-        const base = { color: ATC_COLORS.TWR, weight: 1.2, dashArray: "4 3", fillColor: ATC_COLORS.TWR, fillOpacity: .07 };
+        const base = { color: ATC_COLORS.TWR, weight: 1.2, dashArray: zone.real ? null : "4 3", fillColor: ATC_COLORS.TWR, fillOpacity: zone.real ? .13 : .07 };
         const selKey = net + "|twr:" + icao;
-        const layer = L.polygon(poly, base)
-          .bindTooltip(`${t("Tower area (approximate)")}<br>` + owners.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}`).join("<br>"), { sticky: true })
+        const layer = L.polygon(zone.polys.map((p) => [p]), base)
+          .bindTooltip(`${zone.real ? esc(zone.name || t("Tower area")) : t("Tower area (approximate)")}<br>` + owners.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}`).join("<br>"), { sticky: true })
           .on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (!clickTraffic(ev)) selectAtc(selKey, layer, base, owners, net); })
           .addTo(g.atc);
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);

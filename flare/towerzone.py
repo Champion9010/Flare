@@ -1,6 +1,6 @@
 """A tower's area drawn from the airport's own runways, for the map when a tower controller is online.
 
-The networks publish outlines for centres and approach areas, but none for towers. Flare draws its own in the way
+Only for airports whose real control zone Flare can't find (controlzones.py). Flare draws its own in the way
 real control zones are usually shaped: a circle around the airfield, with a lobe out along each approach so arriving
 aircraft are inside it on final. It's a guide to who you're talking to, not the airport's real control zone.
 
