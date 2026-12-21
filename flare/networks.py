@@ -78,6 +78,7 @@ class VatSpy:
                 if fid and f.get("geometry"):
                     self.boundaries.setdefault(fid, f["geometry"])
         self.tracon_prefix: dict[str, list[tuple[str, str]]] = {}   # prefix -> [(suffix, boundary id)]
+        self.towers: dict[str, tuple[str, str]] = {}   # prefix -> (airport, boundary id) of the tower areas in there
         for f in (tracon or {}).get("features", []):
             p = f.get("properties") or {}
             tid, geom = p.get("id"), f.get("geometry")
@@ -90,6 +91,8 @@ class VatSpy:
             prefixes = p.get("prefix") or [tid]
             for pre in ([prefixes] if isinstance(prefixes, str) else prefixes):
                 self.tracon_prefix.setdefault(str(pre).upper(), []).append((suffix, bid))
+                if suffix == "TWR":
+                    self.towers.setdefault(str(pre).upper(), (str(tid).upper().split("_")[0], bid))
 
     def _parse_dat(self, text: str) -> None:
         section = None
@@ -138,6 +141,15 @@ class VatSpy:
                 exact = [b for s, b in cands if s == suffix]
                 plain = [b for s, b in cands if not s]
                 return (exact or plain or [cands[0][1]])[0]
+        return None
+
+    def tower_for(self, callsign: str) -> Optional[tuple[str, str]]:
+        """(airport, boundary id) of a tower's published area: EPLB_TWR, EFOU_R_TWR, AS_TWR (Alice Springs, YBAS)."""
+        parts = (callsign or "").upper().split("_")[:-1]
+        for n in range(len(parts), 0, -1):
+            hit = self.towers.get("_".join(parts[:n]))
+            if hit:
+                return hit
         return None
 
     def geometry(self, bid: str) -> Optional[dict]:
@@ -484,8 +496,11 @@ def normalise_events(data: dict) -> list:
 
 # --------------------------------------------------------------------------- service
 class Networks:
-    def __init__(self, home: Path, fetch: Callable[[str], bytes] = _get, runways: Callable = lambda: None):
+    def __init__(self, home: Path, fetch: Callable[[str], bytes] = _get, runways: Callable = lambda: None,
+                 control_zones: Any = None):
         self.dir = Path(home) / "networks"
+        from .controlzones import ControlZones
+        self.control_zones = control_zones or ControlZones()   # real control zones, from the navdata on this PC
         self.runways = runways                            # the runway database, for drawing tower areas
         self._zones: dict[str, Optional[list]] = {}
         self._ends_by_apt: tuple = (None, {})
@@ -563,13 +578,7 @@ class Networks:
                 g = spy.geometry(fid)
                 if g:
                     out["booked_sectors"][fid] = g
-        out["zones"] = {}                                 # tower areas, drawn from each airport's runways
-        for a in out["atc"]:
-            if a.get("kind") == "TWR":
-                icao = (a.get("callsign") or "").upper().split("_")[0]
-                z = self.tower_zone(icao)
-                if z:
-                    out["zones"][icao] = z
+        out["zones"] = self.tower_zones(out["atc"], spy)
         out["busy"] = busy_airports(out.get("pilots") or [], spy)
         out["airports"] = airport_traffic(out.get("pilots") or [], out.get("prefiles") or [], spy)
         out["fetched"] = now
@@ -601,7 +610,43 @@ class Networks:
         for cs, pts in (d.get("trails") or {}).items():
             self.trails.seed(f"{network}:{cs}", pts)
 
+    def tower_zones(self, atc: list, spy: VatSpy) -> dict:
+        """The online towers' areas: {key: {polys, name, real, airports}}. The airport's real control zone from the
+        navdata on this PC, else the outline VATSIM's maps have for that tower, else one drawn from its runways.
+        airports: the callsign prefixes it belongs to, as towers inside one control zone share it."""
+        out: dict = {}
+        done: set = set()
+        for a in atc:
+            cs = (a.get("callsign") or "").upper()
+            pre = cs.split("_")[0]
+            if a.get("kind") != "TWR" or not pre or pre in done:
+                continue
+            area = spy.tower_for(cs)
+            icao = area[0] if area else pre if pre in spy.airports or len(pre) != 3 else "K" + pre
+            try:
+                real = self.control_zones.get(icao, spy.airports.get(icao))
+            except Exception:
+                log.exception("Couldn't find %s's control zone", icao)
+                real = None
+            key, zone = pre, None
+            if real:
+                key = json.dumps(real.polys[0][:3])          # the same zone for every tower in it
+                zone = {"polys": real.polys, "name": real.name, "real": True}
+            elif area:
+                g = spy.geometry(area[1]) or {}
+                polys = [g["coordinates"]] if g.get("type") == "Polygon" else g.get("coordinates") or []
+                zone = {"polys": [[[p[1], p[0]] for p in rings[0]] for rings in polys if rings],
+                        "name": spy.fir_name.get(area[1]) or "", "real": True}
+            if not zone or not zone["polys"]:
+                drawn = self.tower_zone(icao)
+                key, zone = pre, {"polys": [drawn], "name": "", "real": False} if drawn else None
+            if zone:
+                done.add(pre)
+                out.setdefault(key, {**zone, "airports": []})["airports"].append(pre)
+        return {z["airports"][0]: z for z in out.values()}
+
     def tower_zone(self, icao: str) -> Optional[list]:
+        """A tower area drawn from the airport's runways, for airports with no real one to show."""
         from .towerzone import tower_zone
         db = self.runways()
         if db is None:

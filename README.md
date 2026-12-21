@@ -36,7 +36,7 @@ Windows SmartScreen may warn the first time you run it because the exe isn't cod
   The flight card's ⋯ menu has the flight's actions: report a diversion, edit the route, copy the plan, cancel it, pause tracking, autosave and real-time sync.
 - **Hangar:** the 🛩 Hangar page keeps your aircraft by registration, with where each one is parked, its flight hours, flights and distance. Pick one when you plan a flight on the map. Every logged flight moves its aircraft to the arrival airport and adds the block time; a registration Flare hasn't seen is added automatically. Flights logged against the wrong aircraft can be moved to the right one from the aircraft's page, with their hours.
 
-  Maps come from **Mapbox** (Dark, Light, Streets and Satellite) when a token is available, otherwise from free CARTO/OpenStreetMap tiles. Map data is © OpenStreetMap contributors, and the ATC sector data comes from the VATSpy data project.
+  Maps come from **Mapbox** (Dark, Light, Streets and Satellite) when a token is available, otherwise from free CARTO/OpenStreetMap tiles. Map data is © OpenStreetMap contributors, and the ATC sector data comes from the VATSpy data project. Tower control zones are read from the Navigraph or X-Plane navdata on your PC, where there is any.
 
   To build the Mapbox map into releases, create a free account at mapbox.com. Then add a **public** token (it starts with `pk.`) as a repository secret named `MAPBOX_TOKEN` (GitHub → Settings → Secrets and variables → Actions). Restrict the token's scopes to reading styles and tiles.
 
