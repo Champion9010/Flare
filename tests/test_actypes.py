@@ -32,7 +32,7 @@ def test_network_type_strings_and_unknowns(tmp_path):
         A.acFamily("H/B744/L"), A.acFamily("B78X/H"), A.acFamily("ZZZZ"), A.acFamily(null), A.acIconFor("ZZZZ")]""")
     assert got[:4] == ["B744", "B738", "A20N", ""]
     assert got[4:8] == ["quad", "wide", None, None]
-    assert got[8] == {"family": "narrow", "size": 1, "known": False}         # unknown types are drawn as a jet
+    assert got[8] == {"family": "narrow", "shape": "narrow", "model": None, "size": 1, "known": False}   # unknown types are drawn as a jet
 
 
 def test_guesses_from_simulator_titles(tmp_path):
@@ -52,3 +52,21 @@ def test_every_family_is_complete_and_codes_are_unique(tmp_path):
     })()""")
     assert sorted(got["fams"]) == sorted(got["shapes"]) == sorted(got["sizes"])
     assert got["dups"] == [] and all(got["paths"])
+
+
+def test_types_with_their_own_icon(tmp_path):
+    got = run(tmp_path, """(() => {
+      const codes = Object.keys(A.AC_MODELS);
+      return {n: codes.length, noFamily: codes.filter((c) => !A.acFamily(c)),
+        badAlias: Object.entries(A.AC_MODEL_ALIASES).filter(([a, c]) => !A.AC_MODELS[c] || A.AC_MODELS[a]).map(([a]) => a),
+        empty: codes.filter((c) => !(A.acSvgPaths(c).body.length > 40)),
+        outside: codes.filter((c) => A.acSvgPaths(c).body.match(/-?[\\d.]+/g).some((v) => +v < -0.5 || +v > 24.5)),
+        icons: ["H/B77W/L", "B738/M", "A21N", "MD83", "C172", "PA28"].map((t) => A.acIconFor(t)),
+        sizes: [A.AC_MODEL_SIZES.A388, A.AC_MODEL_SIZES.A320, A.AC_MODEL_SIZES.C152]};
+    })()""")
+    assert got["n"] >= 89 and got["noFamily"] == [] and got["badAlias"] == []
+    assert got["empty"] == [] and got["outside"] == []                       # every silhouette fits the 24×24 box
+    assert [(i["shape"], i["family"]) for i in got["icons"]] == [
+        ("B77W", "wide"), ("B738", "narrow"), ("A321", "narrow"), ("MD80", "rearjet"), ("C172", "single"), ("single", "single")]
+    big, a320, small = got["sizes"]
+    assert big > a320 > small and a320 == 1

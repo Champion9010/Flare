@@ -681,7 +681,7 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
       if (p._typeKey !== p.type) { p._typeKey = p.type; p._ic = acIconFor(p.type); }      // its silhouette and size, by type
       const k = sc * Math.max(0.6, Math.min(1.35, p._ic.size));
       ctx.translate(pt.x, pt.y); ctx.rotate((p.hdg || 0) * Math.PI / 180); ctx.scale(k, k);
-      acDraw(ctx, p._ic.family, p.color);
+      acDraw(ctx, p._ic.shape, p.color);
       ctx.restore();
       this._pts.push([pt.x, pt.y, p]);
     }
