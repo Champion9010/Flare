@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.16] - 2026-12-21
+
+### Added
+- **Flare opens on the screen you left it on.** Flare now remembers which screen its window was on, where, how big it was and whether it was maximised, and opens there next time, including when it restarts itself to install an update. The launch screen shows up on that screen too. If that screen isn't connected any more, Flare opens on your main screen as before, and a window that's bigger than its screen now is shrunk to fit.
+
 ## [1.15.6] - 2026-12-18
 
 ### Added

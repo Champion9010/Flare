@@ -105,12 +105,16 @@ def color_titlebar(hwnd: int, dark: bool, color: str) -> None:
 def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> None:
     """Blocks on the GUI loop (must be called from the main thread)."""
     import webview
+    from . import winplace
 
+    place_file = app.home / "window.json"
+    saved = winplace.load(place_file) if sys.platform == "win32" else None   # where the window was last time
     splash = None
     if not minimized:
         # launch screen first; the main window opens once updates are checked
         splash = webview.create_window("Flare", url + "splash", width=380, height=460, frameless=True, easy_drag=True,
-                                       resizable=False, on_top=True, background_color="#0f0f10")
+                                       resizable=False, on_top=True, background_color="#0f0f10",
+                                       hidden=saved is not None)   # shown once it's on the right screen
     # Flare draws its own title bar on Windows (window buttons in its top bar), unless turned off in Settings
     custom = sys.platform == "win32" and app.settings.get("window_frame") != "windows"
     main = webview.create_window(title, url, width=1400, height=900, min_size=(420, 500), hidden=splash is not None,
@@ -167,13 +171,47 @@ def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> 
                 pass
 
     def quit_app():
+        remember()                              # e.g. restarting for an update: open on the same screen next time
         on_main_closed()
 
+    seen = {"shown": False}
+
+    def note_shown():
+        seen["shown"] = True
+    main.events.shown += note_shown
+
+    def remember():
+        """Save which screen the window is on, where, its size and whether it's maximised."""
+        if sys.platform != "win32" or not seen["shown"]:
+            return
+        winplace.save(place_file, winplace.capture(window_handle(main, title), app.window if custom else None))
+
+    def show_main():
+        if saved is not None:
+            main.events.loaded.wait(5)
+            hwnd = window_handle(main, title)
+            if winplace.restore(hwnd, saved):
+                main.show()
+                if saved["maximized"]:
+                    winplace.maximize(hwnd, app.window if custom else None)
+                return
+        main.show()
+
+    main.events.closing += remember
     main.events.closed += on_main_closed
 
     def boot():
         if splash is None:
+            if saved is not None and minimized:
+                main.events.loaded.wait(5)
+                winplace.restore_minimized(window_handle(main, title), saved)
             return
+        if saved is not None:
+            try:
+                splash.events.loaded.wait(5)
+                winplace.centre(window_handle(splash, "Flare"), saved)
+            finally:
+                splash.show()
 
         def close_splash():
             try:
@@ -181,10 +219,10 @@ def run_window(url: str, app, title: str = "Flare", minimized: bool = False) -> 
             except Exception:
                 pass
         try:
-            startup(app, main.show, close_splash)
+            startup(app, show_main, close_splash)
         except Exception:
             log.exception("Launch screen failed")
-            main.show()
+            show_main()
             close_splash()
     app.open_overlay = open_overlay
     app.quit = quit_app
