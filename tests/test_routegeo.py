@@ -110,3 +110,41 @@ def test_star_from_straight_ahead_needs_no_base_leg(tmp_path):
     res = run(tmp_path, """G.procedureFixes({kind: "star", points: [["LAST", 51.477, -0.9]]},
         {lat: 51.477, lon: -0.485, heading: 90, length_ft: 12000}, "EGLL").fixes.length""")
     assert res == 3
+
+
+# ---- time to the destination (the flight card's estimated on-blocks time) ----
+# A long oceanic leg with a dog-leg: KJFK -> 40N060W -> 32N030W -> GCTS, ~3,000 nm along the route.
+LEG = "[[40.64, -73.78], [40, -60], [32, -30], [28.04, -16.57]]"
+
+
+def test_time_to_go_follows_the_route_not_the_great_circle(tmp_path):
+    r = run(tmp_path, f"""(() => {{ const route = {LEG}, here = [40.3, -66];
+      const direct = G.rgDist(here, route[3]), along = G.rgRouteLeft(route, here);
+      const t = G.rgTimeToGo({{here, dest: route[3], gs: 480, alt: 37000, route}});
+      return {{direct, along, nm: t.nm, mins: t.secs / 60, src: t.src}}; }})()""")
+    assert r["src"] == "route"
+    assert r["along"] > r["direct"] + 10                  # the route is longer than straight there
+    assert abs(r["nm"] - r["along"]) < 0.01
+    # the descent is flown slower than cruise, so it's more than distance / ground speed
+    assert r["mins"] > r["along"] / 480 * 60 + 5
+
+
+def test_time_to_go_uses_the_simbrief_planned_times(tmp_path):
+    """With a SimBrief nav log the estimate is the planned time left from here (forecast winds, the slow descent),
+    like the aircraft's FMS, not the current ground speed with a cruise tailwind carried all the way down."""
+    r = run(tmp_path, f"""(() => {{ const route = {LEG};
+      const navlog = [{{lat: 40, lon: -60, time_total: 3600}}, {{lat: 32, lon: -30, time_total: 3600 + 4 * 3600}},
+                      {{lat: 28.04, lon: -16.57, time_total: 3600 + 6 * 3600}}];
+      const half = [36, -45];                              // halfway along the middle leg
+      const t = G.rgTimeToGo({{here: half, dest: route[3], gs: 600, alt: 37000, route, navlog}});
+      const off = G.rgTimeToGo({{here: [10, -45], dest: route[3], gs: 600, alt: 37000, route, navlog}});
+      const elsewhere = G.rgTimeToGo({{here: half, dest: [38.78, -9.13], gs: 600, alt: 37000, route, navlog}});
+      return {{hrs: t.secs / 3600, src: t.src, off: off.src, elsewhere: elsewhere.src}}; }})()""")
+    assert r["src"] == "plan" and abs(r["hrs"] - 4.0) < 0.15     # 2 h left on this leg + 2 h on the last one
+    assert r["off"] == "direct"                                # 600+ nm off the plan: straight there
+    assert r["elsewhere"] == "direct"                          # diverting: the plan doesn't count
+
+
+def test_time_to_go_needs_a_ground_speed_without_a_plan(tmp_path):
+    r = run(tmp_path, f"G.rgTimeToGo({{here: [40.3, -66], dest: [28.04, -16.57], gs: 0, route: {LEG}}})")
+    assert r is None
