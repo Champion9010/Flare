@@ -70,3 +70,13 @@ def test_types_with_their_own_icon(tmp_path):
         ("B77W", "wide"), ("B738", "narrow"), ("A321", "narrow"), ("MD80", "rearjet"), ("C172", "single"), ("single", "single")]
     big, a320, small = got["sizes"]
     assert big > a320 > small and a320 == 1
+
+
+def test_map_scale_by_size_and_ground(tmp_path):
+    got = run(tmp_path, """[A.acMapScale("A388"), A.acMapScale("A320"), A.acMapScale("C172"), A.acMapScale("A320", true),
+      A.acOnGround({type: "B738", gs: 12}), A.acOnGround({type: "B738", gs: 250}), A.acOnGround({type: "H135", gs: 5}),
+      A.acOnGround({type: "B738", gs: 5, on_ground: false}), A.acOnGround({type: "B738", on_ground: true}), A.acOnGround({type: "B738"})]""")
+    a388, a320, c172, a320_gnd = got[:4]
+    assert a388 >= 1.7 * a320 and a320 == 1 and c172 <= 0.5                 # an A380 is clearly bigger than an A320
+    assert a320_gnd == 0.65
+    assert got[4:] == [True, False, False, False, True, False]

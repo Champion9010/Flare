@@ -54,9 +54,9 @@ function altColor(a) {
   return "rgb(168,85,247)";
 }
 // an aircraft marker: the silhouette for its type (when known), sized by type, rotated to its heading
-function planeIcon(hdg, color = "#fff", size = 26, type = "") {
+function planeIcon(hdg, color = "#fff", size = 26, type = "", onGround = false) {
   if (type && typeof acSvg === "function") {
-    const px = Math.round(size * Math.max(0.75, Math.min(1.3, acIconFor(type).size)));
+    const px = Math.round(size * Math.max(0.6, Math.min(1.6, acMapScale(type, onGround))));
     return L.divIcon({ className: "ac-icon", iconSize: [px, px], iconAnchor: [px / 2, px / 2], html: acSvg(type, hdg, color, px) });
   }
   return L.divIcon({ className: "ac-icon", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
@@ -410,13 +410,13 @@ async function pollLive(first) {
   if (s) {
     const ll = [s.lat, s.lon];
     if (!MAP.me) {
-      MAP.me = L.marker(ll, { icon: planeIcon(s.heading_deg, "#ff8a1f", 30, myAcType(s)), zIndexOffset: 1000 }).addTo(MAP.map);
+      MAP.me = L.marker(ll, { icon: planeIcon(s.heading_deg, "#ff8a1f", 30, myAcType(s), !!s.on_ground), zIndexOffset: 1000 }).addTo(MAP.map);
       MAP.me.on("mouseover", () => { MAP.planHover = true; syncPlan(); });
       MAP.me.on("mouseout", () => { MAP.planHover = false; syncPlan(); });
       MAP.me.on("click", (e) => { L.DomEvent.stopPropagation(e); MAP.planPinned = !MAP.planPinned; syncPlan(); });
       syncPlan();
     }
-    MAP.me.setLatLng(ll); MAP.me.setIcon(planeIcon(s.heading_deg, "#ff8a1f", 30, myAcType(s)));
+    MAP.me.setLatLng(ll); MAP.me.setIcon(planeIcon(s.heading_deg, "#ff8a1f", 30, myAcType(s), !!s.on_ground));
     // the same card as other pilots' (pilot.js): your name, plan, photo, altitude and speed
     if (!MAP.me.getTooltip()) MAP.me.bindTooltip("", { direction: "top", offset: [0, -16], className: "ptip", opacity: 1 });
     if (MAP.me.isTooltipOpen() || !MAP.meTipAt || Date.now() - MAP.meTipAt > 5000) { MAP.meTipAt = Date.now(); MAP.me.setTooltipContent(myTip(s)); }

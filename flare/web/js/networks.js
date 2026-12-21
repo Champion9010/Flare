@@ -679,7 +679,7 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
       if (pt.x < -16 || pt.y < -16 || pt.x > size.x + 16 || pt.y > size.y + 16) continue;
       ctx.save();
       if (p._typeKey !== p.type) { p._typeKey = p.type; p._ic = acIconFor(p.type); }      // its silhouette and size, by type
-      const k = sc * Math.max(0.6, Math.min(1.35, p._ic.size));
+      const k = sc * acMapScale(p.type, acOnGround(p));                                    // bigger types bigger, smaller on the ground
       ctx.translate(pt.x, pt.y); ctx.rotate((p.hdg || 0) * Math.PI / 180); ctx.scale(k, k);
       acDraw(ctx, p._ic.shape, p.color);
       ctx.restore();
