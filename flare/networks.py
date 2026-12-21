@@ -497,11 +497,13 @@ def normalise_events(data: dict) -> list:
 # --------------------------------------------------------------------------- service
 class Networks:
     def __init__(self, home: Path, fetch: Callable[[str], bytes] = _get, runways: Callable = lambda: None,
-                 control_zones: Any = None):
+                 control_zones: Any = None, vatglasses: Any = None):
         self.dir = Path(home) / "networks"
         from .controlzones import ControlZones
         self.control_zones = control_zones or ControlZones()   # real control zones, from the navdata on this PC
         self.runways = runways                            # the runway database, for drawing tower areas
+        from .vatglasses import VatGlasses
+        self.vatglasses = vatglasses or VatGlasses(self.dir, lambda url: self.fetch(url))
         self._zones: dict[str, Optional[list]] = {}
         self._ends_by_apt: tuple = (None, {})
         self.fetch = fetch
@@ -611,9 +613,11 @@ class Networks:
             self.trails.seed(f"{network}:{cs}", pts)
 
     def tower_zones(self, atc: list, spy: VatSpy) -> dict:
-        """The online towers' areas: {key: {polys, name, real, airports}}. The airport's real control zone from the
-        navdata on this PC, else the outline VATSIM's maps have for that tower, else one drawn from its runways.
+        """The online towers' areas: {key: {polys, name, real, airports, by}}. VATGlasses' airspace for that tower,
+        else the airport's control zone from the navdata on this PC, else the outline VATSIM's maps have, else one drawn
+        from its runways. by: whose data it is, where it has to be credited.
         airports: the callsign prefixes it belongs to, as towers inside one control zone share it."""
+        from .controlzones import inside
         out: dict = {}
         done: set = set()
         for a in atc:
@@ -623,13 +627,19 @@ class Networks:
                 continue
             area = spy.tower_for(cs)
             icao = area[0] if area else pre if pre in spy.airports or len(pre) != 3 else "K" + pre
+            glass, pos = self.vatglasses.get(pre, icao), spy.airports.get(icao)
+            if glass and pos and not any(inside(pos[0], pos[1], p) for p in glass["polys"]):
+                glass = None                                 # drawn somewhere else than around the airport
             try:
-                real = self.control_zones.get(icao, spy.airports.get(icao))
+                real = None if glass else self.control_zones.get(icao, pos)
             except Exception:
                 log.exception("Couldn't find %s's control zone", icao)
                 real = None
             key, zone = pre, None
-            if real:
+            if glass:
+                key = json.dumps(glass["polys"][0][:3])
+                zone = {"polys": glass["polys"], "name": glass["name"], "real": True, "by": "VATGlasses"}
+            elif real:
                 key = json.dumps(real.polys[0][:3])          # the same zone for every tower in it
                 zone = {"polys": real.polys, "name": real.name, "real": True}
             elif area:

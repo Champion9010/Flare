@@ -14,7 +14,8 @@
 //   POST   /v1/account/delete {key, confirm: "DELETE"}  -> {ok, deleted}   (wipes the account)
 //   POST   /v1/admin/premium  {fid, premium, until}  (Authorization: Bearer <ADMIN_TOKEN secret>)
 //   POST   /v1/billing/lemonsqueezy     Lemon Squeezy webhook (X-Signature, LS_WEBHOOK_SECRET)
-//   POST   /v1/premium/status {key}      premium state, checkout links, profile, party
+//   POST   /v1/premium/status {key}      premium state, profile, party
+//   POST   /v1/premium/free {key, on}    turn Premium on or off (it's free)
 //   POST   /v1/premium/activate {key, licence}   /v1/premium/deactivate {key, licence, instance}
 //   POST   /v1/premium/style {key, color, bio, home, public}        (premium)
 //   POST   /v1/cloud/put {key, flights} · /v1/cloud/list {key, offset}  (premium)
@@ -247,6 +248,11 @@ export class Presence {
     if (path === "/v1/me") return json(stats.me(this.sql, fid, { period: b.period, sort: b.sort }));
     if (path === "/v1/premium/status") {
       await premium.recheckLicences(this.sql, fid, this.env);
+      return json(premium.status(this.sql, fid, this.env));
+    }
+    if (path === "/v1/premium/free") {
+      premium.setFree(this.sql, fid, b.on !== false);
+      this.dirty();
       return json(premium.status(this.sql, fid, this.env));
     }
     if (path === "/v1/premium/activate") {

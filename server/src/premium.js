@@ -243,18 +243,18 @@ export async function recheckLicences(sql, fid, env, ls = lsLicence, now = Date.
 }
 
 // ------------------------------------------------------------------ status for the app
-export function checkoutLinks(env, claim) {
-  const link = (url) => {
-    if (!url || !env.LS_STORE_ID || !env.LS_PRODUCT_ID) return null;
-    try { const u = new URL(url); u.searchParams.set("checkout[custom][claim]", String(claim)); return u.toString(); } catch { return null; }
-  };
-  const monthly = link(env.LS_CHECKOUT_MONTHLY), yearly = link(env.LS_CHECKOUT_YEARLY);
+/** Premium is free: nothing is for sale. available/monthly/yearly stay for app versions that still look for them. */
+export function checkoutLinks(env) {
   let store = null;
   try { store = env.LS_CHECKOUT_MONTHLY ? new URL(env.LS_CHECKOUT_MONTHLY).origin : null; } catch { store = null; }
-  return { available: !!(monthly || yearly),
-    monthly: monthly && { url: monthly, price: env.LS_PRICE_MONTHLY || "£2.99 / month" },
-    yearly: yearly && { url: yearly, price: env.LS_PRICE_YEARLY || "£24.99 / year" },
-    billing: store ? store + "/billing" : null };
+  return { available: false, monthly: null, yearly: null, billing: store ? store + "/billing" : null };
+}
+
+/** Turn Premium on or off for an account. It's free, but a choice: it backs flights up to the cloud. */
+export function setFree(sql, fid, on, now = Date.now()) {
+  ensureUser(sql, fid, now);
+  sql.exec("UPDATE users SET premium = ?, premium_until = 0 WHERE fid = ?", on ? 1 : 0, fid);
+  return { ok: true };
 }
 
 export function status(sql, fid, env, now = Date.now()) {
@@ -263,7 +263,7 @@ export function status(sql, fid, env, now = Date.now()) {
   const lic = sql.exec("SELECT until FROM licences WHERE fid = ? ORDER BY until DESC LIMIT 1", fid).toArray()[0];
   const manual = u.premium && (!u.premium_until || u.premium_until > now);
   const source = manual ? "manual" : sub && sub.until > now ? "subscription" : lic && lic.until > now ? "licence" : null;
-  const links = checkoutLinks(env, claimFor(sql, fid, now));
+  const links = checkoutLinks(env);
   const portal = sub && sub.portal && now - (sub.portal_at || 0) < 20 * 3600000 ? sub.portal : links.billing;
   return { fid, premium: isPremium(u, now), source,
     until: manual ? (u.premium_until || null) : (u.paid_until || null),
