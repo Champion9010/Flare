@@ -29,7 +29,7 @@ NM_PER_DEG = 60.0
 # airspace types in the DFD data: M control zone, Q military control zone; D, E, F are class B, C and D (mostly US)
 CTR_TYPES, CLASS_TYPES = ("M", "Q"), ("F", "E", "D")
 OWN = Path(__file__).parent / "data" / "airspace.json.gz"
-OWN_TYPES = {"B": "D", "C": "E", "D": "F", "Q": "Q"}                    # its types as the DFD data has them; the rest M
+OWN_TYPES = {"B": "D", "C": "E", "D": "F", "Q": "Q", "W": "W"}          # its types as the DFD data has them; the rest M
 XP_ATC = (("Custom Data", "atc.dat"), ("Resources", "default scenery", "1200 atc data", "Earth nav data", "atc.dat"))
 
 
@@ -266,12 +266,19 @@ class ControlZones:
                 if z is None and pos:
                     la, lo = pos[0], pos[1]
                     around = [(a, p) for s, w, n, e, a, p in self._pieces
-                              if s <= la <= n and w <= lo <= e and p.code != "Z" and inside(la, lo, p.points)]
+                              if s <= la <= n and w <= lo <= e and p.code != "Z" and p.type != "W" and inside(la, lo, p.points)]
                     if around:
                         p = min(around, key=lambda x: x[0])[1]
                         z = Zone(p.airport, p.name, [p.points], p.by)
                 self._zones[icao] = z
             return self._zones[icao]
+
+    def wider(self, icao: str) -> Optional[Zone]:
+        """The approach area an airport's tower works too when no approach controller is on, where that's published."""
+        with self._lock:
+            self._refresh()
+            p = next((p for p in self._by_apt.get(icao, []) if p.type == "W"), None)
+            return Zone(p.airport, p.name, [p.points], p.by) if p else None
 
 
 class OwnZones(ControlZones):
