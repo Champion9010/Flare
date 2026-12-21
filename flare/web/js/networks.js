@@ -631,11 +631,26 @@ function wrapMapLayers(map) {
   const near = (ll) => {
     ll = L.latLng(ll);
     if (Math.abs(ll.lng) > 720) return ll;             // the map's east/west drag limit (far out at ±100000°), not a place
-    const lng = lngNear(ll.lng, map._wrapRef);
+    // a line or shape is placed in one piece: its first point on the copy nearest the reference, each next point
+    // next to the one before, so it's never torn in two (and one that crosses 180° goes the short way)
+    const chain = map._wrapChain, lng = lngNear(ll.lng, chain === undefined || chain === null ? map._wrapRef : chain);
+    if (chain !== undefined) map._wrapChain = lng;
     return lng === ll.lng ? ll : L.latLng(ll.lat, lng, ll.alt);
   };
+  const project = L.Polyline.prototype._projectLatlngs;
+  if (!project._wraps) {
+    L.Polyline.prototype._projectLatlngs = function (latlngs, result, bounds) {
+      const m = this._map;
+      if (!m || m._wrapRef === undefined || m._wrapChain !== undefined) return project.call(this, latlngs, result, bounds);
+      m._wrapChain = null;                             // the shape's own rings come through here again, in the chain
+      try { return project.call(this, latlngs, result, bounds); } finally { m._wrapChain = undefined; }
+    };
+    L.Polyline.prototype._projectLatlngs._wraps = true;
+  }
   map.latLngToLayerPoint = function (ll) { return toLayer.call(this, near(ll)); };
   map._latLngToNewLayerPoint = function (ll, zoom, center) { return toNew.call(this, near(ll), zoom, center); };
+  // but moving the view (setView, panTo, flyTo) goes to the place as given, so the centre stays within ±180°
+  map._getCenterOffset = function (ll) { return toLayer.call(this, L.latLng(ll)).subtract(this._getCenterLayerPoint()); };
   map.on("move", () => {
     const c = map.getCenter().lng, half = map.getSize().x / 2 / (256 * 2 ** map.getZoom()) * 360;   // degrees, centre to edge
     if (Math.abs(c - map._wrapRef) <= Math.max(5, 170 - half)) return;

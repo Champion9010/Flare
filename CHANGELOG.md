@@ -2,7 +2,7 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.16.7] - 2026-12-21
+## [1.16.8] - 2026-12-21
 
 ### Added
 - **90 aircraft now have their own icon on the map.** Airliners, regionals, bizjets, turboprops, light aircraft, helicopters and a few military types (A320 family, 737 Classic/NG/MAX, 747, 757, 767, 777, 787, A330, A340, A350, A380, A220, E-Jets, CRJs, ERJs, MD-80, MD-11, DC-10, Dash 8, King Air, Caravan, C172, SR22, Global, Gulfstream, C-17, A400M, B-52 with its eight paired engines, Concorde and more) are drawn from their real proportions instead of a shared family shape: the 787's long thin wings, the MD-11's third engine, the CRJ's tail engines, two- or four-engine layouts, and the right size for each type. Close variants (A321neo, 747-200, MD-83 and others) use the nearest one. The **✈ Map icons** list shows them all, and looking a code up highlights its icon.
@@ -14,7 +14,7 @@ All notable changes to Flare. Newest first.
 - **Bigger aircraft look bigger, and aircraft on the ground are smaller.** On the map, an A380 or 777 now draws close to twice the size of an A320, and small aircraft like a Cessna stay big enough to spot, so you can tell the heavies apart at a glance. All aircraft icons are a little bigger than before. Aircraft on the ground (taxiing or parked) draw at about two-thirds of their size, so busy airports are easier to read and the ones flying stand out. Your own aircraft shrinks on the ground too.
 
 ### Fixed
-- **Drag the map round the world.** Dragging the map east or west used to stop dead at the edge of the world, so you couldn't look across the Pacific or past it. The map now carries on round: the world repeats as you drag, and aircraft, their trails and hover cards, ATC areas, airports, routes and everything else on the map show on whichever side of the date line you're looking at, so Honolulu's ATC no longer vanishes as you drag west past 180°. North and south still stop at the poles.
+- **Drag the map round the world.** Dragging the map east or west used to stop dead at the edge of the world, so you couldn't look across the Pacific or past it. The map now carries on round: the world repeats as you drag, and aircraft, their trails and hover cards, ATC areas, airports, routes and everything else on the map show on whichever side of the date line you're looking at, so Honolulu's ATC no longer vanishes as you drag west past 180°. ATC areas, routes and trails are always drawn in one piece, the short way across 180°, never as long lines across the whole map. North and south still stop at the poles.
 - **The estimated on-blocks time matches your aircraft's.** In the air, the flight card worked out your arrival from the straight-line distance to the destination at your current ground speed, so on a long flight it came out close to an hour early (a cruise tailwind counted all the way down, the slow descent and approach not at all). It now follows your plan: with a SimBrief plan it uses the planned time left from where you are along the nav log, which allows for the forecast winds and the descent the way your aircraft's FMS does, then adds the taxi in. Without SimBrief times it uses the distance left along your route, with the descent flown slower. **To go**, **Time to go** and the progress bar follow the route too. Straight to the destination is still used when you're well off the route or diverting.
 
 ## [1.15.6] - 2026-12-18
