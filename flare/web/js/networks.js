@@ -847,8 +847,8 @@ function showPilot(p) {
   };
 }
 
-// their licence (CC BY-NC-SA 4.0) asks for the credit wherever their airspace is shown
-const GLASS_CREDIT = 'Tower airspace: <a href="https://github.com/lennycolton/vatglasses-data">VATGlasses</a> (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>)';
+// openAIP asks for the credit wherever its airspace is shown
+const ZONE_CREDIT = 'Tower airspace: <a href="https://www.openaip.net">openAIP</a> (<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>)';
 async function pollNetworks() {
   clearTimeout(MAP.netTimer);
   if (!MAP.map) return;
@@ -875,7 +875,7 @@ async function pollNetworks() {
   const flareShown = nets.includes("flare") && wanted.flare.pilots;
   const meAt = MAP.me ? MAP.me.getLatLng() : null, my = myIdentity();
   const friends = friendSet(), traffic = [], hidden = [], status = [];
-  let nP = 0, nA = 0, nF = 0, glass = false;
+  let nP = 0, nA = 0, nF = 0, credit = false;
   document.querySelectorAll("[data-cnt]").forEach((el) => el.textContent = "");
   for (const net of Object.keys(wanted)) if (!nets.includes(net) && MAP.nets[net]) MAP.nets[net].atc.clearLayers();
   for (const [net, d] of results) {
@@ -945,7 +945,7 @@ async function pollNetworks() {
         if (MAP.atcSel && MAP.atcSel.key === selKey) selectAtc(selKey, layer, base, owners, net, true);
         sectorName(g.atc, layer, owners[0].callsign, "booked", atcTip(owners), () => selectAtc(selKey, layer, base, owners, net), fid.startsWith("T:"));
       }
-      if (Object.values(d.zones || {}).some((z) => z.by === "VATGlasses")) glass = true;
+      if (Object.values(d.zones || {}).some((z) => z.by === "openAIP")) credit = true;
       // tower areas: the real control zone where there is one (solid), else drawn from the airport's runways (dashed)
       for (const [icao, zone] of Object.entries(d.zones || {})) {
         const owners = d.atc.filter((a) => zone.airports.includes(a.callsign.toUpperCase().split("_")[0]) && ["TWR", "GND", "DEL", "ATIS"].includes(a.kind));
@@ -962,8 +962,8 @@ async function pollNetworks() {
     }
     if (w.pilots && d.airports) APTS.traffic[net] = d.airports;
   }
-  if (MAP.map.attributionControl && glass !== !!MAP.glassCredit) MAP.map.attributionControl[glass ? "addAttribution" : "removeAttribution"](GLASS_CREDIT);
-  MAP.glassCredit = glass;
+  if (MAP.map.attributionControl && credit !== !!MAP.zoneCredit) MAP.map.attributionControl[credit ? "addAttribution" : "removeAttribution"](ZONE_CREDIT);
+  MAP.zoneCredit = credit;
   for (const net of Object.keys(APTS.atc)) if (!nets.includes(net) || !wanted[net].atc) delete APTS.atc[net];
   for (const net of Object.keys(APTS.traffic)) if (!nets.includes(net) || !wanted[net].pilots) delete APTS.traffic[net];
   APTS.pilots = traffic.concat(hidden);

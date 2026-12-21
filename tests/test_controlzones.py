@@ -119,7 +119,8 @@ def test_online_towers(tmp_path):
          "geometry": {"type": "Polygon", "coordinates": [[[0, 51], [1, 51], [1, 52], [0, 51]]]}}]})
     spy.airports = dict(AIRPORTS)
     path = dfd(tmp_path)
-    n = Networks(tmp_path, runways=lambda: RunwayDB.load(BUNDLED_DEMO), control_zones=ControlZones(lambda: [path], lambda: []))
+    n = Networks(tmp_path, runways=lambda: RunwayDB.load(BUNDLED_DEMO), control_zones=ControlZones(lambda: [path], lambda: []),
+                 airspace=ControlZones(lambda: [], lambda: []))
     atc = [{"callsign": c, "kind": c.rsplit("_", 1)[1]} for c in
            ("BIKF_TWR", "XXSM_TWR", "BIRK_TWR", "BIRK_E_TWR", "BIRK_GND", "AS_TWR", "EGLL_S_TWR", "AAA_TWR", "ZZZZ_TWR")]
     z = n.tower_zones(atc, spy)
