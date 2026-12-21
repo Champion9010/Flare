@@ -108,4 +108,58 @@ function ilsFeather(rwy, nm = 10, half = 2.5) {
   return [thr, rgDest(thr, back - half, nm), rgDest(thr, back, nm * 0.88), rgDest(thr, back + half, nm), thr];
 }
 
-if (typeof module !== "undefined") module.exports = { smoothPath, procedureFixes, ilsFeather, rgDist, rgBearing, rgDest, rgDiff, rgTurnRadius };
+// ---- time to the destination along the planned route ----
+// The flight card's arrival estimate. Straight-line distance at the current ground speed comes out far too early on a
+// long flight: the route is longer than the great circle, cruise tailwinds don't last, and the descent and approach
+// are slow. So follow the plan: where SimBrief gave times, the planned time left from here (forecast winds, climb and
+// descent included, as the aircraft's FMS does); otherwise the route distance left, with the descent flown slower.
+const RG_OFF_ROUTE_NM = 150;                       // further than this from every leg: off the plan (direct, diverting)
+function rgLonGap(d) { return ((d % 360) + 540) % 360 - 180; }
+// The leg of pts ([[lat, lon], ...]) nearest to here: {i: the leg's first point, f: 0..1 along it, off: nm away}.
+function rgAlong(pts, here) {
+  let best = null;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1], cos = Math.cos((a[0] + b[0]) / 2 * RG_RAD);
+    const bx = rgLonGap(b[1] - a[1]) * cos, by = b[0] - a[0], px = rgLonGap(here[1] - a[1]) * cos, py = here[0] - a[0];
+    const len2 = bx * bx + by * by;
+    const f = len2 ? Math.max(0, Math.min(1, (px * bx + py * by) / len2)) : 0;
+    const off = rgDist(here, [a[0] + f * by, a[1] + f * rgLonGap(b[1] - a[1])]);
+    if (!best || off < best.off) best = { i, f, off };
+  }
+  return best;
+}
+// nm left along pts from here (null when here is off the route)
+function rgRouteLeft(pts, here) {
+  const at = rgAlong(pts, here);
+  if (!at || at.off > RG_OFF_ROUTE_NM) return null;
+  let nm = rgDist(here, pts[at.i + 1]);
+  for (let j = at.i + 1; j + 1 < pts.length; j++) nm += rgDist(pts[j], pts[j + 1]);
+  return nm;
+}
+/* Seconds and nm from here to the destination. o: {here: [lat, lon], dest: [lat, lon], gs (kt), alt (ft),
+   route: [[lat, lon], ...] (the plan, ending at the destination), navlog: [{lat, lon, time_total (s)}] (SimBrief)}.
+   Returns {secs, nm, src: "plan" | "route" | "direct"}, or null without a ground speed to go on. */
+function rgTimeToGo(o) {
+  const here = o.here, gs = o.gs || 0;
+  const route = (o.route || []).filter((p) => p && p[0] != null && p[1] != null);
+  const ends = (p) => !o.dest || rgDist(p, o.dest) < 5;      // a plan for somewhere else (a diversion) doesn't count
+  const routeNm = route.length > 1 && ends(route[route.length - 1]) ? rgRouteLeft(route, here) : null;
+  const nm = routeNm !== null ? routeNm : o.dest ? rgDist(here, o.dest) : null;
+  const log = (o.navlog || []).filter((r) => r && r.lat != null && r.lon != null && r.time_total != null);
+  if (log.length > 1 && ends([log[log.length - 1].lat, log[log.length - 1].lon])) {
+    const pts = log.map((r) => [r.lat, r.lon]), at = rgAlong(pts, here);
+    if (at && at.off <= RG_OFF_ROUTE_NM) {
+      const a = log[at.i], b = log[at.i + 1];
+      let secs = log[log.length - 1].time_total - (a.time_total + at.f * (b.time_total - a.time_total));
+      if (at.i === 0 && at.f === 0 && gs > 50) secs += rgDist(here, pts[0]) / gs * 3600;   // not at the first fix yet
+      return { secs, nm, src: "plan" };
+    }
+  }
+  if (nm === null || gs <= 50) return null;
+  // the descent (3 nm per 1,000 ft, plus the approach) at the average of the ground speed now and ~150 kt on final
+  const down = Math.min(nm, Math.max(0, (o.alt || 0) / 1000 * 3) + 10), slow = Math.min(gs, (gs + 150) / 2);
+  return { secs: ((nm - down) / gs + down / slow) * 3600, nm, src: routeNm !== null ? "route" : "direct" };
+}
+
+if (typeof module !== "undefined") module.exports = { smoothPath, procedureFixes, ilsFeather, rgDist, rgBearing, rgDest, rgDiff, rgTurnRadius,
+  rgAlong, rgRouteLeft, rgTimeToGo };

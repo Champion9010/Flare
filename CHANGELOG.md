@@ -2,10 +2,13 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.16] - 2026-12-21
+## [1.16.1] - 2026-12-21
 
 ### Added
 - **Flare opens on the screen you left it on.** Flare now remembers which screen its window was on, where, how big it was and whether it was maximised, and opens there next time, including when it restarts itself to install an update. The launch screen shows up on that screen too. If that screen isn't connected any more, Flare opens on your main screen as before, and a window that's bigger than its screen now is shrunk to fit.
+
+### Fixed
+- **The estimated on-blocks time matches your aircraft's.** In the air, the flight card worked out your arrival from the straight-line distance to the destination at your current ground speed, so on a long flight it came out close to an hour early (a cruise tailwind counted all the way down, the slow descent and approach not at all). It now follows your plan: with a SimBrief plan it uses the planned time left from where you are along the nav log, which allows for the forecast winds and the descent the way your aircraft's FMS does, then adds the taxi in. Without SimBrief times it uses the distance left along your route, with the descent flown slower. **To go**, **Time to go** and the progress bar follow the route too. Straight to the destination is still used when you're well off the route or diverting.
 
 ## [1.15.6] - 2026-12-18
 

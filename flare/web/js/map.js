@@ -671,9 +671,15 @@ function renderFlightCard(force) {
   const dest = dv ? [dv.lat, dv.lon] : pts.length ? [pts[pts.length - 1][1], pts[pts.length - 1][2]] : null;
   const orig = pts.length ? [pts[0][1], pts[0][2]] : null;
   const here = s ? [s.lat, s.lon] : null;
-  const toGo = dest && here ? nmBetween(here, dest) : null, total = orig && dest ? nmBetween(orig, dest) : null;
+  // along the planned route (and, with a SimBrief plan, its planned times) rather than straight to the destination
+  const ofpLog = f && typeof OFP !== "undefined" && OFP.data && OFP.id === String(f.id) ? OFP.data.navlog : null;
+  const ttg = dest && here ? rgTimeToGo({ here, dest, gs: s && s.gs_kt, alt: s && s.alt_ft,
+    route: pts.map((p) => [p[1], p[2]]), navlog: ofpLog }) : null;
+  const toGo = ttg ? ttg.nm : dest && here ? nmBetween(here, dest) : null;
+  const total = pts.length > 1 && !dv ? pts.reduce((n, p, i) => i ? n + nmBetween([pts[i - 1][1], pts[i - 1][2]], [p[1], p[2]]) : 0, 0)
+    : orig && dest ? nmBetween(orig, dest) : null;
   const pct = toGo !== null && total ? Math.max(0, Math.min(100, 100 * (1 - toGo / total))) : 0;
-  const ete = toGo !== null && s && s.gs_kt > 50 ? toGo / s.gs_kt * 60 : null;
+  const ete = ttg && s && s.gs_kt > 50 ? ttg.secs / 60 : null;
   const tod = toGo !== null && s && !s.on_ground ? toGo - ((s.alt_ft / 1000) * 3 + 5) : null;
   const destId = dv ? dv.icao : f ? f.destination : "";
   const title = f ? esc(f.callsign || f.flight || t("Your flight")) : t("Free flight");
@@ -716,7 +722,7 @@ function renderFlightCard(force) {
     ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}${scBadge(f.origin)}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
       <div class="ap" style="text-align:right">${scBadge(destId)}${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
-    ${f ? fcTimes(f, toGo, s) : ""}
+    ${f ? fcTimes(f, ete, s) : ""}
     ${f ? fcRouteHist(f, destId) : ""}
     ${fcEvent(destId)}
     ${f && f.origin ? `<div class="fc-procs">${fcProcChips(f, procs)}
@@ -787,7 +793,8 @@ function renderFlightCard(force) {
 }
 
 // off blocks and on blocks in real (UTC) time, against the schedule: actual once it's happened, estimated before
-function fcTimes(f, toGo, s) {
+// (in the air: the time to go along the plan, ete in minutes, plus the taxi in)
+function fcTimes(f, ete, s) {
   const b = MAP.lastBlock || {}, now = Date.now() / 1000;
   const hhmm = (u) => u ? new Date(u * 1000).toISOString().slice(11, 16) : "—";
   const planBlock = f.sched_in && f.sched_out ? f.sched_in - f.sched_out : f.block_min ? f.block_min * 60 : null;
@@ -795,7 +802,7 @@ function fcTimes(f, toGo, s) {
   const offEst = off ? null : f.sched_out && f.sched_out > now ? f.sched_out : now;
   let on = b.on || null, onEst = null;
   if (!on) {
-    if (b.airborne && toGo !== null && s && s.gs_kt > 80) onEst = now + toGo / s.gs_kt * 3600 + (f.taxi_in_min || 5) * 60;
+    if (b.airborne && ete !== null && s && s.gs_kt > 80) onEst = now + ete * 60 + (f.taxi_in_min || 5) * 60;
     else if (planBlock) onEst = (off || offEst) + planBlock;
   }
   if (FC.schedEdit) return `<div class="fc-times-ed dep-ed"><b>${t("Scheduled times (UTC)")}</b>
