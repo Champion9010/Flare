@@ -1510,6 +1510,10 @@ body.apt-open .flight-card { visibility: hidden; }
 .ptip-fr { color: #22c55e; }
 .ptip-line { padding: 2px 12px 9px; font-size: 13px; color: #d4d4d8; }
 .ptip-hint { padding: 6px 12px 7px; border-top: 1px solid rgba(255,255,255,.1); font-size: 12px; color: #a1a1aa; text-align: center; }
+/* the hovered (or open) aircraft's filed route ahead: fix names along the dashed line */
+.rt-fix { width: auto !important; height: auto !important; white-space: nowrap; pointer-events: none; transform-origin: 0 0;
+  font: 600 10px/1 system-ui, sans-serif; color: #e4e4e7; text-shadow: 0 0 3px #000, 0 0 2px #000; margin: -15px 0 0 5px !important; }
+.rt-fix.end { font-size: 11px; color: #fff; }
 /* the flight panel */
 .pf-card { display: none; flex-direction: column; position: absolute; top: 14px; left: 14px; z-index: 690; width: 400px;
   max-width: calc(100% - 28px); max-height: calc(100% - 28px); background: var(--panel); border: 1px solid var(--line);

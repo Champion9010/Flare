@@ -121,7 +121,8 @@ class Presence:
         # when you left the gate and your scheduled block times (each only when known)
         extra = {"reg": str(plan.get("registration") or "").upper().replace(" ", "")[:10],
                  "flight": str(plan.get("flight") or "").upper().replace(" ", "")[:10],
-                 "off": self._off_blocks(), "sched_out": plan.get("sched_out"), "sched_in": plan.get("sched_in")}
+                 "off": self._off_blocks(), "sched_out": plan.get("sched_out"), "sched_in": plan.get("sched_in"),
+                 "route": " ".join(str(plan.get("route") or "").upper().split())[:600]}
         extra.update(self._photo_of(plan))
         for k, v in extra.items():
             if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -213,6 +214,12 @@ class Presence:
                                 "photo_link": p.get("photo_link") or ""}
                                for p in pilots if p.get("lat") is not None and p.get("lon") is not None],
                     "atc": [], "sectors": {}, "error": self.error, "sharing": self.sharing}
+
+    def filed(self, uid: str) -> Optional[dict]:
+        """A Flare pilot's plan, as their last report had it: {dep, arr, route}."""
+        with self._lock:
+            p = next((x for x in self.pilots if x.get("id") == uid), None)
+        return {"dep": p.get("dep") or "", "arr": p.get("arr") or "", "route": p.get("route") or ""} if p else None
 
     def trail(self, uid: str) -> Optional[list]:
         """A Flare pilot's whole flight so far: from the live service, which records it, if it has more than we've seen."""

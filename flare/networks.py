@@ -166,7 +166,7 @@ def normalise_vatsim(d: dict, spy: VatSpy) -> dict:
                        "hdg": _num(p.get("heading")) or 0, "gs": _num(p.get("groundspeed")) or 0,
                        "type": (fp.get("aircraft_short") or fp.get("aircraft") or "").split("/")[0],
                        "dep": fp.get("departure"), "arr": fp.get("arrival"), "name": p.get("name"), "cid": p.get("cid"),
-                       "ac": fp.get("aircraft_faa") or fp.get("aircraft_short") or ""})
+                       "ac": fp.get("aircraft_faa") or fp.get("aircraft_short") or "", "route": fp.get("route") or ""})
     prefiles = []
     for p in d.get("prefiles") or []:
         fp = p.get("flight_plan") or {}
@@ -237,7 +237,7 @@ def normalise_ivao(d: dict, spy: VatSpy) -> dict:
                        "hdg": _num(tr.get("heading")) or 0, "gs": _num(tr.get("groundSpeed")) or 0,
                        "type": ac.get("icaoCode") if isinstance(ac, dict) else fp.get("aircraftId"),
                        "dep": fp.get("departureId"), "arr": fp.get("arrivalId"), "cid": p.get("userId"),
-                       "ac": _ivao_type(ac, fp)})
+                       "ac": _ivao_type(ac, fp), "route": fp.get("route") or ""})
     atc = []
     for c in (clients.get("atcs") or []) + (clients.get("atis") or []):
         cs = c.get("callsign") or ""
@@ -496,6 +496,7 @@ class Networks:
         from .trails import TrailStore
         self.trails = TrailStore()
         self._seeded: dict[str, float] = {}
+        self._routes: dict = {}                           # network -> {callsign: filed route}
         self._raw: dict = {}                              # the last VATSIM feed's pilots and prefiles, as sent
         self._bookings: tuple[float, Any] = (0.0, [])     # (read at, VATSIM's bookings feed)
 
@@ -537,6 +538,8 @@ class Networks:
         try:
             data = json.loads(self.fetch(FEEDS[network]))
             out = NORMALISE[network](data, spy)
+            # filed routes are kept here, not sent with the traffic: the map asks for one pilot's (route())
+            self._routes[network] = {p.get("callsign"): str(p.pop("route", "") or "") for p in out["pilots"]}
             if network == "vatsim":                       # kept whole for finding you (find_me in vatsim.py)
                 self._raw = {"pilots": data.get("pilots") or [], "prefiles": data.get("prefiles") or []}
             out["error"] = None
@@ -653,6 +656,14 @@ class Networks:
             out = {**(hit[1] if hit else {"events": []}), "error": "Couldn't load VATSIM events"}
         self._cache["events"] = (now, out)
         return out
+
+    def filed(self, network: str, callsign: str) -> Optional[dict]:
+        """A pilot's filed plan as the last feed had it: {dep, arr, route}, or None when they aren't online."""
+        d = self._cache.get(network)
+        p = next((x for x in (d[1].get("pilots") or []) if x.get("callsign") == callsign), None) if d else None
+        if p is None:
+            return None
+        return {"dep": p.get("dep") or "", "arr": p.get("arr") or "", "route": self._routes.get(network, {}).get(callsign, "")}
 
     def trail(self, network: str, callsign: str) -> Optional[list]:
         """The whole flight so far: from the Flare live service if it has more than we've seen."""

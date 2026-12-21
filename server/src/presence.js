@@ -70,6 +70,8 @@ export function clean(body) {
     photo: url(body.photo),
     photo_by: String(body.photo_by ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60),
     photo_link: url(body.photo_link),
+    // the filed route, so others can see it drawn to the destination when they hover this aircraft
+    route: String(body.route ?? "").toUpperCase().replace(/[^A-Z0-9 /.+-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 600),
   }, null];
 }
 
