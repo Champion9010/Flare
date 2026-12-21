@@ -274,14 +274,21 @@ class AppContext:
                 self.quit()
         threading.Thread(target=go, daemon=True).start()
 
-    def fetch_simbrief(self, wait: bool = False) -> None:
+    def fetch_simbrief(self, wait: bool = False, newer_than: Optional[float] = None) -> None:
+        """Import the latest SimBrief plan. With newer_than (unix time), only a plan generated after it is taken:
+        Flare is waiting for the one you're building on SimBrief now, and an older one leaves things as they are."""
         from .simbrief import fetch_latest
 
         def go():
             self.simbrief_status = "fetching"
             self.publish("app", self.info())
             try:
-                self.flight = fetch_latest(self.settings.get("simbrief_user"), raw_path=self.home / "simbrief_raw.json")
+                got = fetch_latest(self.settings.get("simbrief_user"), raw_path=self.home / "simbrief_raw.json")
+                if newer_than and (got.get("generated") or 0) <= newer_than:
+                    self.simbrief_status = "waiting"
+                    self.publish("app", self.info())
+                    return
+                self.flight = got
                 self._park_aircraft(self.flight)
                 (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
                 self.simbrief_status = "done"
@@ -296,8 +303,38 @@ class AppContext:
         else:
             threading.Thread(target=go, daemon=True, name="flare-simbrief").start()
 
-    def set_manual_flight(self, data: dict, runways=None, spy=None) -> dict:
-        """A flight set up by hand in the EFB (no SimBrief needed)."""
+    @staticmethod
+    def _plan_points(ends: list, origin: str, dest: str, route: str, waypoints, routeplans) -> list:
+        """[[ident, lat, lon], ...] from the departure to the destination. ends: the airports Flare knows."""
+        pos = {p[0]: p for p in ends}
+        wps = []
+        for w in (waypoints if isinstance(waypoints, list) else [])[:400]:
+            try:
+                ident, la, lo = str(w[0] or "")[:12].upper(), float(w[1]), float(w[2])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if abs(la) <= 90 and abs(lo) <= 180:
+                wps.append([ident, round(la, 5), round(lo, 5)])
+        if len(wps) >= 2:                              # from a file: its own coordinates
+            if origin in pos and wps[0][0] != origin:
+                wps.insert(0, pos[origin])
+            if dest in pos and wps[-1][0] != dest:
+                wps.append(pos[dest])
+            return wps
+        if route and routeplans is not None and len(ends) == 2:
+            try:
+                got = routeplans.get(route, (ends[0][1], ends[0][2], origin), (ends[1][1], ends[1][2], dest))
+                res = [[p[2] or "", p[0], p[1]] for p in got.get("points") or []]
+                if len(res) > 2:
+                    return res
+            except Exception:
+                log.exception("Couldn't draw the route %r", route[:80])
+        return ends
+
+    def set_manual_flight(self, data: dict, runways=None, spy=None, routeplans=None) -> dict:
+        """A flight set up by hand in the EFB (no SimBrief needed), or from a flight plan file or a typed route.
+        Its route is drawn from the file's own waypoints when there are some, else looked up in the navdata
+        (routeplans), else it's the two airports."""
         import re
         from .efb import airport_position
         up = lambda k, n=8: re.sub(r"[^A-Z0-9]", "", str(data.get(k) or "").upper())[:n]
@@ -320,6 +357,8 @@ class AppContext:
             pos = airport_position(runways, icao, spy)
             if pos:
                 pts.append([icao, round(pos[0], 5), round(pos[1], 5)])
+        route = re.sub(r"[^A-Z0-9 /.+-]", "", str(data.get("route") or "").upper())[:600]
+        pts = self._plan_points(pts, origin, dest, route, data.get("waypoints"), routeplans)
         alt = re.sub(r"[^0-9]", "", str(data.get("cruise_alt") or ""))
         alt_ft = int(alt) * (100 if len(alt) <= 3 else 1) if alt else None
         callsign = up("callsign", 10)
@@ -327,8 +366,8 @@ class AppContext:
             "source": "manual", "id": f"manual-{int(time.time())}", "generated": int(time.time()),
             "flight": callsign, "callsign": callsign, "origin": origin, "destination": dest, "alternate": up("alternate", 4),
             "aircraft": up("aircraft", 4), "registration": re.sub(r"[^A-Z0-9-]", "", str(data.get("registration") or "").upper())[:10],
-            "route": re.sub(r"[^A-Z0-9 /.+-]", "", str(data.get("route") or "").upper())[:600],
-            "cruise_alt": str(alt_ft) if alt_ft else "", "units": "kgs", "route_points": pts if len(pts) == 2 else [],
+            "route": route,
+            "cruise_alt": str(alt_ft) if alt_ft else "", "units": "kgs", "route_points": pts if len(pts) >= 2 else [],
             "prefile": {}, "metar": {}, "fuel_plan": {}, "hangar_id": hangar_id,
         }
         so, si = schedule_times(data.get("sched_out"), data.get("sched_in"))

@@ -610,26 +610,60 @@ function renderFlightCard(force) {
   const free = lsGet("flare.free") === "1";
   const mode = FC.mode === "plan" ? "plan" : f ? "active" : free ? "free" : "start";
   if (mode === "plan" && $("fp-go") && !force) return;    // don't wipe the form you're typing in (the map polls every 3 s)
+  if (mode === "start" && FC.textOpen && $("fc-text-go") && !force) return;   // nor the route you're typing
+  if (mode !== "start") fcSbStop();                        // a plan arrived (or you chose another way): stop waiting
   card.classList.toggle("mini", lsGet("flare.fcmin") === "1" && mode !== "start" && mode !== "plan");
   const head = (title, sub) => `<div class="fc-head"><span class="fc-dot ${connected ? "on" : ""}" title="${esc(t(MAP.lastStatus || "Waiting for the simulator…"))}"></span>
     <div class="grow"><b>${title}</b>${sub ? `<div class="sub" style="font-size:12px">${sub}</div>` : ""}</div>
     ${mode !== "plan" ? `<button class="hbtn" id="fc-opts" title="${t("Flight options")}" aria-haspopup="menu">⋯</button>` : ""}
     ${mode === "active" || mode === "free" ? `<button class="hbtn" id="fc-min" title="${t("Minimise")}">${card.classList.contains("mini") ? "▾" : "▴"}</button>` : ""}</div>`;
   if (mode === "start") {
-    const sb = ((appInfo || {}).settings || {}).simbrief_user;
+    const sb = ((appInfo || {}).settings || {}).simbrief_user, sbs = (appInfo || {}).simbrief_status || "idle";
+    const sbErr = sbs.startsWith("error") ? sbs.replace(/^error: /, "") : "";
+    const opt = (id, ic, title, sub, cls = "") => `<button class="fc-opt${cls}" id="${id}"><span class="ic">${ic}</span><span><b>${title}</b><small>${sub}</small></span></button>`;
     card.innerHTML = head(t("New flight"), connected ? t("Simulator connected") : t(MAP.lastStatus || "Waiting for the simulator…")) + `<div class="fc-body">
       <p class="fc-intro">${t("Flare starts tracking by itself the moment you move — choose how you'd like to fly:")}</p>
-      <button class="fc-opt" id="fc-sb"><span class="ic">📄</span><span><b>SimBrief</b><small>${sb ? `${t("Import the latest plan for")} ${esc(sb)}` : t("Add your SimBrief username to import plans")}</small></span></button>
-      <button class="fc-opt" id="fc-plan"><span class="ic">✏️</span><span><b>${t("Plan it here")}</b><small>${t("Callsign, aircraft, airports and route")}</small></span></button>
-      <button class="fc-opt" id="fc-free"><span class="ic">🛫</span><span><b>${t("Just fly")}</b><small>${t("Track the flight without a plan")}</small></span></button>
-      <button class="fc-opt" id="fc-party"><span class="ic">👥</span><span><b>${t("Join a flight party")}</b><small>${t("Fly together using a party code")}</small></span></button>
+      ${opt("fc-sb", "📄", t("Import from SimBrief"), sbs === "fetching" ? t("Importing from SimBrief…")
+        : sbErr ? `<span class="bad">${esc(t(sbErr))}</span> · ${t("Try again?")}`
+        : sb ? `${t("Import the latest plan for")} ${esc(sb)}` : t("Add your SimBrief username to import plans"))}
+      ${FC.sbWait ? `<div class="fc-wait"><span class="spin"></span><div class="grow"><b>${t("Waiting for your SimBrief plan…")}</b>
+          <small>${t("Generate it on SimBrief: Flare imports it as soon as it's ready.")}</small></div>
+          <button class="btn" id="fc-sb-now">${t("Check now")}</button><button class="btn" id="fc-sb-stop">${t("Stop")}</button></div>`
+        : opt("fc-sbplan", "🧭", t("Plan on SimBrief"), t("Build a new plan on SimBrief.com — Flare picks it up when it's done"))}
+      <div class="fc-or"><span>${t("or")}</span></div>
+      <div class="fc-opt-pair">
+        ${opt("fc-file", "📁", t("Import a file"), ".pln, .fms, .lnmpln…")}
+        ${opt("fc-text", "⌨️", t("Enter a text route"), t("Paste or type it"))}</div>
+      <input type="file" id="fc-file-in" accept=".pln,.fms,.lnmpln,.flp,.fpl,.txt,.rte,.xml" style="display:none">
+      <div id="fc-text-box" class="fc-text-box" style="${FC.textOpen ? "" : "display:none"}">
+        <textarea id="fc-text-in" class="wiz-input" rows="3" spellcheck="false" placeholder="EGLL CPT3F CPT UL9 KONAN UL607 ... EIDW">${esc(FC.textVal || "")}</textarea>
+        <div class="row"><button class="btn primary" id="fc-text-go">${t("Use this route")}</button><button class="btn" id="fc-text-no">${t("Cancel")}</button></div></div>
+      ${opt("fc-plan", "✏️", t("Plan it here"), t("Callsign, aircraft, airports and route"))}
+      ${opt("fc-free", "🛫", t("Just fly"), t("Track the flight without a plan"))}
+      ${opt("fc-party", "👥", t("Join a flight party"), t("Fly together using a party code"))}
       <div id="fc-party-box" style="display:none" class="row"><input id="fc-code" class="wiz-input" maxlength="6" placeholder="${t("Code")}" style="flex:1">
         <button class="btn primary" id="fc-join">${t("Join")}</button></div>
-      <div class="msg" id="fc-msg"></div></div>`;
+      <div class="msg" id="fc-msg">${FC.msg ? esc(FC.msg) : ""}</div></div>`;
     $("fc-sb").onclick = async () => {
       if (!sb) { $("modal").classList.add("show"); loadApp(); return; }
-      $("fc-msg").textContent = t("Importing from SimBrief…"); renderApp(await post("/api/simbrief/fetch", {}));
+      FC.msg = ""; $("fc-msg").textContent = t("Importing from SimBrief…"); renderApp(await post("/api/simbrief/fetch", {}));
     };
+    if ($("fc-sbplan")) $("fc-sbplan").onclick = () => sbPlan(null);
+    if ($("fc-sb-now")) $("fc-sb-now").onclick = () => fcSbPoll();
+    if ($("fc-sb-stop")) $("fc-sb-stop").onclick = () => { fcSbStop(); renderFlightCard(true); };
+    $("fc-file").onclick = () => $("fc-file-in").click();
+    $("fc-file-in").onchange = () => {
+      const file = $("fc-file-in").files[0]; if (!file) return;
+      if (file.size > 2000000) { $("fc-msg").textContent = t("That file is too big for a flight plan"); return; }
+      const rd = new FileReader();
+      rd.onload = async () => fcUsePlan(await post("/api/plan/parse", { name: file.name, text: String(rd.result || "") }), file.name);
+      rd.readAsText(file);
+    };
+    $("fc-text").onclick = () => { FC.textOpen = true; $("fc-text-box").style.display = ""; $("fc-text-in").focus(); };
+    $("fc-text-in").oninput = () => { FC.textVal = $("fc-text-in").value; };
+    $("fc-text-no").onclick = () => { FC.textOpen = false; renderFlightCard(true); };
+    $("fc-text-go").onclick = async () => fcUsePlan(await post("/api/plan/parse", { text: $("fc-text-in").value }), "");
+    $("fc-text-in").onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("fc-text-go").click(); };
     $("fc-plan").onclick = () => { FC.mode = "plan"; renderFlightCard(); };
     wireFcMenu(null, connected, false);
     $("fc-free").onclick = () => { lsSet("flare.free", "1"); renderFlightCard(); };
@@ -641,7 +675,10 @@ function renderFlightCard(force) {
   if (mode === "plan") {
     const g = FC.prefill || f || {};
     if (FC.acId === undefined) FC.acId = g.hangar_id || null;
-    card.innerHTML = head(t("Plan your flight"), "") + `<div class="fc-body">${acPicker()}<div class="fc-form">
+    const from = FC.prefill && FC.prefill.format ? `<div class="fc-from">${FC.prefill.file ? "📁 " + esc(FC.prefill.file) : "⌨️ " + t("Your route")}
+      ${FC.prefill.waypoints && FC.prefill.waypoints.length ? ` · ${FC.prefill.waypoints.length} ${t("waypoints")}` : ""}
+      ${!g.origin || !g.destination ? ` · <span class="bad">${t("Add the airports it doesn't say")}</span>` : ""}</div>` : "";
+    card.innerHTML = head(t("Plan your flight"), "") + `<div class="fc-body">${from}${acPicker()}<div class="fc-form">
       <input class="wiz-input" id="fp-callsign" placeholder="${t("Callsign")}" maxlength="10" value="${esc(g.callsign || "")}">
       <input class="wiz-input" id="fp-aircraft" placeholder="${t("Type")} (A20N)" maxlength="4" value="${esc(g.aircraft || "")}">
       <input class="wiz-input" id="fp-origin" placeholder="${t("From")} (EGJJ)" maxlength="4" value="${esc(g.origin || "")}">
@@ -654,7 +691,9 @@ function renderFlightCard(force) {
       <select class="wiz-input" id="fp-net"><option value="">${t("Offline")}</option>${Object.entries(NETWORKS).map(([k, n]) =>
         `<option value="${k}" ${(g.net || ((appInfo || {}).settings || {}).network || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select>
       <input class="wiz-input full" id="fp-route" placeholder="${t("Route (optional)")}" value="${esc(g.route || "")}"></div>
-      <div class="fc-actions" style="margin-top:12px"><button class="btn primary" id="fp-go">${t("Start flight")}</button><button class="btn" id="fp-back">${t("Back")}</button></div>
+      <div class="fc-actions" style="margin-top:12px"><button class="btn primary" id="fp-go">${t("Start flight")}</button>
+        <button class="btn" id="fp-sb" title="${t("Open these details on SimBrief to build a full plan")}">🧭 ${t("Plan on SimBrief")}</button>
+        <button class="btn" id="fp-back">${t("Back")}</button></div>
       <div class="msg" id="fp-msg"></div></div>`;
     $("fp-back").onclick = () => { FC.mode = null; FC.prefill = null; FC.acId = undefined; renderFlightCard(); };
     $("fp-go").onclick = async () => {
@@ -662,9 +701,14 @@ function renderFlightCard(force) {
       await post("/api/settings", { network: val("net") });
       const r = await post("/api/flight/manual", { callsign: val("callsign"), aircraft: val("aircraft"), origin: val("origin"), destination: val("destination"),
         alternate: val("alternate"), cruise_alt: val("cruise"), registration: val("registration"), route: val("route"), hangar_id: FC.acId || null,
-        sched_out: val("sched_out"), sched_in: val("sched_in") });
+        sched_out: val("sched_out"), sched_in: val("sched_in"), waypoints: fpWaypoints(val("origin"), val("destination")) });
       if (r.error) { $("fp-msg").textContent = t(r.error); return; }
       FC.mode = null; FC.prefill = null; FC.acId = undefined; lsSet("flare.free", "0"); loadApp();
+    };
+    $("fp-sb").onclick = () => {
+      const val = (id) => $("fp-" + id).value.trim();
+      sbPlan({ orig: val("origin"), dest: val("destination"), type: val("aircraft"), altn: val("alternate"), route: val("route"),
+        reg: val("registration"), callsign: val("callsign"), fl: (val("cruise").replace(/\D/g, "") || "") });
     };
     wireAcPicker();
     return;
@@ -793,6 +837,43 @@ function renderFlightCard(force) {
       : t("End this flight? You haven't landed yet, so it won't be logged. Flare clears the plan."))) return;
     endNow();
   };
+}
+
+// ---- other ways in to a plan: a flight plan file, a typed route, or one built on SimBrief now
+// the file's own waypoints go with the plan only while its airports are still the ones you start with
+function fpWaypoints(o, d) {
+  const p = FC.prefill;
+  if (!p || !p.waypoints || !p.waypoints.length) return null;
+  return (p.origin || "").toUpperCase() === o.trim().toUpperCase() && (p.destination || "").toUpperCase() === d.trim().toUpperCase() ? p.waypoints : null;
+}
+function fcUsePlan(r, file) {
+  if (!r || r.error) { FC.msg = ""; $("fc-msg").textContent = t((r && r.error) || "Couldn't read that flight plan"); return; }
+  FC.prefill = { ...r, file, cruise_alt: r.cruise_alt || null };
+  FC.textOpen = false; FC.textVal = ""; FC.mode = "plan"; renderFlightCard(true);
+}
+// SimBrief's own planner, with what you've typed so far filled in (its Dispatch Redirect address)
+function sbPlan(fields) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(fields || {})) if (v) q.set(k, String(v).toUpperCase());
+  if (q.get("fl") && +q.get("fl") < 1000) q.set("fl", +q.get("fl") * 100);
+  const url = "https://dispatch.simbrief.com/options/custom" + (q.toString() ? "?" + q : "");
+  if (webNative()) { webAdd(url, false); webToggle(true); } else post("/api/open", { url });
+  const sb = ((appInfo || {}).settings || {}).simbrief_user;
+  FC.mode = null;
+  if (!sb) { FC.msg = t("Add your SimBrief username in Settings so Flare can import the plan when it's ready."); renderFlightCard(true); return; }
+  fcSbStop(); FC.msg = "";
+  FC.sbWait = { since: Math.floor(Date.now() / 1000) - 5, until: Date.now() + 45 * 60000 };
+  FC.sbTimer = setInterval(fcSbPoll, 15000);
+  renderFlightCard(true);
+}
+async function fcSbPoll() {
+  const w = FC.sbWait; if (!w) return;
+  if (Date.now() > w.until) { fcSbStop(); FC.msg = t("Stopped waiting for SimBrief. Import the plan when it's ready."); renderFlightCard(true); return; }
+  try { renderApp(await post("/api/simbrief/fetch", { newer_than: w.since })); } catch (e) { /* try again next time */ }
+}
+function fcSbStop() {
+  if (FC.sbTimer) clearInterval(FC.sbTimer);
+  FC.sbTimer = null; FC.sbWait = null;
 }
 
 // off blocks and on blocks in real (UTC) time, against the schedule: actual once it's happened, estimated before

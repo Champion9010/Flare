@@ -347,6 +347,18 @@ body.view-lb #home, body.view-lb .rview, body.view-lb #badges, body.view-lb #sta
 .fc-opt .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; flex: none;
   background: rgba(255,122,0,.14); }
 .fc-opt b { display: block; font-size: 14px; } .fc-opt small { color: var(--muted); font-size: 12px; }
+.fc-opt small .bad, .fc-from .bad { color: var(--bad); }
+.fc-or { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.fc-or::before, .fc-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.fc-opt-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fc-opt-pair .fc-opt { padding: 9px 10px; gap: 9px; } .fc-opt-pair .fc-opt .ic { width: 30px; height: 30px; font-size: 15px; }
+.fc-opt-pair .fc-opt b { font-size: 13px; } .fc-opt-pair .fc-opt small { font-size: 11px; }
+.fc-text-box { margin: 0 0 10px; } .fc-text-box textarea { width: 100%; box-sizing: border-box; resize: vertical; font: 12px/1.4 ui-monospace, Consolas, monospace; }
+.fc-text-box .row { gap: 8px; margin-top: 6px; }
+.fc-wait { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 8px; border: 1px dashed var(--brand); border-radius: 12px; background: rgba(255,122,0,.07); }
+.fc-wait b { display: block; font-size: 13px; } .fc-wait small { color: var(--muted); font-size: 11.5px; } .fc-wait .btn { padding: 5px 9px; font-size: 12px; white-space: nowrap; }
+.fc-wait .spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: gndspin .8s linear infinite; }
+.fc-from { font-size: 12px; color: var(--muted); margin: -2px 0 10px; }
 .fc-route { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; }
 .fc-route .ap { font: 800 26px/1 system-ui; letter-spacing: .02em; } .fc-route .ap small { display: block; font: 500 11px/1.4 system-ui; color: var(--muted); }
 .fc-track { flex: 1; position: relative; height: 26px; }
