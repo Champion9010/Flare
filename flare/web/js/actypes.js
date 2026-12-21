@@ -234,7 +234,7 @@ function acModel(type) { const d = acDesignator(type); return AC_MODELS[d] ? d :
 const AC_SIZES = { narrow: 1, wide: 1.55, quad: 1.75, rearjet: 0.82, bizjet: 0.7, turboprop: 0.8, turboprop4: 1.15, twin: 0.55,
   single: 0.5, glider: 0.55, fighter: 0.6, delta: 1.4, heli: 0.6, balloon: 0.5, airship: 1.4, drone: 0.45 };
 // how much smaller an aircraft draws while it's on the ground, and the size limits the map keeps to
-const AC_GROUND_SCALE = 0.65, AC_SIZE_MIN = 0.5, AC_SIZE_MAX = 1.85;
+const AC_GROUND_SCALE = 0.65, AC_SIZE_MIN = 0.75, AC_GROUND_MIN = 0.58, AC_SIZE_MAX = 1.85;
 // on the ground: what the network or sim says, else slower than 40 kt (helicopters hover, so only when told)
 function acOnGround(p) {
   if (!p) return false;
@@ -244,7 +244,7 @@ function acOnGround(p) {
 // the scale an aircraft draws at on the map: its type's size, smaller on the ground
 function acMapScale(type, onGround = false) {
   const s = Math.max(AC_SIZE_MIN, Math.min(AC_SIZE_MAX, acIconFor(type).size));
-  return onGround ? Math.max(AC_SIZE_MIN, s * AC_GROUND_SCALE) : s;
+  return onGround ? Math.max(AC_GROUND_MIN, s * AC_GROUND_SCALE) : s;
 }
 const AC_FAMILY_NAMES = { narrow: "Narrow-body jet", wide: "Wide-body twin jet", quad: "Four-engine jet", rearjet: "Regional jet (rear engines)",
   bizjet: "Business jet", turboprop: "Twin turboprop", turboprop4: "Four-engine turboprop", twin: "Light twin", single: "Single-engine",

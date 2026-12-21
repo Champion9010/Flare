@@ -654,7 +654,7 @@ function trafficLayerClass() { return TrafficLayer || (TrafficLayer = L.Layer.ex
     const ctx = c.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.x, size.y);
-    const z = this._zoom, sc = (z < 4 ? 13 : z < 6 ? 16 : z < 9 ? 19 : 22) / 24;
+    const z = this._zoom, sc = (z < 4 ? 15 : z < 6 ? 18 : z < 9 ? 21 : 24) / 24;
     this._pts = [];
     if (this.trails) {                                  // recent trails first, under the aircraft
       ctx.lineWidth = z < 6 ? 1 : 1.6; ctx.lineJoin = "round";
