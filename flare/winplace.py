@@ -101,7 +101,8 @@ class _Win:
 
         class MONITORINFO(ctypes.Structure):
             _fields_ = [("cbSize", w.DWORD), ("rcMonitor", w.RECT), ("rcWork", w.RECT), ("dwFlags", w.DWORD)]
-        proc = ctypes.WINFUNCTYPE(w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
+        proc = ctypes.WINFUNCTYPE(  # type: ignore[attr-defined,unused-ignore]
+            w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
 
         def each(mon, hdc, rect, data):
             mi = MONITORINFO()
