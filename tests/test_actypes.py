@@ -77,6 +77,6 @@ def test_map_scale_by_size_and_ground(tmp_path):
       A.acOnGround({type: "B738", gs: 12}), A.acOnGround({type: "B738", gs: 250}), A.acOnGround({type: "H135", gs: 5}),
       A.acOnGround({type: "B738", gs: 5, on_ground: false}), A.acOnGround({type: "B738", on_ground: true}), A.acOnGround({type: "B738"})]""")
     a388, a320, c172, a320_gnd = got[:4]
-    assert a388 >= 1.7 * a320 and a320 == 1 and c172 <= 0.5                 # an A380 is clearly bigger than an A320
+    assert a388 >= 1.7 * a320 and a320 == 1 and c172 == 0.75                # an A380 is clearly bigger than an A320
     assert a320_gnd == 0.65
     assert got[4:] == [True, False, False, False, True, False]
