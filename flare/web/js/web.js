@@ -81,21 +81,22 @@ function webNote(msg) { $("wd-note").textContent = msg; $("wd-note").classList.t
 
 function webSavedCount() { return WEB.tabs.filter((x) => x.name).length; }
 
-// saved tabs get their own buttons on the map's right-edge bar, above New Tab
+// saved tabs get their own buttons on the map's right-edge bar, under New Tab
 function webRail() {
   const rail = $("side-rail"), nt = $("sr-web");
   if (!rail || !nt) return;
   rail.querySelectorAll(".sr-saved").forEach((b) => b.remove());
   const active = webTab();
+  let after = nt;
   for (const x of WEB.tabs.filter((y) => y.name)) {
     const b = document.createElement("button");
     b.className = "sr-b sr-saved" + (WEB.open && x.id === WEB.active ? " on" : "");
     b.dataset.tab = x.id;
     b.title = `${x.name}: your saved tab (${webHost(x.url) || "web"})`;
     b.innerHTML = `<span class="sr-ic">${x.icon ? `<img src="${esc(x.icon)}" alt="">` : "🔖"}</span><span class="sr-l">${esc(x.name)}</span>`;
-    rail.insertBefore(b, nt);
+    after.after(b); after = b;
   }
-  nt.classList.toggle("on", WEB.open && !(active && active.name));
+  nt.classList.toggle("on", WEB.open && !!active && !active.name && !active.url);
 }
 // a saved tab's button: open the panel on it, or put the panel away when it's already showing
 function webOpenSaved(id) {
@@ -103,15 +104,14 @@ function webOpenSaved(id) {
   WEB.active = id;
   webToggle(true);
 }
-// New Tab on the right-edge bar: the panel on an ordinary tab (the one you were on, or a fresh one)
-function webOpenUnsaved() {
+// New Tab on the right-edge bar: a fresh, empty tab (an empty one that's already there is reused); again to put it away
+function webNewTab() {
   const t = webTab();
-  if (WEB.open && t && !t.name) { webToggle(false); return; }
-  if (!t || t.name) {
-    const plain = WEB.tabs.filter((x) => !x.name);
-    if (plain.length) WEB.active = plain[plain.length - 1].id; else webAdd("", false);
-  }
+  if (WEB.open && t && !t.name && !t.url) { webToggle(false); return; }
+  const blank = WEB.tabs.find((x) => !x.name && !x.url);
+  if (blank) WEB.active = blank.id; else webAdd("", false);
   webToggle(true);
+  $("wd-url").focus();
 }
 
 function webDefaultName(t) {
@@ -221,7 +221,7 @@ function webToggle(open = !WEB.open) {
 
 // ---- wiring
 $("btn-web").onclick = () => webToggle();
-if ($("sr-web")) $("sr-web").onclick = () => webOpenUnsaved();     // the same panel from the bar on the map's right edge
+if ($("sr-web")) $("sr-web").onclick = () => webNewTab();     // the same panel from the bar on the map's right edge
 if ($("side-rail")) $("side-rail").addEventListener("click", (e) => {
   const b = e.target.closest(".sr-saved"); if (b) webOpenSaved(b.dataset.tab);
 });
