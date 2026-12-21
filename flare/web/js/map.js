@@ -26,7 +26,7 @@ function mapTiles() {
   if (token && !mapboxFailed && MAPBOX_STYLES[key]) {
     // Mapbox raster tiles (512px tiles, so zoomOffset -1)
     MAP.tiles = L.tileLayer(`https://api.mapbox.com/styles/v1/${MAPBOX_STYLES[key]}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
-      { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 20, noWrap: true, updateWhenZooming: false, keepBuffer: 4 }).addTo(MAP.map);
+      { attribution: MAPBOX_ATTR, tileSize: 512, zoomOffset: -1, maxZoom: 20, updateWhenZooming: false, keepBuffer: 4 }).addTo(MAP.map);
     let errors = 0, loaded = 0;
     MAP.tiles.on("tileload", () => loaded++);
     MAP.tiles.on("tileerror", () => {
@@ -37,7 +37,7 @@ function mapTiles() {
     });
   } else {
     if (key === "streets" || key === "satellite") key = isDark() ? "dark" : "light";
-    MAP.tiles = L.tileLayer(TILES[key][0], { attribution: TILES[key][1], maxZoom: 20, maxNativeZoom: 19, noWrap: true, updateWhenZooming: false, keepBuffer: 4,
+    MAP.tiles = L.tileLayer(TILES[key][0], { attribution: TILES[key][1], maxZoom: 20, maxNativeZoom: 19, updateWhenZooming: false, keepBuffer: 4,
       className: TILES[key][2] }).addTo(MAP.map);
   }
   MAP.tiles.bringToBack();
@@ -282,8 +282,10 @@ function drawPlan(points, procs, flight) {
 async function openMap() {
   try { await loadLeaflet(); } catch (e) { $("map").innerHTML = `<div class="empty">${t("The map couldn't load.")}</div>`; return; }
   if (!MAP.map) {
-    // one world only: no repeated copies, and you can't zoom out past the point where it fills the window
-    MAP.map = L.map("map", { zoomControl: false, worldCopyJump: false, maxZoom: 20, maxBounds: [[-85, -180], [85, 180]],
+    // the world repeats east and west, so dragging never hits an edge (worldCopyJump brings the view back onto the
+    // middle copy once its centre crosses 180°, where the markers are); north and south stop at the poles, and you
+    // can't zoom out past the point where the world fills the window
+    MAP.map = L.map("map", { zoomControl: false, worldCopyJump: true, maxZoom: 20, maxBounds: [[-85, -1e5], [85, 1e5]],
       maxBoundsViscosity: 1, preferCanvas: true, zoomSnap: 0.5, zoomDelta: 0.5, wheelPxPerZoomLevel: 110,
       wheelDebounceTime: 25 }).setView([51.5, -0.1], 5);
     MAP.traffic = new (trafficLayerClass())().addTo(MAP.map);
