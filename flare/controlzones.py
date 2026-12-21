@@ -1,6 +1,8 @@
-"""The real control zones (CTR, or class B/C/D in the US) around airports, for online towers VATGlasses doesn't cover.
+"""The real control zones (CTR, or class B/C/D in the US) around airports, for the towers online.
 
-Read from navdata already on this PC, never downloaded or passed on:
+Flare's own set comes first (OwnZones): flare/data/airspace.json.gz, made by tools/build_airspace.py from the FAA's data
+(public domain) and openAIP's (credited on the map). For airports it doesn't have, ControlZones reads the navdata already
+on this PC, which is never downloaded or passed on:
 - Navigraph's DFD database (see procedures.py), table tbl_uc_controlled_airspace: every published control zone, on
   the current AIRAC;
 - X-Plane's atc.dat, whose tower controllers have outlines.
@@ -10,6 +12,8 @@ sit inside a neighbour's (Le Bourget in Paris's) get the neighbour's.
 """
 from __future__ import annotations
 
+import gzip
+import json
 import logging
 import math
 import threading
@@ -24,6 +28,8 @@ ARC_STEP_DEG = 3
 NM_PER_DEG = 60.0
 # airspace types in the DFD data: M control zone, Q military control zone; D, E, F are class B, C and D (mostly US)
 CTR_TYPES, CLASS_TYPES = ("M", "Q"), ("F", "E", "D")
+OWN = Path(__file__).parent / "data" / "airspace.json.gz"
+OWN_TYPES = {"B": "D", "C": "E", "D": "F", "Q": "Q"}                    # its types as the DFD data has them; the rest M
 XP_ATC = (("Custom Data", "atc.dat"), ("Resources", "default scenery", "1200 atc data", "Earth nav data", "atc.dat"))
 
 
@@ -34,12 +40,14 @@ class Piece(NamedTuple):
     code: str                   # which part of the zone; Z is the outline of all its parts
     name: str
     points: list                # [[lat, lon], ...], closed
+    by: str = ""                # whose data it is, where it has to be credited
 
 
 class Zone(NamedTuple):
     airport: str                # whose zone it is
     name: str
     polys: list                 # outlines, each [[lat, lon], ...]
+    by: str = ""
 
 
 # ------------------------------------------------------------------------------------------------------- shapes
@@ -174,6 +182,14 @@ def from_atc_dat(path: Path) -> list[Piece]:
     return out
 
 
+def from_own(path: Path) -> list[Piece]:
+    """Flare's own data. The FAA names airports by their three letters: they're kept as Kxxx, and the few that aren't
+    (Alaska, Hawaii, Puerto Rico) are found by where they are."""
+    zones = json.loads(gzip.decompress(path.read_bytes()))["zones"]
+    return [Piece("K" + apt if by == "FAA" and len(apt) == 3 else apt, OWN_TYPES.get(typ, "M"), "", "", name, p, by)
+            for apt, typ, name, by, polys in zones for p in polys]
+
+
 # ------------------------------------------------------------------------------------------------------ picking
 def _own(pieces: list[Piece], pos: Optional[tuple]) -> Optional[Zone]:
     """An airport's zone from its own pieces."""
@@ -189,7 +205,7 @@ def _own(pieces: list[Piece], pos: Optional[tuple]) -> Optional[Zone]:
             parts = [p for p in parts if inside(pos[0], pos[1], p.points)] or parts
         if whole and (not parts or (len(parts) > 1 and types[0] in ("M", "F"))):
             parts = whole[:1]
-        return Zone(parts[0].airport, parts[0].name, [p.points for p in parts])
+        return Zone(parts[0].airport, parts[0].name, [p.points for p in parts], parts[0].by)
     return None
 
 
@@ -253,6 +269,16 @@ class ControlZones:
                               if s <= la <= n and w <= lo <= e and p.code != "Z" and inside(la, lo, p.points)]
                     if around:
                         p = min(around, key=lambda x: x[0])[1]
-                        z = Zone(p.airport, p.name, [p.points])
+                        z = Zone(p.airport, p.name, [p.points], p.by)
                 self._zones[icao] = z
             return self._zones[icao]
+
+
+class OwnZones(ControlZones):
+    """Flare's own control zones, shipped with it."""
+    def __init__(self, path: Path = OWN):
+        super().__init__(lambda: [], lambda: [])
+        self.path = path
+
+    def _sources(self) -> list:
+        return [(self.path, from_own)]
