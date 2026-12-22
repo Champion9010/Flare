@@ -68,6 +68,12 @@ def apply_landing(rep: dict, override: Optional[str] = None) -> None:
     t["label"] = label_for(vs, p)
     from .limits import landing_limits
     rep["limits"] = landing_limits(rep, p.key)
+    from .overweight import explain
+    why = explain(rep)
+    if why:
+        rep["overweight_why"] = why
+    else:
+        rep.pop("overweight_why", None)
     if rep["limits"] and rep["limits"]["hard_landing"]:
         t["label"] = "Inspection required"
     sc = rep.get("score")

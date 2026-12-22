@@ -138,6 +138,21 @@ class Logbook:
             report["id"] = lid
             return lid
 
+    def update_landing(self, lid: int, report: dict) -> bool:
+        """Replace a landing's report (its OFP came in after it was logged)."""
+        with self._lock:
+            cur = self._db.execute("UPDATE landings SET report=? WHERE id=?", (json.dumps(report), lid))
+            if cur.rowcount:
+                self._put_summary("landing", lid, report)
+            self._db.commit()
+            return cur.rowcount > 0
+
+    def flight_of_landing(self, lid: int) -> Optional[dict]:
+        """The logged flight that ended with this landing."""
+        row = self.query_one("SELECT id FROM summaries WHERE kind = 'flight' AND json_extract(summary, '$.landing_id') = ?"
+                             " AND json_extract(summary, '$.cloud_uid') IS NULL ORDER BY id DESC", (lid,))
+        return self.get_flight(row["id"]) if row else None
+
     def get(self, lid: int) -> Optional[dict]:
         with self._lock:
             row = self._db.execute("SELECT id, report FROM landings WHERE id=?", (lid,)).fetchone()

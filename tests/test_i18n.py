@@ -10,12 +10,13 @@ from flare.achievements import BADGES, EVENTS, MILESTONES
 ROOT = Path(__file__).resolve().parent.parent
 I18N = ROOT / "flare" / "web" / "i18n.js"
 COACHING = ROOT / "flare" / "coaching.py"
+OVERWEIGHT = ROOT / "flare" / "overweight.py"
 
 
-def tip_ids():
+def tip_ids(path=COACHING):
     """The template id is the third argument of every _tip(...) call in coaching.py."""
     import ast
-    tree = ast.parse(COACHING.read_text(encoding="utf-8"))
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     return {n.args[2].value for n in ast.walk(tree)
             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_tip" and len(n.args) >= 3}
 
@@ -38,6 +39,7 @@ def test_every_tip_and_badge_is_translated(tmp_path):
     assert data["langs"] == ["en", "de", "fr", "es"]
     ids = tip_ids()
     assert len(ids) == 38
+    ids |= tip_ids(OVERWEIGHT)
     for lang in ("de", "fr", "es"):
         assert ids <= set(data["tips"][lang]), (lang, ids - set(data["tips"][lang]))
         assert {b.id for b in BADGES} | {m.id for m in MILESTONES} | {e.id for e in EVENTS} <= set(data["badges"][lang]), lang

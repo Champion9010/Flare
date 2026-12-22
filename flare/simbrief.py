@@ -415,6 +415,8 @@ def landing_context(flight: Optional[dict], report: dict) -> Optional[dict]:
                                                                               ctx["at_destination"]) else None
     _weights(ctx, flight, (report.get("touchdown") or {}).get("weight_lb"), "planned_ldw", "max_ldw")
     _landing_fuel(ctx, flight, (report.get("touchdown") or {}).get("fuel_lb"))
+    from .overweight import ofp_weights
+    ctx["ofp"] = ofp_weights(flight)               # kept with the landing, to explain an overweight one
     return ctx
 
 

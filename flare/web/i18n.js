@@ -1979,3 +1979,47 @@ Object.assign(I18N.fr, { "Flare Premium is free": "Flare Premium est gratuit", "
   "Your finished flights are then backed up to the Flare service. You can turn it off at any time.": "Vos vols terminés sont alors sauvegardés sur le service Flare. Vous pouvez le désactiver à tout moment.", "Turn on Flare Premium in Settings to create a party (it's free). Anyone can join one.": "Activez Flare Premium dans les réglages pour créer un groupe (c'est gratuit). Tout le monde peut en rejoindre un." });
 Object.assign(I18N.es, { "Flare Premium is free": "Flare Premium es gratis", "Turn it on to get:": "Actívalo para tener:", "Turn on Flare Premium": "Activar Flare Premium", "Turn off": "Desactivar", "Free, and on for your account": "Gratis y activado en tu cuenta",
   "Your finished flights are then backed up to the Flare service. You can turn it off at any time.": "Tus vuelos terminados se guardan entonces en el servicio de Flare. Puedes desactivarlo cuando quieras.", "Turn on Flare Premium in Settings to create a party (it's free). Anyone can join one.": "Activa Flare Premium en los ajustes para crear un grupo (es gratis). Cualquiera puede unirse." });
+
+// Why a landing was overweight, against the OFP (overweight.py)
+Object.assign(I18N_TIPS.de, {
+  "ow_type": "Du bist eine {flown} geflogen, der OFP war aber für eine {plan} erstellt. Seine Gewichte und sein Maximum passen daher nicht zu diesem Flugzeug. Plane den Flug mit dem richtigen Typ neu.",
+  "ow_plan": "Schon der OFP lag über dem Limit: Er plante eine Landung mit {plan} {u}, über dem Maximum von {max} {u}. Plane weniger Zuladung oder weniger Extrakraftstoff.",
+  "ow_tight": "Der OFP ließ fast keinen Spielraum: Er plante eine Landung mit {plan} {u}, nur {margin} {u} unter dem Maximum von {max} {u}, und du bist {more} {u} schwerer als geplant gelandet.",
+  "ow_zfw": "Das Flugzeug war ohne Treibstoff {more} {u} schwerer beladen als im OFP (Leertankgewicht {act} {u}, geplant {plan} {u}). Prüfe, ob Passagiere und Fracht im Simulator dem OFP entsprechen.",
+  "ow_fuel": "Du bist mit {more} {u} mehr Treibstoff als geplant gestartet ({act} {u}, geplant {plan} {u}). Tanke den Blockkraftstoff aus dem OFP.",
+  "ow_tow": "Du bist {more} {u} schwerer als geplant gestartet ({act} {u}, geplant {plan} {u}). Prüfe, ob Zuladung und Treibstoff dem OFP entsprechen.",
+  "ow_left": "Du bist mit {more} {u} mehr Treibstoff als geplant gelandet ({act} {u}, geplant {plan} {u}).",
+  "ow_early": "Du bist in {at} statt in {dest} gelandet, daher waren noch {more} {u} des Reisekraftstoffs an Bord (verbraucht {act} {u}, geplant {plan} {u}). Wenn es nicht eilt, verbrenne ihn vorher in der Warteschleife.",
+  "ow_burn": "Du hast {more} {u} weniger Treibstoff verbraucht als geplant ({act} {u}, geplant {plan} {u}), und was du nicht verbrauchst, landet mit dir. Abkürzungen, Rückenwind oder eine bessere Flughöhe sind typische Gründe.",
+  "ow_more": "Du bist {more} {u} schwerer gelandet als im OFP geplant ({act} {u}, geplant {plan} {u}).",
+  "ow_near": "Der OFP plante eine Landung mit {plan} {u}, nahe am Maximum von {max} {u}."
+});
+Object.assign(I18N.de, {"Why it was overweight": "Warum es Übergewicht war", "Zero fuel weight": "Leertankgewicht", "Take-off fuel": "Startkraftstoff", "Take-off weight": "Startgewicht", "Trip fuel burned": "Verbrauchter Reisekraftstoff", "Fuel at landing": "Kraftstoff bei der Landung", "Landing weight": "Landegewicht", "Maximum landing weight": "Maximales Landegewicht", "Actual": "Ist", "Difference": "Differenz", "{0} over": "{0} darüber"});
+Object.assign(I18N_TIPS.fr, {
+  "ow_type": "Vous avez volé en {flown}, mais l'OFP était fait pour un {plan} : ses masses et son maximum ne correspondent pas à cet avion. Replanifiez le vol avec le bon type.",
+  "ow_plan": "L'OFP dépassait déjà la limite : il prévoyait un atterrissage à {plan} {u}, au-dessus du maximum de {max} {u}. Prévoyez moins de charge ou moins de carburant supplémentaire.",
+  "ow_tight": "L'OFP ne laissait presque aucune marge : il prévoyait un atterrissage à {plan} {u}, seulement {margin} {u} sous le maximum de {max} {u}, et vous avez atterri {more} {u} plus lourd que prévu.",
+  "ow_zfw": "L'avion était chargé de {more} {u} de plus que l'OFP, hors carburant (masse sans carburant de {act} {u}, prévue {plan} {u}). Vérifiez que les passagers et le fret chargés dans le simulateur correspondent à l'OFP.",
+  "ow_fuel": "Vous avez décollé avec {more} {u} de carburant de plus que prévu ({act} {u}, prévu {plan} {u}). Chargez le carburant bloc de l'OFP.",
+  "ow_tow": "Vous avez décollé {more} {u} plus lourd que prévu ({act} {u}, prévu {plan} {u}). Vérifiez que la charge et le carburant correspondent à l'OFP.",
+  "ow_left": "Vous avez atterri avec {more} {u} de carburant de plus que prévu ({act} {u}, prévu {plan} {u}).",
+  "ow_early": "Vous avez atterri à {at} au lieu de {dest} : {more} {u} du carburant d'étape étaient encore à bord (consommé {act} {u}, prévu {plan} {u}). Sans urgence, consommez-le d'abord en attente.",
+  "ow_burn": "Vous avez consommé {more} {u} de carburant de moins que prévu ({act} {u}, prévu {plan} {u}), et ce que vous ne consommez pas reste à bord à l'atterrissage. Raccourcis, vent arrière ou meilleur niveau en sont des causes courantes.",
+  "ow_more": "Vous avez atterri {more} {u} plus lourd que prévu par l'OFP ({act} {u}, prévu {plan} {u}).",
+  "ow_near": "L'OFP prévoyait un atterrissage à {plan} {u}, proche du maximum de {max} {u}."
+});
+Object.assign(I18N.fr, {"Why it was overweight": "Pourquoi la surcharge", "Zero fuel weight": "Masse sans carburant", "Take-off fuel": "Carburant au décollage", "Take-off weight": "Masse au décollage", "Trip fuel burned": "Carburant d'étape consommé", "Fuel at landing": "Carburant à l'atterrissage", "Landing weight": "Masse à l'atterrissage", "Maximum landing weight": "Masse maximale à l'atterrissage", "Actual": "Réel", "Difference": "Écart", "{0} over": "{0} de trop"});
+Object.assign(I18N_TIPS.es, {
+  "ow_type": "Volaste un {flown}, pero el OFP era para un {plan}, así que sus pesos y su máximo no corresponden a este avión. Vuelve a planificar el vuelo con el tipo correcto.",
+  "ow_plan": "El propio OFP superaba el límite: preveía aterrizar con {plan} {u}, por encima del máximo de {max} {u}. Planifica menos carga o menos combustible extra.",
+  "ow_tight": "El OFP casi no dejaba margen: preveía aterrizar con {plan} {u}, solo {margin} {u} por debajo del máximo de {max} {u}, y aterrizaste con {more} {u} más de lo previsto.",
+  "ow_zfw": "El avión iba cargado con {more} {u} más que el OFP sin contar el combustible (peso sin combustible de {act} {u}, previsto {plan} {u}). Comprueba que los pasajeros y la carga del simulador coincidan con el OFP.",
+  "ow_fuel": "Despegaste con {more} {u} más de combustible de lo previsto ({act} {u}, previsto {plan} {u}). Carga el combustible de bloque del OFP.",
+  "ow_tow": "Despegaste con {more} {u} más de peso de lo previsto ({act} {u}, previsto {plan} {u}). Comprueba que la carga y el combustible coincidan con el OFP.",
+  "ow_left": "Aterrizaste con {more} {u} más de combustible de lo previsto ({act} {u}, previsto {plan} {u}).",
+  "ow_early": "Aterrizaste en {at} en vez de {dest}, así que aún quedaban a bordo {more} {u} del combustible del viaje (consumido {act} {u}, previsto {plan} {u}). Si no hay prisa, consúmelo antes en espera.",
+  "ow_burn": "Consumiste {more} {u} menos de combustible de lo previsto ({act} {u}, previsto {plan} {u}), y lo que no consumes sigue a bordo al aterrizar. Los atajos, el viento de cola o un nivel mejor suelen ser la causa.",
+  "ow_more": "Aterrizaste con {more} {u} más de lo previsto en el OFP ({act} {u}, previsto {plan} {u}).",
+  "ow_near": "El OFP preveía aterrizar con {plan} {u}, cerca del máximo de {max} {u}."
+});
+Object.assign(I18N.es, {"Why it was overweight": "Por qué hubo sobrepeso", "Zero fuel weight": "Peso sin combustible", "Take-off fuel": "Combustible al despegue", "Take-off weight": "Peso al despegue", "Trip fuel burned": "Combustible de viaje consumido", "Fuel at landing": "Combustible al aterrizar", "Landing weight": "Peso al aterrizaje", "Maximum landing weight": "Peso máximo de aterrizaje", "Actual": "Real", "Difference": "Diferencia", "{0} over": "{0} de más"});

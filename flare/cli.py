@@ -84,6 +84,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     app.hangar = engine.hangar
     engine.flight_done = app.flight_finished
     if not a.demo:
+        engine.late_ofp = app.late_ofp
+    if not a.demo:
         engine.hangar.start_photos()          # photos of your aircraft from Planespotters.net
     from .networks import Networks
     engine.networks = Networks(HOME, runways=lambda: detector.runways)

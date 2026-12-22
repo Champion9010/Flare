@@ -96,6 +96,7 @@ class Engine:
         self.metars: Any = None              # live METAR cache for the EFB
         self.last_sample_wall = 0.0     # wall-clock time of the newest sample
         self.annotate: Any = None            # optional callback that enriches reports (e.g. SimBrief flight)
+        self.late_ofp: Any = None            # a copy of a landing with its OFP fetched from SimBrief, set by the app
         from .hangar import Hangar
         self.hangar = Hangar(logbook)   # the pilot's aircraft: location, hours and flights
         self.paused = False             # "Pause tracking": samples still reach the map, nothing is logged
@@ -224,7 +225,33 @@ class Engine:
         except Exception:
             log.exception("Achievement update failed")
 
+    def _pull_ofp(self, rep: dict, override: Optional[str]) -> None:
+        """An overweight landing flown without a plan loaded: get the pilot's OFP from SimBrief and compare with it."""
+        try:
+            new = self.late_ofp(rep) if self.late_ofp is not None else None
+            if not new:
+                return
+            from . import coaching
+            # scored as it was logged: the OFP only changes the weights and what's said about them
+            coaching.apply_landing(new, override or (rep.get("aircraft_class") or {}).get("key"))
+            if rep.get("aircraft_class"):
+                new["aircraft_class"] = rep["aircraft_class"]
+            if not self.logbook.update_landing(new["id"], new):
+                return                                   # deleted meanwhile
+            rep.update(new)
+            self.hub.publish("landing_update", new)
+            log.info("Landing #%s compared with the OFP %s", new["id"], (new.get("flight") or {}).get("flight"))
+        except Exception:
+            log.exception("Couldn't compare the landing with the OFP")
+
     def _on_event(self, ev: str, rep: dict) -> None:
+        ov: Optional[str] = None
+        if ev in ("touchdown", "landing"):
+            from .overweight import takeoff_facts
+            cur = self.flights.flight or {}
+            off = takeoff_facts(cur.get("departure")) if not cur.get("landing") else None
+            if off:
+                rep["takeoff"] = off                     # for the plan-vs-actual weights
         if self.annotate:
             try:
                 self.annotate(rep)
@@ -270,6 +297,8 @@ class Engine:
                 self._on_flight(fl)
             self.live.add_landing(rep)
             self.hub.publish("landing", rep)
+            if (rep.get("limits") or {}).get("overweight") and not (rep.get("flight") or {}).get("max_ldw"):
+                threading.Thread(target=self._pull_ofp, args=(rep, ov), daemon=True, name="flare-late-ofp").start()
             log.info("Landing #%s logged: score %s (%s)", rep["id"], rep["score"]["total"],
                      rep["score"]["grade"])
 
@@ -871,6 +900,10 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     rep = logbook.get(int(tail)) if tail.isdigit() else None
                 if rep and engine.achievements:
                     rep["badges_earned"] = engine.achievements.for_report("landing", rep["id"])
+                if rep and (rep.get("flight") or {}).get("overweight") and not rep.get("overweight_why"):
+                    from .overweight import backfill
+                    fl = logbook.flight_of_landing(rep["id"])
+                    backfill(rep, logbook.get_departure(fl["departure_id"]) if fl and fl.get("departure_id") else None, fl)
                 return self._json(rep) if rep else self._json({"error": "not found"}, 404)
             if path == "/api/export.csv":
                 return self._send(200, logbook.export_csv().encode(), "text/csv",
