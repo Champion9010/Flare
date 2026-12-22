@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.17] - 2026-12-22
+
+### Changed
+- **Bigger map in the logbook.** The map of your flights above the logbook list is now about twice as tall on most screens. It grows with Flare's window, taking about two-thirds of its height, so there's more room to see your routes.
+
 ## [1.16.14] - 2026-12-21
 
 ### Added
