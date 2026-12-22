@@ -29,7 +29,7 @@ NM_PER_DEG = 60.0
 # airspace types in the DFD data: M control zone, Q military control zone; D, E, F are class B, C and D (mostly US)
 CTR_TYPES, CLASS_TYPES = ("M", "Q"), ("F", "E", "D")
 OWN = Path(__file__).parent / "data" / "airspace.json.gz"
-OWN_TYPES = {"B": "D", "C": "E", "D": "F", "Q": "Q"}                    # its types as the DFD data has them; the rest M
+OWN_TYPES = {"B": "D", "C": "E", "D": "F", "Q": "Q", "W": "W"}          # its types as the DFD data has them; the rest M
 XP_ATC = (("Custom Data", "atc.dat"), ("Resources", "default scenery", "1200 atc data", "Earth nav data", "atc.dat"))
 
 
@@ -101,6 +101,12 @@ def inside(lat: float, lon: float, poly: list) -> bool:
         if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
             hit = not hit
     return hit
+
+
+def clockwise(poly: list) -> list:
+    """The outline run clockwise, so that one drawn inside another is filled too rather than left as a hole."""
+    turn = sum((b[1] - a[1]) * (b[0] + a[0]) for a, b in zip(poly, poly[1:] + poly[:1]))
+    return poly if turn > 0 else poly[::-1]
 
 
 def _area(poly: list) -> float:
@@ -266,12 +272,19 @@ class ControlZones:
                 if z is None and pos:
                     la, lo = pos[0], pos[1]
                     around = [(a, p) for s, w, n, e, a, p in self._pieces
-                              if s <= la <= n and w <= lo <= e and p.code != "Z" and inside(la, lo, p.points)]
+                              if s <= la <= n and w <= lo <= e and p.code != "Z" and p.type != "W" and inside(la, lo, p.points)]
                     if around:
                         p = min(around, key=lambda x: x[0])[1]
                         z = Zone(p.airport, p.name, [p.points], p.by)
                 self._zones[icao] = z
             return self._zones[icao]
+
+    def wider(self, icao: str) -> Optional[Zone]:
+        """The approach area an airport's tower works too when no approach controller is on, where that's published."""
+        with self._lock:
+            self._refresh()
+            p = next((p for p in self._by_apt.get(icao, []) if p.type == "W"), None)
+            return Zone(p.airport, p.name, [p.points], p.by) if p else None
 
 
 class OwnZones(ControlZones):

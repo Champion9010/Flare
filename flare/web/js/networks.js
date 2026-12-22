@@ -950,7 +950,7 @@ async function pollNetworks() {
       for (const [icao, zone] of Object.entries(d.zones || {})) {
         const owners = d.atc.filter((a) => zone.airports.includes(a.callsign.toUpperCase().split("_")[0]) && ["TWR", "GND", "DEL", "ATIS"].includes(a.kind));
         if (!owners.length) continue;
-        const base = { color: ATC_COLORS.TWR, weight: 1.2, dashArray: zone.real ? null : "4 3", fillColor: ATC_COLORS.TWR, fillOpacity: zone.real ? .13 : .07 };
+        const base = { color: ATC_COLORS.TWR, weight: 1.2, dashArray: zone.real ? null : "4 3", fillColor: ATC_COLORS.TWR, fillRule: "nonzero", fillOpacity: zone.real ? .13 : .07 };
         const selKey = net + "|twr:" + icao;
         const layer = L.polygon(zone.polys.map((p) => [p]), base)
           .bindTooltip(`${zone.real ? esc(zone.name || t("Tower area")) : t("Tower area (approximate)")}<br>` + owners.map((a) => `<b>${esc(a.callsign)}</b> ${esc(a.freq || "")}`).join("<br>"), { sticky: true })

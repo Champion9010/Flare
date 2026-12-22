@@ -42,6 +42,9 @@ FAA_CYCLE = dt.date(2026, 11, 26)       # any date the FAA's 28-day data changed
 KINDS = {4: "M", 36: "M", 13: "A", 23: "T", 14: "Q"}
 RANK = "MATQ"
 CTR = 4
+# Approach areas the tower works too when no approach controller is on, by the unit their country's AIP names for them
+# ("Faro TWR / Faro Approach", Portugal's ENR 2.1): {ICAO: (country, openAIP's name)}. They're kept as type W.
+SHARED = {"LPFR": ("pt", "FARO TMA"), "LPMA": ("pt", "MADEIRA TMA")}
 OTHER = 0                               # where Canada's control zones ("VANCOUVER CZ") are filed
 TOWER = 14                              # openAIP's frequency type
 TOLERANCE_NM = 0.03                     # how far a simplified outline may stray from the published one
@@ -280,6 +283,14 @@ def apply_fixes(zones: list[dict], fixes: dict) -> list[dict]:
     return out
 
 
+def shared(country: str, spaces: Iterable[dict]) -> list[dict]:
+    """The approach areas in SHARED that are this country's."""
+    spaces = list(spaces)
+    return [{"apt": icao, "type": "W", "name": name, "polys": [simplify([[q[1], q[0]] for q in f["geometry"]["coordinates"][0]])]}
+            for icao, (cc, name) in SHARED.items() if cc == country
+            for f in spaces if f["properties"].get("name") == name and f["geometry"]["type"] == "Polygon"]
+
+
 def build(folder: Path, today: dt.date) -> dict:
     ccs = countries()
     urls = [f"{OPENAIP}{c}_{k}.geojson" for c in ccs for k in ("asp", "apt")]
@@ -299,6 +310,8 @@ def build(folder: Path, today: dt.date) -> dict:
     have = {z["apt"] for z in world}
     us += [z for z in from_faa_abroad(json.loads(cached(folder, FAA_ABROAD))["features"], apts) if z["apt"] not in have]
     zones = apply_fixes(us + world, json.loads(FIXES.read_text(encoding="utf-8")))
+    for c in sorted({cc for cc, _ in SHARED.values()}):
+        zones += shared(c, features(c, "asp"))
     zones.sort(key=lambda z: (z["apt"], z["type"], z["name"], z["polys"]))
     return {"version": 1, "built": today.isoformat(), "faa": cycle.isoformat(),
             "zones": [[z["apt"], z["type"], z["name"], "FAA" if z.get("us") else z.get("by", "openAIP"), z["polys"]] for z in zones]}

@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import build_airspace as b  # noqa: E402
 
-from flare.controlzones import ControlZones, OwnZones, inside
+from flare.controlzones import ControlZones, OwnZones, clockwise, inside
 from flare.networks import Networks, VatSpy
 
 
@@ -87,6 +87,20 @@ def test_faa_zones_abroad():
 def test_every_fix_says_where_its_from():
     fixes = json.loads(b.FIXES.read_text(encoding="utf-8"))
     assert len(fixes) > 40 and all(f is None or (f["source"] and f["name"] and ("circle" in f) != ("polys" in f)) for f in fixes.values())
+
+
+def test_towers_that_work_their_approach_area():
+    """Faro's tower has the Faro TMA too, but not while Faro Approach is on."""
+    n, spy = Networks(Path("."), airspace=OwnZones(), control_zones=ControlZones(lambda: [], lambda: [])), VatSpy()
+    spy.airports = {"LPFR": (37.0144, -7.9659, "Faro"), "LPPM": (37.1493, -8.5840, "Portimao")}
+    twr, app = {"callsign": "LPFR_TWR", "kind": "TWR"}, {"callsign": "LPFR_APP", "kind": "APP"}
+    alone, both = n.tower_zones([twr], spy)["LPFR"], n.tower_zones([twr, app], spy)["LPFR"]
+    assert alone["name"] == "LPFR CTR + FARO TMA" and len(alone["polys"]) == 2 and alone["by"] == "openAIP"
+    assert both["name"] == "LPFR CTR" and sorted(both["polys"][0]) == sorted(alone["polys"][0])
+    assert inside(37.4, -8.2, alone["polys"][1])
+    assert all(clockwise(p) == p for p in alone["polys"])              # both the same way round, or the inner one's a hole
+    z = n.airspace.get("LPPM", (37.1493, -8.5840))                    # an airfield under the TMA isn't in it
+    assert z is None or "TMA" not in z.name
 
 
 def test_what_ships():
