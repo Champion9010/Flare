@@ -2,10 +2,13 @@
 
 All notable changes to Flare. Newest first.
 
-## [1.17] - 2026-12-22
+## [1.17.1] - 2026-12-22
 
 ### Added
 - **Why a landing was overweight, from your OFP.** An overweight landing's report now has a **Why it was overweight** section that compares the flight with your SimBrief OFP: zero fuel weight, take-off fuel and weight, trip fuel burned, fuel at landing and landing weight, planned and actual. It says in plain words what made the difference: an aircraft loaded heavier than planned, extra fuel, less fuel burned than planned, landing early or diverting, an OFP made for another type, or an OFP that was already at (or over) the maximum landing weight. If you flew without importing your plan, Flare gets your latest OFP from SimBrief after the landing and uses it when it's for that flight (your SimBrief name has to be in Settings). Overweight landings already in your logbook, and your friends', are explained too, from the take-off weight and trip fuel kept with the flight.
+
+### Changed
+- **Bigger map in the logbook.** The map of your flights above the logbook list is now about twice as tall on most screens. It grows with Flare's window, taking about two-thirds of its height, so there's more room to see your routes.
 
 ## [1.16.14] - 2026-12-21
 
