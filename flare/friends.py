@@ -387,6 +387,11 @@ class Friends:
             doc = json.loads(d.get("data") or "{}")
         except ValueError:
             return {"error": "That flight couldn't be read"}
+        try:                                      # a friend on an older Flare: why their landing was overweight
+            from .overweight import backfill
+            backfill(doc.get("landing"), doc.get("departure"), doc.get("flight"))
+        except Exception:
+            log.exception("Couldn't explain a friend's overweight landing")
         return {"fid": d.get("fid"), "name": d.get("name") or "", "uid": d.get("uid"), **doc}
 
     # ------------------------------------------------------------------ background

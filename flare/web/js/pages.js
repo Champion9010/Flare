@@ -145,6 +145,22 @@ function coachingSection(r) {
     <div class="gates">${tips.length ? tips.map((tp) => `<div class="gate tip-${tp.level}"><span style="flex:none">${TIP_ICON[tp.level] || "💡"}</span><div>${esc(tTip(tp))}</div></div>`).join("")
       : `<div class="gate"><span>✅</span><div>Nothing to improve on this one — well flown.</div></div>`}</div></div>`;
 }
+// an overweight landing against its OFP: what was heavier than planned (overweight.py)
+const OW_ROWS = { zfw: "Zero fuel weight", takeoff_fuel: "Take-off fuel", tow: "Take-off weight", burn: "Trip fuel burned",
+  landing_fuel: "Fuel at landing", ldw: "Landing weight" };
+function overweightSection(r) {
+  const o = r.overweight_why; if (!o || !(o.reasons || []).length) return "";
+  const w = (v) => fmtW(v, o.unit);
+  // burning less than planned makes you heavier, so that row's colours are the other way round
+  const row = (x) => { const d = x.actual - x.plan, bad = x.k === "burn" ? d < 0 : d > 0;
+    return `<tr${x.k === "ldw" ? ` class="ow-sum"` : ""}><td>${esc(t(OW_ROWS[x.k] || x.k))}</td><td class="r">${w(x.plan)}</td><td class="r">${w(x.actual)}</td>
+      <td class="r ${bad ? "ofp-bad" : "ofp-ok"}">${fmtW(d, o.unit, true)}</td></tr>`; };
+  return `<div class="section ow-why"><h3>${esc(t("Why it was overweight"))} · ${esc(t("OFP"))}${o.flight ? " " + esc(o.flight) : ""}</h3>
+    <div class="gates">${o.reasons.map((tp) => `<div class="gate tip-${tp.level === "warn" ? "warn" : "tip"}"><span style="flex:none">⚖️</span><div>${esc(tTip(tp))}</div></div>`).join("")}</div>
+    <table class="ow-table"><thead><tr><th></th><th class="r">${esc(t("OFP"))}</th><th class="r">${esc(t("Actual"))}</th><th class="r">${esc(t("Difference"))}</th></tr></thead>
+      <tbody>${(o.rows || []).map(row).join("")}
+      <tr><td>${esc(t("Maximum landing weight"))}</td><td class="r">${w(o.max)}</td><td></td><td class="r ofp-bad">${esc(t("{0} over").replace("{0}", w(o.over_by)))}</td></tr></tbody></table></div>`;
+}
 function weatherSection(r) {
   const w = r.weather; if (!w) return "";
   const chips = [w.gust_kt ? `🌀 ${t("gusting")} ${w.gust_kt} kt` : null, w.visibility_m !== null ? `👁 ${w.visibility_m >= 9999 ? "10 km+" : (w.visibility_m / 1000).toFixed(1) + " km"}` : null,

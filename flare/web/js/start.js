@@ -378,6 +378,8 @@ function connect() {
   es.addEventListener("departure", (e) => { const r = JSON.parse(e.data); toastDeparture(r); pbToast(r); loadLog(); if (onMap()) return;
     selectedDep = r.id; selectedId = null; reportBack = null; showView("report"); renderReport(r); });
   es.addEventListener("landing", (e) => { const r = JSON.parse(e.data); pbToast(r); loadLog(); loadBadges(); if (onMap()) return; selectedId = r.id; reportBack = null; showView("report"); renderReport(r); });
+  // its OFP came in from SimBrief after the landing was logged: redraw the report if it's the one on screen
+  es.addEventListener("landing_update", (e) => { const r = JSON.parse(e.data); if (!onMap() && selectedId === r.id && current && current.id === r.id && !reportBack) renderReport(r); });
   es.addEventListener("app", (e) => renderApp(JSON.parse(e.data)));
   es.addEventListener("scenery", () => loadScenery());
   es.addEventListener("window", (e) => document.body.classList.toggle("win-max", !!JSON.parse(e.data).maximized));

@@ -260,6 +260,27 @@ class AppContext:
         if ctx:
             report["flight"] = ctx
 
+    def late_ofp(self, rep: dict) -> Optional[dict]:
+        """A copy of a landing with the pilot's latest SimBrief OFP attached, when that OFP is for this flight.
+        The plan loaded in Flare (if any) is left alone."""
+        import copy
+        from .overweight import fits
+        from .simbrief import fetch_latest, landing_context
+        user = (self.settings.get("simbrief_user") or "").strip()
+        if not user:
+            return None
+        try:
+            flight = fetch_latest(user)
+        except ValueError as e:
+            log.info("No OFP to compare the landing with: %s", e)
+            return None
+        if not fits(flight, rep):
+            log.info("The latest OFP (%s-%s) isn't for this flight", flight["origin"], flight["destination"])
+            return None
+        new = copy.deepcopy(rep)
+        new["flight"] = landing_context(flight, new)
+        return new
+
     # ------------------------------------------------------------- actions
     def check_update(self) -> None:
         threading.Thread(target=self.updater.check,

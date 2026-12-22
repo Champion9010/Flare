@@ -39,6 +39,7 @@ function renderReport(r) {
       <div class="g"><div><b>${sc.grade}</b><small>${sc.total}/100</small></div></div></div>
   </div>
   ${r.flight ? flightLine(r) : limitsLine(r)}
+  ${overweightSection(r)}
   ${coachingSection(r)}
   <div class="grid">
     <div><small>Peak G</small><b>${fmt(t.g_peak, 2)}</b></div>
