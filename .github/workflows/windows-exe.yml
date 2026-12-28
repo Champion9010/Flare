@@ -217,6 +217,32 @@ jobs:
             if ($logo.Headers["Content-Type"] -ne "image/png") { throw "logo not served" }
           } finally { Stop-Process -Id $p.Id -Force }
 
+      # Steam counts MSFS as running while anything it started is, so Flare must leave the sim's process tree. Here a
+      # copy of cmd.exe named FlightSimulator.exe stands in for the sim.
+      - name: Started by MSFS, Flare moves out of its process tree
+        shell: pwsh
+        run: |
+          $sim = "$env:RUNNER_TEMP\FlightSimulator.exe"
+          Copy-Item $env:ComSpec $sim
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 5 }
+          $flare = (Resolve-Path dist\Flare.exe).Path
+          $p = Start-Process $sim -ArgumentList "/d /c `"`"$flare`" run --demo --ui none --no-update --port 8798`"" -PassThru
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 45 -and -not $ok; $i++) {
+              Start-Sleep 2
+              try { Invoke-RestMethod http://127.0.0.1:8798/api/ping | Out-Null; $ok = $true } catch {}
+            }
+            Get-Content "$HOME\.flare\flare.log" -ErrorAction SilentlyContinue | Select-Object -First 40
+            if (-not $ok) { throw "Flare.exe did not start serving" }
+            Start-Sleep 3
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -in "Flare.exe","FlightSimulator.exe","explorer.exe" } |
+              Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize | Out-String -Width 250
+            if (-not $p.HasExited) { throw "The stand-in sim is still waiting for the Flare it started" }
+            $log = Get-Content "$HOME\.flare\flare.log" -Raw
+            if ($log -match "carrying on as part of it" -or $log -notmatch "opening Flare again outside it") { throw "Flare stayed in the sim's process tree" }
+          } finally { Get-Process Flare, FlightSimulator -ErrorAction SilentlyContinue | Stop-Process -Force }
+
       - name: Package zip
         shell: pwsh
         run: |

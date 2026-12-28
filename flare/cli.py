@@ -14,7 +14,7 @@ import threading
 import webbrowser
 from pathlib import Path
 
-from . import __version__
+from . import __version__, simproc
 from .detector import LandingDetector
 from .runways import BUNDLED_DEMO, DEFAULT_PATH, RunwayDB
 from .server import Engine, Hub, serve
@@ -50,6 +50,11 @@ def cmd_run(a: argparse.Namespace) -> int:
 
     log = logging.getLogger("flare")
     log.info("Flare %s starting", __version__)
+    if FROZEN and not a.handed_off and simproc.started_by_sim(simproc.processes(), os.getpid()):
+        log.info("Started by MSFS; opening Flare again outside it, so the sim can close fully")
+        if simproc.hand_off(HOME, Path(sys.executable), sys.argv[1:]):
+            return 0
+        log.warning("Flare didn't open outside MSFS; carrying on as part of it")
     settings = Settings(HOME / "settings.json")
     updater = Updater(__version__, HOME)
     if not a.no_update and updater.apply_pending():
@@ -300,6 +305,10 @@ def cmd_selftest(a: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    handed = simproc.take_handoff(HOME) if FROZEN and not argv else None
+    if handed is not None:                         # this copy replaces one that MSFS started
+        argv = handed
+        sys.argv[1:] = handed                      # kept when Flare restarts itself to update
     ap = argparse.ArgumentParser(prog="flare", description="Landing analysis for Microsoft Flight Simulator")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--version", action="version", version=f"Flare {__version__}")
@@ -337,6 +346,7 @@ def main(argv: list[str] | None = None) -> int:
     if not any(x in sub.choices for x in argv) and not any(x in ("-h", "--help", "--version") for x in argv):
         argv = ["run", *argv]
     a = ap.parse_args(argv)
+    a.handed_off = handed is not None
     _setup_logging(a.verbose)
     return a.fn(a)
 

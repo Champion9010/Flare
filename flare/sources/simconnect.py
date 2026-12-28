@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Iterator, Optional
 
 from ..models import Sample
+from ..simproc import sim_pids
 from .control import Command, Controllable
 
 log = logging.getLogger(__name__)
@@ -217,6 +218,8 @@ class SimConnectSource(Controllable):
         self.h: Any = c_void_p()
         self.status: str = "Waiting for simulator"
         self.title: str = ""
+        self._sim: set[int] = set()               # the MSFS process(es) running when Flare connected
+        self._quitting: bool = False              # MSFS said it's closing
         self._fac_defined: bool = False
         self._procs_defined: bool = False
         self._fac: dict = {}                      # request id -> {"cmd", "approaches": {unique id: row}, "legs": [...]}
@@ -357,11 +360,12 @@ class SimConnectSource(Controllable):
 
     def __iter__(self) -> Iterator[Sample]:
         while True:
-            if not self._connect():
+            if not self._ready_to_connect() or not self._connect():
                 self.status = "Waiting for simulator"
                 time.sleep(self.retry_s)
                 continue
             self.status = "Connected to MSFS"
+            self._sim = sim_pids()
             log.info("Connected to SimConnect (%s)", self.dll_path)
             try:
                 yield from self._pump()
@@ -370,21 +374,36 @@ class SimConnectSource(Controllable):
             self.status = "Simulator disconnected"
             time.sleep(self.retry_s)
 
+    def _ready_to_connect(self) -> bool:
+        """False while the MSFS that said it's quitting is still closing: connecting to it again can keep it from
+        ever finishing. A newly started MSFS is fine to connect to."""
+        if self._quitting:
+            now = sim_pids()
+            if now and now <= self._sim:
+                return False
+            self._quitting = False
+        return True
+
     def _pump(self) -> Iterator[Sample]:
         p, n = c_void_p(), c_uint32()
-        idle = 0.0
+        heard = checked = time.monotonic()
         while True:
             self.run_commands()
             hr = self.dll.SimConnect_GetNextDispatch(self.h, byref(p), byref(n))
             if hr != 0 or not p.value:
                 time.sleep(0.002)
-                idle += 0.002
-                if idle > 30:  # no data for 30 s: assume the sim went away
+                now = time.monotonic()
+                if now - heard > 30:  # no data for 30 s: assume the sim went away
                     return
+                if self._sim and now - max(heard, checked) > 3:   # MSFS 2024 doesn't always say it's quitting
+                    checked = now
+                    if not self._sim & sim_pids():
+                        return
                 continue
-            idle = 0.0
+            heard = time.monotonic()
             size, _ver, rid = (c_uint32 * 3).from_address(p.value)
             if rid == RECV_ID_QUIT:
+                self._quitting = True
                 return
             if rid == RECV_ID_EXCEPTION:          # e.g. a facility field this MSFS doesn't know: logged to find out which
                 exc, send_id, index = (c_uint32 * 3).from_address(p.value + 12)

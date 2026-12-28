@@ -2,6 +2,11 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.18] - 2026-12-28
+
+### Fixed
+- **MSFS starts again after you quit it with Flare still open.** When Flare was started by MSFS (**Start Flare when MSFS starts**), Steam and the Xbox app could count the sim as still running until Flare was closed too, so it wouldn't launch again. Flare now moves itself out from under the sim as it starts, so you can leave it open and it reconnects when the sim is back. Flare also no longer reconnects to a sim that's in the middle of closing, which could keep it from closing completely, and it notices sooner when MSFS has gone without saying so.
+
 ## [1.17.1] - 2026-12-22
 
 ### Added
