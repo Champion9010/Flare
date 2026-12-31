@@ -133,3 +133,24 @@ def test_ending_the_flight_before_the_sim_connects_discards_the_saved_one(tmp_pa
     r.discard()                                                          # End flight / Cancel / Clear map
     assert eng2.on_first_sample is None and not (tmp_path / "inflight.json").exists()
     assert r.check(after[0]) and eng2.live.snapshot() == []              # nothing comes back when the sim connects
+
+
+def test_aircraft_changed_mid_flight_reaches_the_logbook(tmp_path):
+    before, after = split_flight()
+    lb = Logbook(tmp_path / "l.db")
+    eng = engine(lb)
+    plan = {"origin": "EGLL", "destination": "EGLL", "registration": "N400SB", "aircraft": "GLEX"}
+
+    def annotate(rep):
+        rep["flight"] = dict(plan)
+    eng.annotate = annotate
+    feed(eng, before)
+    did = eng.flights.flight["departure"]["id"]
+    plan["registration"] = "CS-GLB"
+    eng.aircraft_changed(plan)
+    assert lb.get_departure(did)["flight"]["registration"] == "CS-GLB"      # the take-off already logged
+    feed(eng, after)
+    for fl in eng.flights.flush():
+        eng._on_flight(fl)
+    assert lb.get_flight(1)["flight"]["registration"] == "CS-GLB"
+    assert [(a["registration"], a["flights"]) for a in eng.hangar.list()] == [("CS-GLB", 1)]

@@ -2023,3 +2023,6 @@ Object.assign(I18N_TIPS.es, {
   "ow_near": "El OFP preveía aterrizar con {plan} {u}, cerca del máximo de {max} {u}."
 });
 Object.assign(I18N.es, {"Why it was overweight": "Por qué hubo sobrepeso", "Zero fuel weight": "Peso sin combustible", "Take-off fuel": "Combustible al despegue", "Take-off weight": "Peso al despegue", "Trip fuel burned": "Combustible de viaje consumido", "Fuel at landing": "Combustible al aterrizar", "Landing weight": "Peso al aterrizaje", "Maximum landing weight": "Peso máximo de aterrizaje", "Actual": "Real", "Difference": "Diferencia", "{0} over": "{0} de más"});
+Object.assign(I18N.de, {"Change aircraft": "Flugzeug ändern", "Aircraft type": "Flugzeugtyp", "Enter a registration": "Gib ein Kennzeichen ein", "Set": "Übernehmen"});
+Object.assign(I18N.fr, {"Change aircraft": "Changer d'avion", "Aircraft type": "Type d'avion", "Enter a registration": "Saisissez une immatriculation", "Set": "Valider"});
+Object.assign(I18N.es, {"Change aircraft": "Cambiar de avión", "Aircraft type": "Tipo de avión", "Enter a registration": "Introduce una matrícula", "Set": "Aplicar"});

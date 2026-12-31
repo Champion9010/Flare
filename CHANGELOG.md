@@ -2,6 +2,14 @@
 
 All notable changes to Flare. Newest first.
 
+## [1.19] - 2026-12-31
+
+### Added
+- **Change the aircraft while you're flying.** If the plan has the wrong registration, click the aircraft under your callsign on the flight card (or **⋯ ▸ Change aircraft**), type the right registration or pick one from your hangar, and press **Set**. You can change the type too. The rest of the flight carries on as it was: your SimBrief plan, times, route and trail. The photo and the live map show the new aircraft, and so do the take-off already in your logbook and the finished flight, whose hours go to the right aircraft in your hangar. Importing the same SimBrief plan again keeps your change.
+
+### Fixed
+- **A registration typed in Edit route is used.** With an aircraft from your hangar picked, typing a different registration in **Plan your flight** was ignored and the hangar aircraft's stayed.
+
 ## [1.18] - 2026-12-28
 
 ### Fixed

@@ -160,6 +160,22 @@ class Engine:
         for fl in self.flights.flush():
             self._on_flight(fl)
 
+    def aircraft_changed(self, plan: Optional[dict]) -> None:
+        """The aircraft was changed during the flight: its take-off (and landing) already in the logbook name it too."""
+        cur = self.flights.flight or {}
+        lb = self.logbook
+        for kind, get, save in (("departure", lb.get_departure, lb.update_departure), ("landing", lb.get, lb.update_landing)):
+            rid = (cur.get(kind) or {}).get("id")
+            if not rid:
+                continue
+            try:
+                rep = get(rid)
+                if rep and isinstance(rep.get("flight"), dict):
+                    rep["flight"].update({k: (plan or {}).get(k) for k in ("registration", "aircraft")})
+                    save(rid, rep)
+            except Exception:
+                log.exception("Couldn't change the aircraft of %s #%s", kind, rid)
+
     def _on_flight(self, rep: dict) -> None:
         rep["type"] = "flight"
         trk = rep.get("track") or []
@@ -1011,6 +1027,16 @@ def make_handler(engine: Engine, logbook: Logbook, hub: Hub, app=None, bound: st
                     return self._json({"error": "bad json"}, 400)
                 r = app.set_schedule(data if isinstance(data, dict) else {})
                 return self._json({**r, **app.info()} if r.get("ok") else r, 200 if r.get("ok") else 400)
+            if path == "/api/flight/aircraft":
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json({"error": "bad json"}, 400)
+                r = app.set_aircraft(data if isinstance(data, dict) else {})
+                if not r.get("ok"):
+                    return self._json(r, 400)
+                engine.aircraft_changed(app.flight)
+                return self._json({**r, **app.info()})
             if path in ("/api/flight/procedures", "/api/flight/departure"):
                 try:
                     data = json.loads(body or b"{}")

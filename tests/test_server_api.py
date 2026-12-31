@@ -264,3 +264,11 @@ def test_delete_with_a_body_leaves_the_connection_usable(api):
     r = c.getresponse()
     assert r.status == 200 and [x["registration"] for x in json.loads(r.read())["aircraft"]] == ["G-EZBB"]
     c.close()
+
+
+def test_change_aircraft_endpoint(api):
+    call, app, _ = api
+    assert call("/api/flight/aircraft", "POST", {"registration": "G-ABCD"})[0] == 400          # no plan
+    app.flight = {"id": "1", "origin": "LIMF", "destination": "EGGD", "aircraft": "GLEX", "registration": "N400SB"}
+    code, _, body = call("/api/flight/aircraft", "POST", {"registration": "cs-glb"})
+    assert code == 200 and json.loads(body)["flight"]["registration"] == "CS-GLB"
