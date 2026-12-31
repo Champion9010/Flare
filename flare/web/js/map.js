@@ -609,6 +609,7 @@ function renderFlightCard(force) {
   const f = (appInfo || {}).flight, s = MAP.lastSample, connected = !!s && /Connected|Demo/.test(MAP.lastStatus || "");
   const free = lsGet("flare.free") === "1";
   const mode = FC.mode === "plan" ? "plan" : f ? "active" : free ? "free" : "start";
+  if (mode === "active" && fcAcEditing(f) && $("fa-go") && !force) return;    // you're changing the aircraft
   if (mode === "plan" && $("fp-go") && !force) return;    // don't wipe the form you're typing in (the map polls every 3 s)
   if (mode === "start" && FC.textOpen && $("fc-text-go") && !force) return;   // nor the route you're typing
   if (mode !== "start") fcSbStop();                        // a plan arrived (or you chose another way): stop waiting
@@ -730,7 +731,8 @@ function renderFlightCard(force) {
   const tod = toGo !== null && s && !s.on_ground ? toGo - ((s.alt_ft / 1000) * 3 + 5) : null;
   const destId = dv ? dv.icao : f ? f.destination : "";
   const title = f ? esc(f.callsign || f.flight || t("Your flight")) : t("Free flight");
-  const sub = f ? esc([f.aircraft, f.registration].filter(Boolean).join(" · ")) : t("Tracking without a plan");
+  const sub = f ? `<button class="fc-ac" id="fc-ac" title="${t("Change aircraft")}">${esc([f.aircraft, f.registration].filter(Boolean).join(" · ")) || t("Add aircraft")} ✎</button>`
+    : t("Tracking without a plan");
   const stat = (k, v, id) => `<div><b${id ? ` id="${id}"` : ""}>${v}</b><small>${t(k)}</small></div>`;
   const net = ((appInfo || {}).settings || {}).network;
   const landed = (MAP.landings || []).length > 0;                    // touched down on this trail: there's a flight to log
@@ -766,6 +768,7 @@ function renderFlightCard(force) {
     ? `<div class="fc-photo" style="${hgImage(acPh)}">${photoCredit(acPh)}</div>` : "";
   card.innerHTML = photo + head(title, sub) + `<div class="fc-body">
     ${MAP.paused ? `<div class="fc-paused">⏸ ${t("Tracking is paused — nothing is being logged. Resume it from the ⋯ menu.")}</div>` : ""}
+    ${fcAcEditing(f) ? fcAcEditor(f) : ""}
     ${f ? `<div class="fc-route"><div class="ap">${esc(f.origin || "—")}${scBadge(f.origin)}<small>${esc((f.origin_name || "").slice(0, 18))}</small></div>
       <div class="fc-track"><div class="line"></div><div class="done" style="width:${pct}%"></div><div class="pl" style="left:${pct}%">✈</div></div>
       <div class="ap" style="text-align:right">${scBadge(destId)}${esc(destId || "—")}<small>${dv ? t("Diversion") : esc((f.destination_name || "").slice(0, 18))}</small></div></div>` : ""}
@@ -793,6 +796,8 @@ function renderFlightCard(force) {
     <div class="msg" id="fc-msg">${connected ? "" : t("Waiting for the simulator — your flight is logged automatically from block-off to block-on.")}</div></div>`;
   if ($("fc-min")) $("fc-min").onclick = () => { lsSet("flare.fcmin", card.classList.contains("mini") ? "0" : "1"); renderFlightCard(); };
   wireFcMenu(f, connected, notStarted);
+  if ($("fc-ac")) $("fc-ac").onclick = () => fcAcOpen(f);
+  if ($("fa-go")) wireFcAcEditor();
   if ($("fc-efb")) $("fc-efb").onclick = () => showView("efb");
   if ($("fc-divert")) $("fc-divert").onclick = async () => {
     const icao = prompt(t("Divert to which airport? (ICAO)"), (f && f.alternate) || "");
@@ -837,6 +842,36 @@ function renderFlightCard(force) {
       : t("End this flight? You haven't landed yet, so it won't be logged. Flare clears the plan."))) return;
     endNow();
   };
+}
+
+// ---- change the aircraft of the flight in progress (its registration and type); the rest of the plan stays
+const fcAcEditing = (f) => !!f && FC.acEdit === (f.id || "-");
+function fcAcOpen(f) {
+  FC.acEdit = f.id || "-"; lsSet("flare.fcmin", "0"); renderFlightCard(true);
+  if ($("fa-reg")) { $("fa-reg").focus(); $("fa-reg").select(); }
+}
+function fcAcEditor(f) {
+  return `<div class="dep-ed"><b style="flex-basis:100%">${t("Change aircraft")}</b>
+    <label>${t("Registration")}<input class="wiz-input" id="fa-reg" maxlength="10" list="fa-list" autocomplete="off" spellcheck="false" value="${esc(f.registration || "")}"></label>
+    <label>${t("Aircraft type")}<input class="wiz-input" id="fa-type" maxlength="4" style="width:80px" autocomplete="off" spellcheck="false" placeholder="A20N" value="${esc(f.aircraft || "")}"></label>
+    <datalist id="fa-list">${(HG.list || []).map((a) => `<option value="${esc(a.registration)}">${esc(acLine(a))}</option>`).join("")}</datalist>
+    <div class="pe-act"><button class="btn primary" id="fa-go">${t("Set")}</button><button class="btn" id="fa-cancel">${t("Cancel")}</button></div>
+    <div class="msg" id="fa-msg" style="flex-basis:100%;margin:0"></div></div>`;
+}
+function wireFcAcEditor() {
+  const reg = $("fa-reg"), type = $("fa-type");
+  const close = () => { FC.acEdit = null; renderFlightCard(true); };
+  reg.oninput = () => {                                     // one from your hangar brings its type along
+    const a = (HG.list || []).find((x) => x.registration === reg.value.trim().toUpperCase());
+    if (a && a.type) type.value = a.type;
+  };
+  $("fa-cancel").onclick = close;
+  $("fa-go").onclick = async () => {
+    const r = await post("/api/flight/aircraft", { registration: reg.value, aircraft: type.value });
+    if (r.error) { $("fa-msg").textContent = t(r.error); return; }
+    HG.list = null; renderApp(r); close();
+  };
+  for (const el of [reg, type]) el.onkeydown = (e) => { if (e.key === "Enter") $("fa-go").click(); else if (e.key === "Escape") close(); };
 }
 
 // ---- other ways in to a plan: a flight plan file, a typed route, or one built on SimBrief now
@@ -976,6 +1011,7 @@ function openFcMenu(f, connected, notStarted) {
   m.className = "fc-menu"; m.id = "fc-menu"; m.setAttribute("role", "menu");
   m.innerHTML = `${f ? `<div class="grp">${t("Flight")}</div>
       <button data-a="divert">${t("Report diversion")}</button>
+      <button data-a="aircraft">${t("Change aircraft")}</button>
       <button data-a="edit">${t("Edit route")}</button>
       <button data-a="copy">${t("Copy flight plan")}</button>
       <button data-a="end">${notStarted ? t("Cancel flight") : t("End flight")}</button>` : `<div class="grp">${t("Flight")}</div>
@@ -1004,6 +1040,7 @@ function openFcMenu(f, connected, notStarted) {
       closeFcMenu(); return;
     }
     if (a === "edit" || a === "plan") { FC.mode = "plan"; FC.prefill = f; FC.acId = f ? f.hangar_id || null : undefined; closeFcMenu(); return; }
+    if (a === "aircraft") { closeFcMenu(); fcAcOpen(f); return; }
     if (a === "hangar") { closeFcMenu(); showView("hangar"); return; }
     if (a === "copy") { try { await navigator.clipboard.writeText(planText(f)); msg(t("Copied.")); } catch (err) { msg(t("Couldn't copy.")); } return; }
     if (a === "end") { closeFcMenu(); if (FC.endConfirm) FC.endConfirm(); return; }

@@ -521,6 +521,15 @@ class Logbook:
             rep["id"] = lid
             return lid
 
+    def update_departure(self, did: int, report: dict) -> bool:
+        """Replace a departure's report (the aircraft was changed after take-off)."""
+        with self._lock:
+            cur = self._db.execute("UPDATE departures SET report=? WHERE id=?", (json.dumps(report), did))
+            if cur.rowcount:
+                self._put_summary("departure", did, report)
+            self._db.commit()
+            return cur.rowcount > 0
+
     def get_departure(self, did: int) -> Optional[dict]:
         with self._lock:
             row = self._db.execute("SELECT id, report FROM departures WHERE id=?", (did,)).fetchone()

@@ -338,3 +338,42 @@ def test_map_flight_card_fetches_a_blocked_photo_itself():
     card = js[js.index("function renderFlightCard"):js.index("// ---- aircraft picker")]
     assert "photoFromWindow(" in card and "psBlocked(" in card
     assert "acPending ? 3000 : 15000" in card
+
+
+def test_change_aircraft_mid_flight(tmp_path, monkeypatch):
+    from flare import simbrief
+    from flare.app import AppContext, Settings
+    from flare.updater import Updater
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
+    app.hangar = hg = Hangar(Logbook(tmp_path / "l.db"))
+    assert app.set_aircraft({"registration": "CS-GLB"}) == {"error": "Plan a flight first"}
+    plan = {"id": "77", "flight": "NJE462", "origin": "LIMF", "destination": "EGGD", "aircraft": "GLEX",
+            "aircraft_name": "Global Express", "registration": "N400SB", "route": "DCT", "fuel_plan": {"reserve": 900}}
+    monkeypatch.setattr(simbrief, "fetch_latest", lambda *a, **k: dict(plan))
+    app.fetch_simbrief(wait=True)
+    old = app.flight["hangar_id"]
+    assert app.set_aircraft({"registration": " "}) == {"error": "Enter a registration"}
+    assert app.set_aircraft({"registration": "cs-glb"}) == {"ok": True}
+    f = app.flight
+    assert (f["registration"], f["aircraft"], f["aircraft_name"]) == ("CS-GLB", "GLEX", "Global Express")
+    assert (f["id"], f["route"], f["fuel_plan"]) == ("77", "DCT", {"reserve": 900})        # the plan itself stays
+    assert f["hangar_id"] == hg.find("CS-GLB")["id"] != old
+    app.fetch_simbrief(wait=True)                                   # the same plan again: the change is kept
+    assert app.flight["registration"] == "CS-GLB"
+    hg.save({"registration": "G-LEAR", "type": "GL5T"})
+    app.set_aircraft({"registration": "G-LEAR"})                    # from the hangar: its type comes along
+    assert (app.flight["aircraft"], app.flight["aircraft_name"]) == ("GL5T", "")
+    plan["id"] = "78"                                               # another plan: its own aircraft
+    app.fetch_simbrief(wait=True)
+    assert app.flight["registration"] == "N400SB" and app.flight["hangar_id"] == old
+
+
+def test_typed_registration_beats_the_picked_aircraft(tmp_path):
+    from flare.app import AppContext, Settings
+    from flare.updater import Updater
+    app = AppContext(tmp_path, Updater("0.0.0", tmp_path), Settings(tmp_path / "s.json"))
+    app.hangar = hg = Hangar(Logbook(tmp_path / "l.db"))
+    a = hg.save({"registration": "G-EZAB", "type": "A20N"})["aircraft"]
+    go = lambda reg: app.set_manual_flight({"origin": "EGLL", "destination": "EHAM", "hangar_id": a["id"], "registration": reg})["flight"]
+    assert go("G-EZTK")["registration"] == "G-EZTK" and app.flight["hangar_id"] != a["id"]
+    assert go("GEZAB")["registration"] == "G-EZAB" and app.flight["hangar_id"] == a["id"]

@@ -309,6 +309,10 @@ class AppContext:
                     self.simbrief_status = "waiting"
                     self.publish("app", self.info())
                     return
+                cur = self.flight or {}
+                if cur.get("aircraft_set") and got.get("id") and cur.get("id") == got["id"]:
+                    # the same plan again: keep the aircraft you changed it to
+                    got.update({k: cur.get(k) for k in ("registration", "aircraft", "aircraft_name", "hangar_id", "aircraft_set")})
                 self.flight = got
                 self._park_aircraft(self.flight)
                 (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
@@ -365,6 +369,9 @@ class AppContext:
                 ac = self.hangar.get(int(data["hangar_id"]))
             except (TypeError, ValueError):
                 ac = None
+            typed = re.sub(r"[^A-Z0-9]", "", str(data.get("registration") or "").upper())
+            if ac and typed and typed != re.sub(r"[^A-Z0-9]", "", ac["registration"].upper()):
+                ac = None                            # another registration typed over the picked aircraft: that one counts
             if ac:                                   # flying one of your own aircraft: its type and registration
                 hangar_id = ac["id"]
                 data = {**data, "aircraft": data.get("aircraft") or ac["type"], "registration": ac["registration"]}
@@ -409,6 +416,30 @@ class AppContext:
                 return {"error": "Type times as HH:MM (UTC), e.g. 16:30"}
         so, si = schedule_times(data.get("sched_out"), data.get("sched_in"))
         self.flight = {**self.flight, "sched_out": so, "sched_in": si}
+        (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
+        self.publish("app", self.info())
+        return {"ok": True}
+
+    def set_aircraft(self, data: dict) -> dict:
+        """Another aircraft for the current plan, also while flying it: its registration, and its type when given (else
+        the hangar's for that aircraft, else the plan's). The rest of the plan stays as it is."""
+        import re
+        if not self.flight:
+            return {"error": "Plan a flight first"}
+        reg = re.sub(r"[^A-Z0-9-]", "", str(data.get("registration") or "").upper())[:10]
+        if len(reg.replace("-", "")) < 2:
+            return {"error": "Enter a registration"}
+        own = self.hangar.find(reg) if self.hangar is not None else None
+        kind = re.sub(r"[^A-Z0-9]", "", str(data.get("aircraft") or "").upper())[:4] or \
+            (own or {}).get("type") or self.flight.get("aircraft") or ""
+        flight = {**self.flight, "registration": reg, "aircraft": kind, "aircraft_set": True,
+                  "hangar_id": own["id"] if own else None}
+        if kind != self.flight.get("aircraft"):
+            flight["aircraft_name"] = ""                    # SimBrief's name was for the other type
+        self._park_aircraft(flight)
+        log.info("Aircraft changed: %s %s -> %s %s", self.flight.get("aircraft") or "?",
+                 self.flight.get("registration") or "?", kind or "?", reg)
+        self.flight = flight
         (self.home / "simbrief.json").write_text(json.dumps(self.flight), encoding="utf-8")
         self.publish("app", self.info())
         return {"ok": True}
